@@ -1,0 +1,366 @@
+package com.company.cms;
+
+import com.company.cms.domain.post.entity.Category;
+import com.company.cms.domain.post.entity.CategoryAccessLevel;
+import com.company.cms.domain.post.repository.CategoryRepository;
+import com.company.cms.domain.post.repository.PostRepository;
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.repository.RoleRepository;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class PostControllerTest {
+
+    private static final String RAW_PASSWORD = "test1234!";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+    @Autowired
+    private CategoryRepository categoryRepository;
+    @Autowired
+    private PostRepository postRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private User employee;
+    private User otherEmployee;
+    private User admin;
+    private Category category;
+    private Category employeeCategory;
+    private final List<Long> createdPostIds = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        Role employeeRole = roleRepository.findByRoleName("ROLE_EMPLOYEE")
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
+        Role adminRole = roleRepository.findByRoleName("ROLE_ADMIN")
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_ADMIN").description("관리자").build()));
+
+        employee = createUser("post_ctrl_employee", employeeRole);
+        otherEmployee = createUser("post_ctrl_other", employeeRole);
+        admin = createUser("post_ctrl_admin", adminRole);
+
+        category = categoryRepository.save(Category.builder()
+                .name("공지사항")
+                .slug("post-ctrl-test-" + System.nanoTime())
+                .accessLevel(CategoryAccessLevel.PUBLIC)
+                .sortOrder(1)
+                .build());
+
+        employeeCategory = categoryRepository.save(Category.builder()
+                .name("사내자료")
+                .slug("post-ctrl-emp-test-" + System.nanoTime())
+                .accessLevel(CategoryAccessLevel.EMPLOYEE)
+                .sortOrder(2)
+                .build());
+    }
+
+    @AfterEach
+    void tearDown() {
+        createdPostIds.forEach(postRepository::deleteById);
+        createdPostIds.clear();
+        categoryRepository.delete(category);
+        categoryRepository.delete(employeeCategory);
+        deleteUser(employee);
+        deleteUser(otherEmployee);
+        deleteUser(admin);
+    }
+
+    @Test
+    void 제목이_비어있으면_400() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "", "content": "내용", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 게시글_생성_조회_수정_삭제_전체_흐름() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "제목", "content": "본문", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        // 상세 조회 - 응답에 비밀번호 해시가 절대 노출되면 안 됨
+        MvcResult getResult = mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("제목"))
+                .andExpect(jsonPath("$.authorName").value(employee.getFullName()))
+                .andReturn();
+        assertFalse(getResult.getResponse().getContentAsString().contains("passwordHash"));
+
+        // 작성자가 아니면 수정 불가
+        String otherToken = login(otherEmployee.getUsername());
+        mockMvc.perform(put("/api/posts/" + postId)
+                        .header("Authorization", "Bearer " + otherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "해킹시도", "content": "내용", "summary": "요약"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        // 작성자 본인은 수정 가능
+        mockMvc.perform(put("/api/posts/" + postId)
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "수정된 제목", "content": "수정된 내용", "summary": "요약"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.title").value("수정된 제목"));
+
+        // 목록 조회는 비로그인도 가능
+        mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").exists());
+
+        // 삭제는 작성자 본인만
+        mockMvc.perform(delete("/api/posts/" + postId).header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 키워드로_게시글을_검색할_수_있다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "분기별 실적 발표 안내", "content": "내용", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        mockMvc.perform(get("/api/posts").param("keyword", "실적"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(postId)).exists());
+
+        mockMvc.perform(get("/api/posts").param("keyword", "전혀상관없는검색어아무거나"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void 임시저장_발행_흐름() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "초안", "content": "내용", "summary": "요약", "status": "DRAFT"}
+                                """.formatted(category.getId())))
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        // DRAFT는 목록에 노출되지 않는다
+        mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())))
+                .andExpect(jsonPath("$[?(@.title == '초안')]").isEmpty());
+
+        mockMvc.perform(post("/api/posts/" + postId + "/publish").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.publishedAt").exists());
+    }
+
+    @Test
+    void 관리자만_게시글을_고정할_수_있다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        String adminToken = login(admin.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "제목", "content": "내용", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        mockMvc.perform(post("/api/admin/posts/" + postId + "/pin").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/admin/posts/" + postId + "/pin").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.pinned").value(true));
+    }
+
+    @Test
+    void 첨부파일_업로드_다운로드_삭제_흐름() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "제목", "content": "내용", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        MockMultipartFile file = new MockMultipartFile("file", "hello.png", "image/png", "fake-image-bytes".getBytes());
+
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/posts/" + postId + "/attachments")
+                        .file(file)
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long attachmentId = ((Number) objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                .get("attachmentId").numberValue()).longValue();
+
+        MvcResult detailResult = mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.attachments[0].originalFilename").value("hello.png"))
+                .andReturn();
+        String downloadUrl = objectMapper.readTree(detailResult.getResponse().getContentAsString())
+                .get("attachments").get(0).get("downloadUrl").asText();
+
+        assertTrue(downloadUrl.startsWith("/api/attachments/") && downloadUrl.endsWith("/download"));
+
+        // 공개(PUBLIC) 카테고리 글의 첨부파일이라 비로그인 상태로도 다운로드 가능
+        mockMvc.perform(get(downloadUrl))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("fake-image-bytes".getBytes()));
+
+        mockMvc.perform(delete("/api/attachments/" + attachmentId).header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get(downloadUrl))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void 사내게시판_첨부파일은_비회원이_다운로드할_수_없고_사원은_가능하다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+
+        MvcResult createResult = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "제목", "content": "내용", "summary": "요약", "status": "PUBLISHED"}
+                                """.formatted(employeeCategory.getId())))
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
+                .get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        MockMultipartFile file = new MockMultipartFile("file", "internal.pdf", "application/pdf", "internal-only-bytes".getBytes());
+        MvcResult uploadResult = mockMvc.perform(multipart("/api/posts/" + postId + "/attachments")
+                        .file(file)
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long attachmentId = ((Number) objectMapper.readTree(uploadResult.getResponse().getContentAsString())
+                .get("attachmentId").numberValue()).longValue();
+        String downloadUrl = "/api/attachments/" + attachmentId + "/download";
+
+        // 비회원은 다운로드 불가 (403 - 인증은 없지만 권한 부족으로 간주)
+        mockMvc.perform(get(downloadUrl))
+                .andExpect(status().isForbidden());
+
+        // 사원은 다운로드 가능
+        mockMvc.perform(get(downloadUrl).header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes("internal-only-bytes".getBytes()));
+    }
+
+    private String login(String username) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(username, RAW_PASSWORD))))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private User createUser(String username, Role role) {
+        User user = User.builder()
+                .username(username)
+                .passwordHash(passwordEncoder.encode(RAW_PASSWORD))
+                .fullName(username + "_fullname")
+                .email(username + "@example.com")
+                .department("테스트부서")
+                .build();
+        userRepository.save(user);
+        userRoleRepository.save(new UserRole(user, role));
+        return user;
+    }
+
+    private void deleteUser(User user) {
+        userRepository.findByUsername(user.getUsername()).ifPresent(found -> {
+            userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
+                    .filter(ur -> ur.getUser().getId().equals(found.getId()))
+                    .toList());
+            userRepository.delete(found);
+        });
+    }
+}

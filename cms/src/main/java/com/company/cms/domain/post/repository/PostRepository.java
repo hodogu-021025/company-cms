@@ -1,0 +1,101 @@
+package com.company.cms.domain.post.repository;
+
+import com.company.cms.domain.post.dto.PostSummary;
+import com.company.cms.domain.post.entity.CategoryAccessLevel;
+import com.company.cms.domain.post.entity.Post;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface PostRepository extends JpaRepository<Post, Long> {
+
+    // category/author를 즉시 로딩: 트랜잭션 종료 후(컨트롤러 등에서) 접근해도 LazyInitializationException이 나지 않도록 함
+    @Query("""
+        SELECT p FROM Post p
+        JOIN FETCH p.category
+        JOIN FETCH p.author
+        WHERE p.id = :id AND p.deletedAt IS NULL
+        """)
+    Optional<Post> findByIdAndDeletedAtIsNull(@Param("id") Long id);
+
+    // 상세 조회 전용: 응답 DTO 변환에 attachments까지 필요하므로 별도로 즉시 로딩
+    @Query("""
+        SELECT DISTINCT p FROM Post p
+        JOIN FETCH p.category
+        JOIN FETCH p.author
+        LEFT JOIN FETCH p.attachments
+        WHERE p.id = :id AND p.deletedAt IS NULL
+        """)
+    Optional<Post> findByIdWithAttachments(@Param("id") Long id);
+
+    List<Post> findByAuthorIdAndDeletedAtIsNull(Long authorId);
+
+    // 고정 게시글: 커서 페이징 대상이 아니라 첫 페이지에서 별도로 항상 상단 노출 (카테고리당 소수이므로 페이지네이션 불필요)
+    // content(LONGTEXT)는 목록에 필요 없으므로 DTO로 프로젝션해 로드하지 않음
+    @Query("""
+        SELECT new com.company.cms.domain.post.dto.PostSummary(
+            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel, p.author.fullName)
+        FROM Post p
+        JOIN p.category
+        JOIN p.author
+        WHERE p.deletedAt IS NULL
+          AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
+          AND p.isPinned = true
+          AND p.category.accessLevel IN :allowedAccessLevels
+          AND (:categoryId IS NULL OR p.category.id = :categoryId)
+        ORDER BY p.id DESC
+        """)
+    List<PostSummary> findPinnedPosts(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
+                                       @Param("categoryId") Long categoryId,
+                                       Pageable pageable);
+
+    // 일반(비고정) 게시글의 커서 기반(No-Offset) 목록 조회: 정렬 기준이 p.id 하나뿐이라 커서(p.id < :cursorId)와 정확히 대응함.
+    // 키워드 검색은 FULLTEXT 인덱스 추가 후 별도 메서드로 구현 예정.
+    @Query("""
+        SELECT new com.company.cms.domain.post.dto.PostSummary(
+            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel, p.author.fullName)
+        FROM Post p
+        JOIN p.category
+        JOIN p.author
+        WHERE p.deletedAt IS NULL
+          AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
+          AND p.isPinned = false
+          AND p.category.accessLevel IN :allowedAccessLevels
+          AND (:categoryId IS NULL OR p.category.id = :categoryId)
+          AND (:cursorId IS NULL OR p.id < :cursorId)
+        ORDER BY p.id DESC
+        """)
+    List<PostSummary> findPostsByCursor(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
+                                         @Param("categoryId") Long categoryId,
+                                         @Param("cursorId") Long cursorId,
+                                         Pageable pageable);
+
+    // 키워드(제목+본문) 검색: MySQL FULLTEXT 인덱스(ft_posts_title_content) 기반. JPQL은 MATCH/AGAINST를 지원하지 않아 네이티브 쿼리로 작성.
+    // 정렬은 관련도가 아니라 id DESC로 고정 — 커서 기반(No-Offset) 페이징이 성립하려면 정렬 기준이 커서 컬럼과 일치해야 하기 때문에,
+    // 검색 결과에서는 고정글 우선 노출을 적용하지 않고 순수 최신순으로만 반환한다.
+    @Query(value = """
+        SELECT p.post_id, p.title, p.summary, p.view_count, p.is_pinned, p.published_at,
+               c.name, c.access_level, u.full_name
+        FROM posts p
+        JOIN categories c ON c.category_id = p.category_id
+        JOIN users u ON u.user_id = p.author_id
+        WHERE p.deleted_at IS NULL
+          AND p.status = 'PUBLISHED'
+          AND c.access_level IN (:allowedAccessLevels)
+          AND (:categoryId IS NULL OR p.category_id = :categoryId)
+          AND (:cursorId IS NULL OR p.post_id < :cursorId)
+          AND MATCH(p.title, p.content) AGAINST (:keyword IN NATURAL LANGUAGE MODE)
+        ORDER BY p.post_id DESC
+        """, nativeQuery = true)
+    List<Object[]> searchPostsByCursor(@Param("allowedAccessLevels") List<String> allowedAccessLevels,
+                                        @Param("categoryId") Long categoryId,
+                                        @Param("cursorId") Long cursorId,
+                                        @Param("keyword") String keyword,
+                                        Pageable pageable);
+}

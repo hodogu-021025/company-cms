@@ -1,0 +1,62 @@
+package com.company.cms.domain.user.controller;
+
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.dto.TokenResponse;
+import com.company.cms.domain.user.service.AuthService;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.Duration;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping("/login")
+    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+        TokenResponse tokens = authService.login(request);
+        setRefreshCookie(response, tokens.refreshToken());
+        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken()));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<Map<String, String>> refresh(
+            @CookieValue(value = "refreshToken", required = false) String refreshToken,
+            HttpServletResponse response) {
+        if (refreshToken == null) {
+            throw new BadCredentialsException("리프레시 토큰이 없습니다.");
+        }
+
+        TokenResponse tokens = authService.refresh(refreshToken);
+        setRefreshCookie(response, tokens.refreshToken());
+        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken()));
+    }
+
+    private void setRefreshCookie(HttpServletResponse response, String refreshToken) {
+        // SameSite=Strict 전제: 배포 시 nginx가 프론트(정적 파일)와 /api를 같은 도메인으로 묶는다.
+        // 프론트/백엔드가 서로 다른 도메인(예: Vercel + 별도 API 서버)으로 배포되면 Strict(및 Lax)에서 쿠키가
+        // 아예 전송되지 않아 refresh가 깨지므로, 그 경우 SameSite=None; Secure로 바꾸고 CSRF 방어를 별도로 추가해야 함.
+        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(Duration.ofDays(7))
+                .sameSite("Strict")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+    }
+}

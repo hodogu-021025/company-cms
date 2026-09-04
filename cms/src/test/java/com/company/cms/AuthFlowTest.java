@@ -1,0 +1,269 @@
+package com.company.cms;
+
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.repository.RoleRepository;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import tools.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class AuthFlowTest {
+
+    private static final String USERNAME = "auth_test_user";
+    private static final String RAW_PASSWORD = "test1234!";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Long userId;
+
+    @BeforeEach
+    void setUp() {
+        Role role = roleRepository.findByRoleName("ROLE_EMPLOYEE")
+                .orElseGet(() -> roleRepository.save(
+                        Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
+
+        User user = User.builder()
+                .username(USERNAME)
+                .passwordHash(passwordEncoder.encode(RAW_PASSWORD))
+                .fullName("테스트 사원")
+                .email("auth_test_user@example.com")
+                .department("QA")
+                .build();
+        userRepository.save(user);
+        userRoleRepository.save(new UserRole(user, role));
+        userId = user.getId();
+    }
+
+    @AfterEach
+    void tearDown() {
+        userRepository.findByUsername(USERNAME).ifPresent(user -> {
+            userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
+                    .filter(userRole -> userRole.getUser().getId().equals(user.getId()))
+                    .toList());
+            userRepository.delete(user);
+        });
+    }
+
+    @Test
+    void 로그인_성공하면_액세스토큰과_리프레시토큰_쿠키를_받는다() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists())
+                .andReturn();
+
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertTrue(setCookie != null && setCookie.startsWith("refreshToken="));
+    }
+
+    @Test
+    void 토큰_없이_보호된_API_호출하면_401() throws Exception {
+        mockMvc.perform(get("/api/users/me"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 토큰으로_보호된_API_호출하면_내_정보를_받는다() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value(USERNAME))
+                .andExpect(jsonPath("$.userId").value(userId));
+    }
+
+    @Test
+    void EMPLOYEE_권한으로_ADMIN_전용_API_호출하면_403() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 비밀번호_틀리면_401() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 아이디나_비밀번호가_비어있으면_400() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest("", ""))))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 리프레시_토큰으로_새_액세스_토큰을_발급받을_수_있다() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andReturn();
+        jakarta.servlet.http.Cookie refreshCookie = loginResult.getResponse().getCookie("refreshToken");
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").exists());
+    }
+
+    @Test
+    void 리프레시_토큰_없이_재발급_요청하면_401() throws Exception {
+        mockMvc.perform(post("/api/auth/refresh"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비밀번호_변경_이전에_발급된_리프레시_토큰은_거부된다() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andReturn();
+        jakarta.servlet.http.Cookie refreshCookie = loginResult.getResponse().getCookie("refreshToken");
+
+        // changePassword()를 실제로 호출하면 로그인 직후라 grace(2초) 이내라 판정이 애매해지므로,
+        // "토큰 발급 이후 비밀번호가 바뀌었다"는 상황을 확실하게 재현하기 위해 시각을 미래로 직접 이동시킨다.
+        jdbcTemplate.update("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
+                Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)), userId);
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비밀번호를_변경하면_새_비밀번호로만_로그인되고_현재_세션도_로그아웃된다() throws Exception {
+        String accessToken = login();
+
+        MvcResult result = mockMvc.perform(put("/api/users/me/password")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword": "%s", "newPassword": "newpass1234!"}
+                                """.formatted(RAW_PASSWORD)))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        assertTrue(setCookie != null && setCookie.contains("refreshToken=") && setCookie.contains("Max-Age=0"));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "newpass1234!"))))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 비밀번호_변경하면_이미_발급된_액세스토큰도_다음_요청부터_즉시_거부된다() throws Exception {
+        String accessToken = login();
+
+        // 캐시를 먼저 채워둔다 (실제 서비스라면 로그인 직후 아무 API나 호출하는 상황과 동일)
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/users/me/password")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword": "%s", "newPassword": "newpass1234!"}
+                                """.formatted(RAW_PASSWORD)))
+                .andExpect(status().isNoContent());
+        // changePassword()가 캐시를 즉시 evict했으므로, 여기서 캐시는 이미 비어있다.
+        // grace(2초) 이내의 오탐을 확실히 피하기 위해 변경 시각을 확실히 미래로 밀어서 검증한다
+        // (evict는 이미 끝났으므로 이 직접 갱신이 다음 조회 때 그대로 반영된다).
+        jdbcTemplate.update("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
+                Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)), userId);
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 계정이_잠기면_이미_발급된_액세스토큰도_다음_요청부터_즉시_거부된다() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk());
+
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))));
+        }
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 현재_비밀번호가_틀리면_변경되지_않는다() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(put("/api/users/me/password")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword": "wrong-current", "newPassword": "newpass1234!"}
+                                """))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String login() throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+}

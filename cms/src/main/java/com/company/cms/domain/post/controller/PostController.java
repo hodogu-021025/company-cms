@@ -1,0 +1,110 @@
+package com.company.cms.domain.post.controller;
+
+import com.company.cms.common.security.AuthenticatedUser;
+import com.company.cms.domain.post.dto.PostCreateRequest;
+import com.company.cms.domain.post.dto.PostDetailResponse;
+import com.company.cms.domain.post.dto.PostSummary;
+import com.company.cms.domain.post.dto.PostUpdateRequest;
+import com.company.cms.domain.post.entity.Post;
+import com.company.cms.domain.post.service.PostAttachmentService;
+import com.company.cms.domain.post.service.PostService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@RestController
+@RequestMapping("/api/posts")
+@RequiredArgsConstructor
+public class PostController {
+
+    private final PostService postService;
+    private final PostAttachmentService postAttachmentService;
+
+    @GetMapping
+    public ResponseEntity<List<PostSummary>> list(
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long cursor,
+            @RequestParam(required = false, defaultValue = "20") int size,
+            @RequestParam(required = false) String keyword,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        Set<String> roles = rolesOf(currentUser);
+        if (keyword != null && !keyword.isBlank()) {
+            return ResponseEntity.ok(postService.searchPosts(keyword, categoryId, cursor, size, roles));
+        }
+        return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<PostDetailResponse> get(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        Post post = postService.getPost(id, rolesOf(currentUser));
+        return ResponseEntity.ok(PostDetailResponse.from(post));
+    }
+
+    @PostMapping
+    public ResponseEntity<Map<String, Long>> create(
+            @Valid @RequestBody PostCreateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        Long postId = postService.createPost(currentUser.userId(), request.categoryId(),
+                request.title(), request.content(), request.summary(), request.status());
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("postId", postId));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Void> update(
+            @PathVariable Long id,
+            @Valid @RequestBody PostUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        postService.updatePost(id, currentUser.userId(), currentUser.isAdmin(),
+                request.title(), request.content(), request.summary());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        postService.deletePost(id, currentUser.userId(), currentUser.isAdmin());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/publish")
+    public ResponseEntity<Void> publish(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        postService.publish(id, currentUser.userId(), currentUser.isAdmin());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<Map<String, Long>> uploadAttachment(
+            @PathVariable Long id,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        Long attachmentId =
+                postAttachmentService.uploadAttachment(id, currentUser.userId(), currentUser.isAdmin(), file);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("attachmentId", attachmentId));
+    }
+
+    private Set<String> rolesOf(AuthenticatedUser currentUser) {
+        return currentUser == null ? Set.of() : currentUser.roles();
+    }
+}

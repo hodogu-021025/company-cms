@@ -1,0 +1,202 @@
+package com.company.cms.domain.post.service;
+
+import com.company.cms.domain.post.dto.PostSummary;
+import com.company.cms.domain.post.entity.Category;
+import com.company.cms.domain.post.entity.CategoryAccessLevel;
+import com.company.cms.domain.post.entity.Post;
+import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.repository.CategoryRepository;
+import com.company.cms.domain.post.repository.PostRepository;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.repository.UserRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class PostService {
+
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final int PINNED_LIMIT = 5;
+
+    private final PostRepository postRepository;
+    private final CategoryRepository categoryRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public Long createPost(Long authorId, Long categoryId, String title, String content, String summary, PostStatus status) {
+        User author = userRepository.findById(authorId)
+                .orElseThrow(() -> new EntityNotFoundException("작성자를 찾을 수 없습니다."));
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new EntityNotFoundException("카테고리를 찾을 수 없습니다."));
+
+        Post post = Post.builder()
+                .category(category)
+                .author(author)
+                .title(title)
+                .content(content)
+                .summary(summary)
+                .status(status)
+                .build();
+
+        return postRepository.save(post).getId();
+    }
+
+    @Transactional
+    public void publish(Long postId, Long requesterId, boolean isAdmin) {
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
+
+        assertOwnerOrAdmin(post, requesterId, isAdmin);
+        post.publish();
+    }
+
+    @Transactional
+    public Post getPost(Long postId, Set<String> viewerRoles) {
+        Post post = postRepository.findByIdWithAttachments(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
+
+        CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
+        post.increaseViewCount();
+
+        return post;
+    }
+
+    public List<PostSummary> listPosts(Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
+        List<CategoryAccessLevel> allowedLevels = allowedAccessLevels(viewerRoles);
+        Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
+
+        List<PostSummary> generalPosts = postRepository.findPostsByCursor(allowedLevels, categoryId, cursorId, pageable);
+
+        // 고정글은 커서 페이징 대상이 아니라 첫 페이지(cursorId == null)에서만 상단에 얹어 보여준다.
+        if (cursorId != null) {
+            return generalPosts;
+        }
+
+        List<PostSummary> pinnedPosts =
+                postRepository.findPinnedPosts(allowedLevels, categoryId, PageRequest.of(0, PINNED_LIMIT));
+
+        List<PostSummary> result = new ArrayList<>(pinnedPosts);
+        result.addAll(generalPosts);
+        return result;
+    }
+
+    // 키워드 검색: 관련도가 아닌 최신순(id DESC) 커서 페이징이므로 고정글 우선 노출은 적용하지 않는다.
+    public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
+        if (keyword == null || keyword.isBlank()) {
+            throw new IllegalArgumentException("검색어를 입력해주세요.");
+        }
+
+        List<String> allowedLevelNames = allowedAccessLevels(viewerRoles).stream().map(Enum::name).toList();
+        Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
+
+        return postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, pageable)
+                .stream()
+                .map(this::toPostSummary)
+                .toList();
+    }
+
+    private PostSummary toPostSummary(Object[] row) {
+        return new PostSummary(
+                ((Number) row[0]).longValue(),
+                (String) row[1],
+                (String) row[2],
+                ((Number) row[3]).longValue(),
+                toBoolean(row[4]),
+                toLocalDateTime(row[5]),
+                (String) row[6],
+                CategoryAccessLevel.valueOf((String) row[7]),
+                (String) row[8]
+        );
+    }
+
+    private boolean toBoolean(Object value) {
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        return ((Number) value).intValue() != 0;
+    }
+
+    private LocalDateTime toLocalDateTime(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+        if (value instanceof java.sql.Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        throw new IllegalStateException("예상치 못한 날짜 타입입니다: " + value.getClass());
+    }
+
+    @Transactional
+    public void updatePost(Long postId, Long requesterId, boolean isAdmin, String title, String content, String summary) {
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
+
+        assertOwnerOrAdmin(post, requesterId, isAdmin);
+        post.update(title, content, summary);
+    }
+
+    @Transactional
+    public void deletePost(Long postId, Long requesterId, boolean isAdmin) {
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
+
+        assertOwnerOrAdmin(post, requesterId, isAdmin);
+        post.softDelete();
+    }
+
+    @Transactional
+    public void pin(Long postId, boolean isAdmin) {
+        assertAdmin(isAdmin);
+        postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."))
+                .pin();
+    }
+
+    @Transactional
+    public void unpin(Long postId, boolean isAdmin) {
+        assertAdmin(isAdmin);
+        postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."))
+                .unpin();
+    }
+
+    private List<CategoryAccessLevel> allowedAccessLevels(Set<String> viewerRoles) {
+        if (viewerRoles.contains("ROLE_ADMIN")) {
+            return List.of(CategoryAccessLevel.PUBLIC, CategoryAccessLevel.EMPLOYEE, CategoryAccessLevel.ADMIN);
+        }
+        if (viewerRoles.contains("ROLE_EMPLOYEE")) {
+            return List.of(CategoryAccessLevel.PUBLIC, CategoryAccessLevel.EMPLOYEE);
+        }
+        return List.of(CategoryAccessLevel.PUBLIC);
+    }
+
+    private void assertOwnerOrAdmin(Post post, Long requesterId, boolean isAdmin) {
+        if (isAdmin) {
+            return;
+        }
+        if (!post.getAuthor().getId().equals(requesterId)) {
+            throw new AccessDeniedException("본인이 작성한 게시글만 수정/삭제할 수 있습니다.");
+        }
+    }
+
+    private void assertAdmin(boolean isAdmin) {
+        if (!isAdmin) {
+            throw new AccessDeniedException("관리자 전용 기능입니다.");
+        }
+    }
+}

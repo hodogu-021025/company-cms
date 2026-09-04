@@ -1,0 +1,60 @@
+server:
+  port: 8080
+  # nginx 등 리버스 프록시 뒤에서 X-Forwarded-For/X-Forwarded-Proto를 신뢰하도록 설정.
+  # 이게 없으면 request.getRemoteAddr()가 항상 프록시 자신의 주소만 반환해서
+  # AccessLogInterceptor의 방문자 IP 기록(REQ-STAT-01/02)이 전부 동일 IP로 찍히는 버그가 생긴다.
+  forward-headers-strategy: framework
+
+spring:
+  # 로컬 개발용 프로필. 실제 배포 시에는 SPRING_PROFILES_ACTIVE 환경변수로 덮어쓴다.
+  # application-local.yml(gitignore 대상)에 DB 계정/JWT 시크릿 등 실제 값을 둔다.
+  profiles:
+    active: local
+
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 20MB
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/company_cms?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      # DDL은 마이그레이션 도구가 아니라 개발 편의용으로만 사용 (운영 배포시엔 none 또는 validate)
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        default_batch_fetch_size: 100
+
+  # userSecurityState: JwtAuthenticationFilter가 매 요청마다 참조하는 사용자 상태(잠금 여부/비밀번호 변경 시각) 캐시.
+  # 비밀번호 변경/계정 잠금해제 시 @CacheEvict로 즉시 무효화하는 것이 주 방어선이고,
+  # expireAfterWrite는 그 evict 호출을 어딘가에서 빠뜨렸을 때를 대비한 안전망일 뿐이다.
+  cache:
+    cache-names: userSecurityState
+    caffeine:
+      spec: maximumSize=10000,expireAfterWrite=30s
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-expiration: 1800000
+  refresh-token-expiration: 604800000
+
+cors:
+  # TODO: 실제 프론트엔드 배포 도메인으로 교체
+  allowed-origins: http://localhost:3000,http://localhost:5173
+
+file:
+  # TODO: 실제 배포 시 S3FileStorageService로 교체하고 이 경로는 제거
+  upload-dir: ./uploads
+
+admin:
+  bootstrap:
+    # TODO: 최초 기동 후 반드시 로그인해서 비밀번호 변경.
+    username: admin
+    password: ${ADMIN_BOOTSTRAP_PASSWORD}

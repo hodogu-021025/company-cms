@@ -1,0 +1,105 @@
+package com.company.cms.domain.post.entity;
+
+import com.company.cms.common.entity.BaseTimeEntity;
+import com.company.cms.domain.user.entity.User;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "posts")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Post extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "post_id")
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id", nullable = false)
+    private Category category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
+
+    @Column(name = "title", length = 255, nullable = false)
+    private String title;
+
+    @Lob
+    @Column(name = "content", columnDefinition = "LONGTEXT", nullable = false)
+    private String content;
+
+    @Column(name = "summary", length = 500)
+    private String summary;
+
+    @Column(name = "view_count", nullable = false)
+    private Long viewCount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20, nullable = false)
+    private PostStatus status;
+
+    @Column(name = "is_pinned", nullable = false)
+    private boolean isPinned;
+
+    @Column(name = "published_at")
+    private LocalDateTime publishedAt;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
+
+    @OneToMany(mappedBy = "post", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<PostAttachment> attachments = new ArrayList<>();
+
+    @Builder
+    public Post(Category category, User author, String title, String content, String summary, PostStatus status) {
+        this.category = category;
+        this.author = author;
+        this.title = title;
+        this.content = content;
+        this.summary = summary;
+        this.viewCount = 0L;
+        this.isPinned = false; // 관리자 전용 pin()/unpin()으로만 변경
+        this.status = (status != null) ? status : PostStatus.PUBLISHED;
+        // DRAFT일 경우 null, 즉시 발행일 경우 현재 시각 기록
+        this.publishedAt = (this.status == PostStatus.PUBLISHED) ? LocalDateTime.now() : null;
+    }
+
+    public void publish() {
+        this.status = PostStatus.PUBLISHED;
+        if (this.publishedAt == null) {
+            this.publishedAt = LocalDateTime.now();
+        }
+    }
+
+    public void increaseViewCount() {
+        this.viewCount++;
+    }
+
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+    }
+
+    public void update(String title, String content, String summary) {
+        this.title = title;
+        this.content = content;
+        this.summary = summary;
+    }
+
+    public void pin() {
+        this.isPinned = true;
+    }
+
+    public void unpin() {
+        this.isPinned = false;
+    }
+}

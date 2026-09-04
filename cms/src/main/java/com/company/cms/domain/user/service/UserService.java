@@ -1,0 +1,121 @@
+package com.company.cms.domain.user.service;
+
+import com.company.cms.domain.user.dto.UserSummary;
+import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.entity.UserRoleId;
+import com.company.cms.domain.user.repository.RoleRepository;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final UserSecurityStateService userSecurityStateService;
+
+    @Transactional
+    public Long createUser(String username, String rawPassword, String fullName, String email,
+                            String department, List<String> roleNames, boolean isAdmin) {
+        assertAdmin(isAdmin);
+
+        if (rawPassword == null || rawPassword.length() < 8) {
+            throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
+        }
+        if (userRepository.existsByUsername(username)) {
+            throw new IllegalArgumentException("이미 사용 중인 아이디입니다: " + username);
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + email);
+        }
+        if (roleNames == null || roleNames.isEmpty()) {
+            throw new IllegalArgumentException("최소 하나 이상의 권한을 지정해야 합니다.");
+        }
+
+        User user = User.builder()
+                .username(username)
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .fullName(fullName)
+                .email(email)
+                .department(department)
+                .build();
+        userRepository.save(user);
+
+        for (String roleName : roleNames) {
+            Role role = findRole(roleName);
+            userRoleRepository.save(new UserRole(user, role));
+        }
+
+        return user.getId();
+    }
+
+    public List<UserSummary> listUsers(boolean isAdmin) {
+        assertAdmin(isAdmin);
+        return userRepository.findAllWithRoles().stream().map(UserSummary::from).toList();
+    }
+
+    @Transactional
+    public void assignRole(Long userId, String roleName, boolean isAdmin) {
+        assertAdmin(isAdmin);
+
+        User user = findUser(userId);
+        Role role = findRole(roleName);
+
+        if (userRoleRepository.existsById(new UserRoleId(userId, role.getId()))) {
+            throw new IllegalArgumentException("이미 부여된 권한입니다: " + roleName);
+        }
+
+        userRoleRepository.save(new UserRole(user, role));
+    }
+
+    @Transactional
+    public void revokeRole(Long userId, String roleName, boolean isAdmin) {
+        assertAdmin(isAdmin);
+
+        Role role = findRole(roleName);
+        UserRoleId userRoleId = new UserRoleId(userId, role.getId());
+
+        if (!userRoleRepository.existsById(userRoleId)) {
+            throw new IllegalArgumentException("부여되지 않은 권한입니다: " + roleName);
+        }
+
+        userRoleRepository.deleteById(userRoleId);
+    }
+
+    @Transactional
+    public void unlockUser(Long userId, boolean isAdmin) {
+        assertAdmin(isAdmin);
+        findUser(userId).unlock();
+        userSecurityStateService.evict(userId);
+    }
+
+    private User findUser(Long userId) {
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+    }
+
+    private Role findRole(String roleName) {
+        return roleRepository.findByRoleName(roleName)
+                .orElseThrow(() -> new EntityNotFoundException("존재하지 않는 권한입니다: " + roleName));
+    }
+
+    private void assertAdmin(boolean isAdmin) {
+        if (!isAdmin) {
+            throw new AccessDeniedException("관리자 전용 기능입니다.");
+        }
+    }
+}
