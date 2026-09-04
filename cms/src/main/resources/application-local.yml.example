@@ -1,6 +1,9 @@
 spring:
   datasource:
-    username: root
+    # root 대신 company_cms에만 권한이 있는 전용 계정을 만들어 쓸 것을 권장:
+    #   CREATE USER 'cms_app'@'localhost' IDENTIFIED BY '...';
+    #   GRANT ALL PRIVILEGES ON company_cms.* TO 'cms_app'@'localhost';
+    username: cms_app
     password: your-local-mysql-password
 
 jwt:
