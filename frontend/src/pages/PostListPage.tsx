@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
 import type { Category, PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -41,19 +42,22 @@ export function PostListPage() {
             </button>
           </div>
         ) : (
-          <a href="/login">로그인</a>
+          <Link to="/login">로그인</Link>
         )}
       </header>
 
-      <nav style={{ margin: "16px 0" }}>
-        <button type="button" onClick={() => setCategoryId(null)}>
-          전체
-        </button>
-        {categories.map((category) => (
-          <button key={category.id} type="button" onClick={() => setCategoryId(category.id)}>
-            {category.name}
+      <nav style={{ margin: "16px 0", display: "flex", justifyContent: "space-between" }}>
+        <div>
+          <button type="button" onClick={() => setCategoryId(null)}>
+            전체
           </button>
-        ))}
+          {categories.map((category) => (
+            <button key={category.id} type="button" onClick={() => setCategoryId(category.id)}>
+              {category.name}
+            </button>
+          ))}
+        </div>
+        <Link to="/inquiries/new">문의하기</Link>
       </nav>
 
       {loading && <p>불러오는 중...</p>}
