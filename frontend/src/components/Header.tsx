@@ -141,7 +141,7 @@ export function Header() {
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
               >
-                회사 소개
+                기술 소개
               </Link>
               <Link
                 to="/about/location"

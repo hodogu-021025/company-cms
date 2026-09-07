@@ -1,26 +1,439 @@
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Header } from "../components/Header";
+import springBootLogo from "../image/spring_boot.png";
+import springDataJpaLogo from "../image/spring_data_jpa.png";
+import springSecurityLogo from "../image/spring_security.png";
+import jsonWebTokenLogo from "../image/json_web_token.png";
+import springCacheLogo from "../image/spring_cache.png";
+import gradleLogo from "../image/gradle.png";
+
+interface Tech {
+  name: string;
+  detail: string;
+  role: string;
+  icon: string;
+  color: string;
+  upcoming?: boolean;
+}
+
+interface CategorySection {
+  key: string;
+  title: string;
+  subtitle: string;
+  accent: string;
+  techs: Tech[];
+}
+
+const sections: CategorySection[] = [
+  {
+    key: "backend",
+    title: "BACKEND",
+    subtitle: "",
+    accent: "linear-gradient(160deg, #0f172a, #1e3a8a)",
+    // BACKEND는 카드 그리드 대신 타이핑 배경/로고로 보여주므로 detail/role/icon/color 같은
+    // 카드용 필드는 필요 없다 - 이름만 BACKEND_TECH_NAMES에서 따로 관리한다.
+    techs: [],
+  },
+  {
+    key: "frontend",
+    title: "FRONTEND",
+    subtitle: "관리자와 사용자가 마주하는 웹 화면",
+    accent: "linear-gradient(160deg, #0f172a, #1e40af)",
+    techs: [
+      { name: "React", detail: "19", role: "컴포넌트 기반 화면 구성", icon: "⚛️", color: "#61DAFB" },
+      { name: "TypeScript", detail: "타입 안정성", role: "API 응답 타입 명시로 런타임 오류 감소", icon: "🔷", color: "#3178C6" },
+      { name: "React Router", detail: "DOM 7", role: "페이지 라우팅과 권한 가드 처리", icon: "🧭", color: "#CA4245" },
+      { name: "Vite", detail: "8", role: "개발 서버 HMR과 프로덕션 번들링", icon: "🚀", color: "#8b8bff" },
+    ],
+  },
+  {
+    key: "database",
+    title: "DATABASE",
+    subtitle: "데이터 저장과 조회",
+    accent: "linear-gradient(160deg, #0f172a, #1d4ed8)",
+    techs: [
+      { name: "MySQL", detail: "RDBMS", role: "게시글·문의·회원 정보를 저장하는 관계형 데이터베이스", icon: "🐬", color: "#4479A1" },
+    ],
+  },
+  {
+    key: "cicd",
+    title: "CI/CD",
+    subtitle: "배포와 실행 환경",
+    accent: "linear-gradient(160deg, #0f172a, #1e3a8a)",
+    techs: [
+      { name: "Nginx", detail: "리버스 프록시", role: "정적 파일 서빙 + /api 요청 프록시", icon: "🌐", color: "#009639" },
+      { name: "Docker", detail: "예정", role: "컨테이너 기반 배포 예정", icon: "🐳", color: "#2496ED", upcoming: true },
+    ],
+  },
+];
+
+const DASH_PATTERN =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cline x1='0' y1='64' x2='24' y2='40' stroke='white' stroke-width='2' stroke-opacity='0.08' stroke-linecap='round'/%3E%3Cline x1='32' y1='32' x2='56' y2='8' stroke='white' stroke-width='2' stroke-opacity='0.08' stroke-linecap='round'/%3E%3C/svg%3E\")";
+
+// 타이핑 효과는 BACKEND 섹션에만 적용한다: 제목에 이어 기술 이름들이 한 줄씩 순서대로 타이핑된다.
+const TYPEWRITER_SECTION_INDEX = 0;
+const BACKEND_TECH_NAMES = ["Spring Boot", "Spring Data JPA", "Spring Security", "JSON Web Token", "Spring Cache", "Gradle"];
+const BACKEND_TYPED_LINES = [sections[0].title, ...BACKEND_TECH_NAMES];
+// 각 줄을 다 타이핑하는 데 필요한 스크롤 거리(vh). 줄이 7개라 전체적으로 스크롤 구간이 꽤 길어진다.
+const TYPE_SEGMENT_VH = 45;
+// 마지막 줄이 다 나온 뒤에도 잠시 머무를 수 있도록 남겨두는 여유 구간(vh).
+// 다음 섹션은 화면 중앙 감지선을 지나는 순간 활성화되는데, 그 지점은 이 섹션의 끝(전체 길이)보다
+// 뷰포트 절반 정도 앞서 온다. 그래서 체감 여유 시간을 확보하려면 실제 원하는 여유보다 훨씬 더 큰
+// 값을 잡아야 한다 (대략 "원하는 여유 + 뷰포트 55%").
+const TYPE_TAIL_VH = 130;
+const BACKEND_HEIGHT_VH = BACKEND_TYPED_LINES.length * TYPE_SEGMENT_VH + TYPE_TAIL_VH;
+
+// BACKEND는 타이핑 애니메이션을 볼 시간이 필요해서 다른 섹션보다 스크롤 구간을 길게 잡는다.
+const SECTION_HEIGHTS_VH = [BACKEND_HEIGHT_VH, 90, 90, 90];
+const SECTION_TOPS_VH = SECTION_HEIGHTS_VH.reduce<number[]>((acc, _height, i) => {
+  acc.push(i === 0 ? 0 : acc[i - 1] + SECTION_HEIGHTS_VH[i - 1]);
+  return acc;
+}, []);
+const TOTAL_HEIGHT_VH = SECTION_HEIGHTS_VH.reduce((sum, h) => sum + h, 0);
+
+const buttonStyle: CSSProperties = {
+  position: "relative",
+  marginTop: 32,
+  padding: "12px 28px",
+  borderRadius: 999,
+  fontSize: 14,
+  fontWeight: 700,
+  letterSpacing: 0.5,
+  color: "#ffffff",
+  backgroundColor: "rgba(255, 255, 255, 0.12)",
+  border: "1px solid rgba(255, 255, 255, 0.4)",
+  cursor: "pointer",
+  transition: "background-color 0.2s",
+};
 
 export function AboutPage() {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  // BACKEND가 활성 상태인 동안의 실제 scrollY. 각 줄의 타이핑 진행도는 렌더링 시점에 이 값으로부터 계산한다.
+  const [backendScrollY, setBackendScrollY] = useState(0);
+  const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
+
+  useEffect(() => {
+    // 화면 정중앙에 얇은 감지선을 두고 그 선을 지나는 섹션만 활성화로 처리해 항상 하나만 선택되게 한다.
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const index = Number((entry.target as HTMLElement).dataset.index);
+          setActiveIndex(index);
+        });
+      },
+      { threshold: 0, rootMargin: "-45% 0px -45% 0px" },
+    );
+
+    sectionRefs.current.forEach((el) => el && observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    // BACKEND가 활성 상태인 동안, scrollY를 그대로 state에 반영한다. "섹션에 처음 들어온 시점"을
+    // 기준점으로 리셋하지 않는 이유: FRONTEND로 넘어갔다가 다시 위로 스크롤해 돌아올 때 기준점이
+    // 그 진입 지점으로 다시 잡히면 계속 올라가는 방향으로는 진행도가 음수로 클램프돼 글자가
+    // 사라져버린다. 대신 각 줄의 진행도는 섹션의 고정된 시작 위치를 기준으로 렌더링 시점에 계산해서,
+    // 어느 방향에서 들어오든 같은 스크롤 위치는 항상 같은 진행도를 가리키게 한다.
+    if (activeIndex !== TYPEWRITER_SECTION_INDEX) return;
+
+    function onScroll() {
+      setBackendScrollY(window.scrollY);
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [activeIndex]);
+
+  // BACKEND_TYPED_LINES[i]의 타이핑 진행도(0~1). i=0은 제목, i=1..은 기술 이름 줄.
+  function typedLineProgress(lineIndex: number) {
+    const innerH = typeof window === "undefined" ? 800 : window.innerHeight;
+    const sectionTopPx = (SECTION_TOPS_VH[TYPEWRITER_SECTION_INDEX] / 100) * innerH;
+    const segmentPx = (TYPE_SEGMENT_VH / 100) * innerH;
+    const segmentStart = sectionTopPx + lineIndex * segmentPx;
+    return Math.min(1, Math.max(0, (backendScrollY - segmentStart) / segmentPx));
+  }
+
+  function toggle(key: string) {
+    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "40px auto" }}>
-        <h1>회사 소개</h1>
 
-        <section style={{ marginBottom: 32 }}>
-          <h2>회사 개요</h2>
-          <p>COMPANY는 고객과 임직원 모두에게 신뢰받는 서비스를 만들기 위해 노력하는 기업입니다.</p>
-          <p>사내 인트라넷을 통해 공지사항과 문의 응대를 투명하고 신속하게 처리하고 있습니다.</p>
-        </section>
+      <div style={{ position: "relative", height: `${TOTAL_HEIGHT_VH}vh` }}>
+        {sections.map((section, index) => (
+          <div
+            key={section.key}
+            ref={(el) => {
+              sectionRefs.current[index] = el;
+            }}
+            data-index={index}
+            style={{
+              position: "absolute",
+              top: `${SECTION_TOPS_VH[index]}vh`,
+              left: 0,
+              width: "100%",
+              height: `${SECTION_HEIGHTS_VH[index]}vh`,
+            }}
+          />
+        ))}
 
-        <section>
-          <h2>핵심 가치</h2>
-          <ul>
-            <li>신뢰 — 고객과 임직원 모두에게 정직하고 투명한 정보를 제공합니다.</li>
-            <li>신속함 — 문의와 요청에 빠르게 응답합니다.</li>
-            <li>지속적인 개선 — 더 나은 서비스를 위해 끊임없이 발전합니다.</li>
-          </ul>
-        </section>
+        <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden" }}>
+          {sections.map((section, index) => {
+            const isActive = activeIndex === index;
+            const isExpanded = !!expanded[section.key];
+            return (
+              <div
+                key={section.key}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background: section.accent,
+                  opacity: isActive ? 1 : 0,
+                  transition: "opacity 0.9s ease",
+                  pointerEvents: isActive ? "auto" : "none",
+                }}
+              >
+                {index === TYPEWRITER_SECTION_INDEX && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      bottom: "20vh",
+                      left: "4vw",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "5vw",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    {[
+                      { src: springBootLogo, lineIndex: 1 },
+                      { src: springDataJpaLogo, lineIndex: 2 },
+                      { src: springSecurityLogo, lineIndex: 3 },
+                      { src: jsonWebTokenLogo, lineIndex: 4 },
+                      { src: springCacheLogo, lineIndex: 5 },
+                      { src: gradleLogo, lineIndex: 6 },
+                    ].map(({ src, lineIndex }) => {
+                      const revealed = isActive && typedLineProgress(lineIndex) >= 1;
+                      return (
+                        <img
+                          key={src}
+                          src={src}
+                          alt=""
+                          style={{
+                            width: "clamp(210px, 11vw, 300px)",
+                            height: "auto",
+                            opacity: revealed ? 1 : 0,
+                            transform: revealed ? "translateX(0)" : "translateX(-40vw)",
+                            transition: "transform 1s ease, opacity 1s ease",
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div style={{ position: "absolute", inset: 0, backgroundImage: DASH_PATTERN, backgroundSize: "64px 64px" }} />
+
+                {index === TYPEWRITER_SECTION_INDEX &&
+                  (() => {
+                    const techLines = BACKEND_TYPED_LINES.slice(1);
+                    const half = Math.ceil(techLines.length / 2);
+                    const columns = [
+                      { lines: techLines.slice(0, half), startIndex: 1, align: "flex-start" as const },
+                      { lines: techLines.slice(half), startIndex: 1 + half, align: "flex-end" as const },
+                    ];
+                    return (
+                      <div
+                        style={{
+                          position: "absolute",
+                          inset: 0,
+                          zIndex: 0,
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "flex-start",
+                          paddingTop: "16vh",
+                          paddingLeft: "4vw",
+                          paddingRight: "4vw",
+                          overflow: "hidden",
+                          pointerEvents: "none",
+                        }}
+                      >
+                        {columns.map((column, columnIndex) => (
+                          <div
+                            key={columnIndex}
+                            style={{
+                              display: "flex",
+                              flexDirection: "column",
+                              alignItems: column.align,
+                              gap: "1.6vh",
+                            }}
+                          >
+                            {column.lines.map((line, lineOffset) => {
+                              const lineIndex = column.startIndex + lineOffset;
+                              const progress = isActive ? typedLineProgress(lineIndex) : 0;
+                              const shown = line.slice(0, Math.round(progress * line.length));
+                              return (
+                                <div
+                                  key={line}
+                                  style={{
+                                    fontSize: "clamp(24px, 6.5vw, 68px)",
+                                    fontWeight: 800,
+                                    letterSpacing: 1,
+                                    color: "rgba(255, 255, 255, 0.14)",
+                                    minHeight: "1.2em",
+                                    whiteSpace: "nowrap",
+                                  }}
+                                >
+                                  {shown}
+                                  {progress > 0 && progress < 1 && <span className="about-type-cursor">|</span>}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: index === TYPEWRITER_SECTION_INDEX ? "flex-start" : "center",
+                    textAlign: "center",
+                    padding: index === TYPEWRITER_SECTION_INDEX ? "28vh 24px 40px" : "40px 24px",
+                    overflowY: "auto",
+                  }}
+                >
+                  <h2
+                    style={{
+                      fontSize: "clamp(36px, 6vw, 60px)",
+                      fontWeight: 800,
+                      margin: "0 0 16px",
+                      color: "#ffffff",
+                      letterSpacing: 1,
+                      textShadow: "0 4px 24px rgba(0, 0, 0, 0.25)",
+                      minHeight: "1.2em",
+                    }}
+                  >
+                    {isActive && index === TYPEWRITER_SECTION_INDEX
+                      ? section.title.slice(0, Math.round(typedLineProgress(0) * section.title.length))
+                      : section.title}
+                    {isActive && index === TYPEWRITER_SECTION_INDEX && typedLineProgress(0) < 1 && (
+                      <span className="about-type-cursor">|</span>
+                    )}
+                  </h2>
+                  <p style={{ fontSize: 16, margin: 0, maxWidth: 480, color: "rgba(255, 255, 255, 0.75)", wordBreak: "keep-all" }}>
+                    {section.subtitle}
+                  </p>
+
+                  {index !== TYPEWRITER_SECTION_INDEX && (
+                    <>
+                      <button type="button" style={buttonStyle} onClick={() => toggle(section.key)}>
+                        {isExpanded ? "기술 스택 닫기 ▴" : "기술 스택 보기 ▾"}
+                      </button>
+
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                          gap: 12,
+                          width: "100%",
+                          maxWidth: 820,
+                          marginTop: isExpanded ? 28 : 0,
+                          maxHeight: isExpanded ? 480 : 0,
+                          opacity: isExpanded ? 1 : 0,
+                          overflow: "hidden",
+                          transition: "max-height 0.5s ease, opacity 0.4s ease, margin-top 0.5s ease",
+                        }}
+                      >
+                        {section.techs.map((tech) => (
+                          <div
+                            key={tech.name}
+                            style={{
+                              display: "flex",
+                              gap: 12,
+                              alignItems: "center",
+                              padding: "14px 16px",
+                              borderRadius: 12,
+                              textAlign: "left",
+                              backgroundColor: "rgba(255, 255, 255, 0.08)",
+                              border: tech.upcoming ? "1px dashed rgba(255, 255, 255, 0.35)" : "1px solid rgba(255, 255, 255, 0.16)",
+                              opacity: tech.upcoming ? 0.7 : 1,
+                            }}
+                          >
+                            <div
+                              style={{
+                                flexShrink: 0,
+                                width: 40,
+                                height: 40,
+                                borderRadius: 9,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                fontSize: 20,
+                                backgroundColor: `${tech.color}33`,
+                              }}
+                            >
+                              {tech.icon}
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                              <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+                                <strong style={{ fontSize: 14, color: "#ffffff" }}>{tech.name}</strong>
+                                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(255, 255, 255, 0.55)" }}>{tech.detail}</span>
+                                {tech.upcoming && (
+                                  <span
+                                    style={{
+                                      fontSize: 10,
+                                      fontWeight: 700,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      border: "1px solid rgba(255, 255, 255, 0.4)",
+                                      color: "rgba(255, 255, 255, 0.8)",
+                                    }}
+                                  >
+                                    예정
+                                  </span>
+                                )}
+                              </div>
+                              <p style={{ margin: "3px 0 0", fontSize: 12, color: "rgba(255, 255, 255, 0.65)", lineHeight: 1.4, wordBreak: "keep-all" }}>
+                                {tech.role}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          <div style={{ position: "absolute", bottom: 40, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 16 }}>
+            {sections.map((section, index) => (
+              <span
+                key={section.key}
+                style={{
+                  width: activeIndex === index ? 56 : 16,
+                  height: 16,
+                  borderRadius: 999,
+                  backgroundColor: activeIndex === index ? "#ffffff" : "rgba(255, 255, 255, 0.35)",
+                  transition: "width 0.4s ease, background-color 0.4s ease",
+                }}
+              />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
