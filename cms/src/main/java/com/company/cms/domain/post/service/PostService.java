@@ -92,6 +92,10 @@ public class PostService {
         return result;
     }
 
+    public List<PostSummary> listMyPosts(Long authorId) {
+        return postRepository.findByAuthorIdOrderByIdDesc(authorId);
+    }
+
     // 키워드 검색: 관련도가 아닌 최신순(id DESC) 커서 페이징이므로 고정글 우선 노출은 적용하지 않는다.
     public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
         if (keyword == null || keyword.isBlank()) {

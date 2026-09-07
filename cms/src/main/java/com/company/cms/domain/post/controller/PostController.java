@@ -51,6 +51,11 @@ public class PostController {
         return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles));
     }
 
+    @GetMapping("/my")
+    public ResponseEntity<List<PostSummary>> myPosts(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(postService.listMyPosts(currentUser.userId()));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<PostDetailResponse> get(
             @PathVariable Long id,

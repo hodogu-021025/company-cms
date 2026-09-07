@@ -33,6 +33,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
+                        // "/api/posts/**" permitAll보다 먼저 와야 함: 더 구체적인 규칙이 우선 적용되도록
+                        // 순서가 중요하다. 그렇지 않으면 /api/posts/my도 permitAll에 걸려버린다.
+                        .requestMatchers(HttpMethod.GET, "/api/posts/my").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/attachments/*/download").permitAll()
