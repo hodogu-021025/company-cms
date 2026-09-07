@@ -1,8 +1,10 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
+import { RequireAdmin } from "./auth/RequireAdmin";
 import { InquiryFormPage } from "./pages/InquiryFormPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PostListPage } from "./pages/PostListPage";
+import { InquiryAdminListPage } from "./pages/admin/InquiryAdminListPage";
 
 function App() {
   return (
@@ -12,6 +14,14 @@ function App() {
           <Route path="/" element={<PostListPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/inquiries/new" element={<InquiryFormPage />} />
+          <Route
+            path="/admin/inquiries"
+            element={
+              <RequireAdmin>
+                <InquiryAdminListPage />
+              </RequireAdmin>
+            }
+          />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

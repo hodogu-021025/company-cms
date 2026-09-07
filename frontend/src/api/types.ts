@@ -4,6 +4,10 @@ export interface CurrentUser {
   roles: string[];
 }
 
+export function isAdmin(user: CurrentUser | null): boolean {
+  return user !== null && user.roles.includes("ROLE_ADMIN");
+}
+
 export type CategoryAccessLevel = "PUBLIC" | "EMPLOYEE" | "ADMIN";
 
 export interface Category {
@@ -27,4 +31,26 @@ export interface PostSummary {
   categoryName: string;
   categoryAccessLevel: CategoryAccessLevel;
   authorName: string;
+}
+
+export type InquiryStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED";
+
+export interface InquirySummary {
+  id: number;
+  inquirerName: string;
+  subject: string;
+  status: InquiryStatus;
+  assignedUserId: number | null;
+  assignedUserName: string | null;
+  createdAt: string;
+}
+
+export interface UserSummary {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  department: string;
+  status: string;
+  roles: string[];
 }

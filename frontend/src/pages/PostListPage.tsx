@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
-import type { Category, PostSummary } from "../api/types";
+import { isAdmin, type Category, type PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 
 export function PostListPage() {
@@ -36,7 +36,7 @@ export function PostListPage() {
         <h1>게시판</h1>
         {user ? (
           <div>
-            <span>{user.username}님</span>{" "}
+            {isAdmin(user) && <Link to="/admin/inquiries">문의 관리</Link>} <span>{user.username}님</span>{" "}
             <button type="button" onClick={logout}>
               로그아웃
             </button>
