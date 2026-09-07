@@ -12,13 +12,16 @@ public final class CategoryAccessPolicy {
     }
 
     public static void assertReadable(CategoryAccessLevel required, Set<String> viewerRoles) {
-        boolean allowed = switch (required) {
+        if (!isReadable(required, viewerRoles)) {
+            throw new AccessDeniedException("이 게시판에 접근할 권한이 없습니다.");
+        }
+    }
+
+    public static boolean isReadable(CategoryAccessLevel required, Set<String> viewerRoles) {
+        return switch (required) {
             case PUBLIC -> true;
             case EMPLOYEE -> viewerRoles.contains("ROLE_EMPLOYEE") || viewerRoles.contains("ROLE_ADMIN");
             case ADMIN -> viewerRoles.contains("ROLE_ADMIN");
         };
-        if (!allowed) {
-            throw new AccessDeniedException("이 게시판에 접근할 권한이 없습니다.");
-        }
     }
 }

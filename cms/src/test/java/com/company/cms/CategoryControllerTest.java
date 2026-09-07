@@ -101,6 +101,26 @@ class CategoryControllerTest {
     }
 
     @Test
+    void EMPLOYEE_카테고리는_비로그인_사용자에게는_숨겨지고_사원에게는_노출된다() throws Exception {
+        String adminToken = login(admin.getUsername());
+        String employeeToken = login(employee.getUsername());
+
+        mockMvc.perform(post("/api/admin/categories")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "사내게시판", "slug": "%s", "accessLevel": "EMPLOYEE", "sortOrder": 1}
+                                """.formatted(slug)))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/categories"))
+                .andExpect(jsonPath("$[?(@.slug == '%s')]".formatted(slug)).isEmpty());
+
+        mockMvc.perform(get("/api/categories").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$[?(@.slug == '%s')]".formatted(slug)).exists());
+    }
+
+    @Test
     void 관리자는_카테고리_정보를_수정할_수_있다() throws Exception {
         String adminToken = login(admin.getUsername());
         Long categoryId = createCategory(adminToken);

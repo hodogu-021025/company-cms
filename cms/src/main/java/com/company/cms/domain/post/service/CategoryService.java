@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -50,8 +51,10 @@ public class CategoryService {
         category.updateCategory(name, slug, accessLevel, sortOrder);
     }
 
-    public List<Category> listActiveCategories() {
-        return categoryRepository.findByIsActiveTrueOrderBySortOrderAsc();
+    public List<Category> listActiveCategories(Set<String> viewerRoles) {
+        return categoryRepository.findByIsActiveTrueOrderBySortOrderAsc().stream()
+                .filter(category -> CategoryAccessPolicy.isReadable(category.getAccessLevel(), viewerRoles))
+                .toList();
     }
 
     public List<Category> listAllCategories(boolean isAdmin) {
