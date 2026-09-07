@@ -46,6 +46,26 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken()));
     }
 
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(HttpServletResponse response) {
+        // 무상태(stateless) JWT라 서버에 저장된 토큰 자체를 무효화할 방법은 없고,
+        // 브라우저가 더 이상 refreshToken을 보내지 않도록 쿠키만 지운다.
+        // (탈취된 토큰이 쿠키 삭제 이전에 이미 다른 곳에 유출됐다면 만료 전까지는 여전히 유효함)
+        clearRefreshCookie(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void clearRefreshCookie(HttpServletResponse response) {
+        ResponseCookie expiredCookie = ResponseCookie.from("refreshToken", "")
+                .httpOnly(true)
+                .secure(true)
+                .path("/")
+                .maxAge(0)
+                .sameSite("Strict")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
+    }
+
     private void setRefreshCookie(HttpServletResponse response, String refreshToken) {
         // SameSite=Strict 전제: 배포 시 nginx가 프론트(정적 파일)와 /api를 같은 도메인으로 묶는다.
         // 프론트/백엔드가 서로 다른 도메인(예: Vercel + 별도 API 서버)으로 배포되면 Strict(및 Lax)에서 쿠키가

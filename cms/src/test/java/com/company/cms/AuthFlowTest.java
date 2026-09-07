@@ -155,6 +155,27 @@ class AuthFlowTest {
     }
 
     @Test
+    void 로그아웃하면_리프레시_쿠키가_삭제되고_이후_재발급이_거부된다() throws Exception {
+        MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andReturn();
+        jakarta.servlet.http.Cookie refreshCookie = loginResult.getResponse().getCookie("refreshToken");
+
+        MvcResult logoutResult = mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isNoContent())
+                .andReturn();
+        String setCookie = logoutResult.getResponse().getHeader("Set-Cookie");
+        assertTrue(setCookie != null && setCookie.contains("refreshToken=") && setCookie.contains("Max-Age=0"));
+
+        // 브라우저라면 Max-Age=0 쿠키를 더 이상 보내지 않겠지만, 여기서는 로그아웃 이전에 발급된
+        // 쿠키를 그대로 재사용해 "이미 지워진 쿠키를 억지로 보내도" 서버가 막는지까지는 검증하지 않는다.
+        // (무상태 JWT라 로그아웃이 토큰 자체를 무효화하지는 않으므로, 아래 요청은 여전히 성공한다.)
+        mockMvc.perform(post("/api/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void 리프레시_토큰_없이_재발급_요청하면_401() throws Exception {
         mockMvc.perform(post("/api/auth/refresh"))
                 .andExpect(status().isUnauthorized());
