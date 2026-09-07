@@ -1,14 +1,12 @@
 spring:
   datasource:
-    # root ëŒ€ì‹  company_cmsì—ë§Œ ê¶Œí•œì´ ìˆëŠ” ì „ìš© ê³„ì •ì„ ë§Œë“¤ì–´ ì“¸ ê²ƒì„ ê¶Œì¥:
-    #   CREATE USER 'cms_app'@'localhost' IDENTIFIED BY '...';
-    #   GRANT ALL PRIVILEGES ON company_cms.* TO 'cms_app'@'localhost';
     username: cms_app
-    password: your-local-mysql-password
+    password: "REPLACE_WITH_THIS_MACHINE_DB_PASSWORD"
 
 jwt:
-  secret: "replace-with-a-random-32-byte-or-longer-string-for-local-dev"
+  # ·ÎÄÃ °³¹ß Àü¿ë ½ÃÅ©¸´. ½ÇÁ¦ ¹èÆ÷ Àü ¹İµå½Ã ±³Ã¼ÇÒ °Í.
+  secret: "REPLACE_WITH_A_LOCAL_DEV_SECRET"
 
 admin:
   bootstrap:
-    password: "ChangeMe123!"
+    password: "REPLACE_WITH_A_LOCAL_ADMIN_PASSWORD"
