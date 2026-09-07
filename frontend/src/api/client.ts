@@ -19,7 +19,7 @@ export class ApiError extends Error {
   }
 }
 
-async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+function buildRequest(path: string, options: RequestInit): [string, RequestInit] {
   const headers = new Headers(options.headers);
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
@@ -31,10 +31,53 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
   // 백엔드 응답 필드(예: AttachmentResponse.downloadUrl) 중에는 이미 "/api"가 붙은
   // 절대 경로로 내려오는 것도 있어서, 그대로 넘어오면 다시 붙이지 않는다 (/api/api/... 방지).
   const url = path.startsWith(`${BASE_URL}/`) ? path : `${BASE_URL}${path}`;
+  return [url, { ...options, headers, credentials: "include" }];
+}
 
-  // refreshToken 쿠키 송수신을 위해 항상 포함. 개발 환경에서는 Vite 프록시가
-  // /api를 같은 오리진으로 보이게 하므로 실제로는 same-origin 요청이 된다.
-  return fetch(url, { ...options, headers, credentials: "include" });
+// 액세스 토큰은 30분짜리라, 탭을 오래 켜두면 로그인 세션(refreshToken 쿠키)은 멀쩡한데
+// 메모리에 든 액세스 토큰만 만료돼서 401이 나는 경우가 생긴다. 동시에 여러 요청이 401을 받아도
+// /auth/refresh는 한 번만 나가도록(진행 중인 재발급을 공유) inFlightRefresh로 묶는다.
+let inFlightRefresh: Promise<boolean> | null = null;
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = (async () => {
+      try {
+        const response = await fetch(`${BASE_URL}/auth/refresh`, { method: "POST", credentials: "include" });
+        if (!response.ok) {
+          accessToken = null;
+          return false;
+        }
+        const body = (await response.json()) as { accessToken: string };
+        accessToken = body.accessToken;
+        return true;
+      } catch {
+        accessToken = null;
+        return false;
+      }
+    })();
+    inFlightRefresh.finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const [url, init] = buildRequest(path, options);
+  const response = await fetch(url, init);
+
+  // /auth/**는 재시도 대상에서 제외: 로그인 실패(401)를 재발급 시도로 오해하면 안 되고,
+  // /auth/refresh 자체가 401이면 재발급도 이미 실패한 것이라 재시도할 게 없다.
+  if (response.status === 401 && !path.startsWith("/auth/")) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      const [retryUrl, retryInit] = buildRequest(path, options);
+      return fetch(retryUrl, retryInit);
+    }
+  }
+
+  return response;
 }
 
 export async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {

@@ -58,7 +58,7 @@ export function MyPostsPage() {
               borderRadius: 12,
             }}
           >
-            작성한 글이 없습니다.
+            임시저장한 글이 없습니다.
           </div>
         )}
 
@@ -70,6 +70,9 @@ export function MyPostsPage() {
                 <li key={post.id}>
                   <Link to={`/board/${post.id}`} style={cardStyle} onMouseEnter={hoverCard} onMouseLeave={unhoverCard}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)" }}>
+                        {post.categoryName}
+                      </span>
                       {isDraft && (
                         <span
                           style={{
@@ -84,9 +87,6 @@ export function MyPostsPage() {
                           임시저장
                         </span>
                       )}
-                      <span style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)" }}>
-                        {post.categoryName}
-                      </span>
                     </div>
                     <strong style={{ fontSize: 16 }}>{post.title}</strong>
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 10 }}>
