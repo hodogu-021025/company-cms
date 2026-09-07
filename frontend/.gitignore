@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 코드에서 참조하지 않는 원본 이미지 (리사이즈본만 실제로 씀). 재작업용으로 로컬에만 보관.
+src/image/company_view.png

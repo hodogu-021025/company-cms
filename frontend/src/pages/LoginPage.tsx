@@ -29,34 +29,36 @@ export function LoginPage() {
   return (
     <div>
       <Header />
-      <form onSubmit={handleSubmit} style={{ maxWidth: 320, margin: "80px auto" }}>
-        <h1>로그인</h1>
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="username">아이디</label>
-          <input
-            id="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            style={{ display: "block", width: "100%" }}
-            autoComplete="username"
-          />
-        </div>
-        <div style={{ marginBottom: 12 }}>
-          <label htmlFor="password">비밀번호</label>
-          <input
-            id="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            style={{ display: "block", width: "100%" }}
-            autoComplete="current-password"
-          />
-        </div>
-        {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-        <button type="submit" disabled={submitting}>
-          {submitting ? "로그인 중..." : "로그인"}
-        </button>
-      </form>
+      <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
+        <form onSubmit={handleSubmit} style={{ textAlign: "left" }}>
+          <h1>로그인</h1>
+          <div style={{ marginBottom: 12 }}>
+            <label htmlFor="username">아이디</label>
+            <input
+              id="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              style={{ display: "block", width: "100%" }}
+              autoComplete="username"
+            />
+          </div>
+          <div style={{ marginBottom: 12 }}>
+            <label htmlFor="password">비밀번호</label>
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              style={{ display: "block", width: "100%" }}
+              autoComplete="current-password"
+            />
+          </div>
+          {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
+          <button type="submit" disabled={submitting}>
+            {submitting ? "로그인 중..." : "로그인"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
