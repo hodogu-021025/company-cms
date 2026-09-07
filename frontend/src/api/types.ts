@@ -33,6 +33,30 @@ export interface PostSummary {
   authorName: string;
 }
 
+export interface AttachmentResponse {
+  id: number;
+  originalFilename: string;
+  downloadUrl: string;
+  fileSize: number;
+  contentType: string | null;
+}
+
+export interface PostDetailResponse {
+  id: number;
+  title: string;
+  content: string;
+  summary: string | null;
+  viewCount: number;
+  pinned: boolean;
+  status: PostStatus;
+  publishedAt: string | null;
+  categoryId: number;
+  categoryName: string;
+  authorId: number;
+  authorName: string;
+  attachments: AttachmentResponse[];
+}
+
 export type InquiryStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED";
 
 export interface InquirySummary {

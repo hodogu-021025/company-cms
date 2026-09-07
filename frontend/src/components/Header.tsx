@@ -25,6 +25,36 @@ export function Header() {
     if (hoveredMenu) setPanelContent(hoveredMenu);
   }, [hoveredMenu]);
 
+  // 로그인/로그아웃 버튼 바로 왼쪽에 오도록 두 분기 모두에서 재사용
+  const themeToggleButton = (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label="다크/라이트 모드 전환"
+      title="다크/라이트 모드 전환"
+      style={{
+        background: "none",
+        border: "none",
+        borderRadius: "6px",
+        width: 32,
+        height: 32,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        padding: 0,
+      }}
+    >
+      <img
+        src={theme === "dark" ? lightModeIcon : darkModeIcon}
+        alt=""
+        width={32}
+        height={32}
+        style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
+      />
+    </button>
+  );
+
   return (
     <>
       <header
@@ -246,41 +276,32 @@ export function Header() {
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
               >
-                문의내역
+                문의목록
+              </Link>
+              <Link
+                to="/inquiries/history"
+                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+              >
+                My 문의
               </Link>
           </div>
         </div>
+
+        {/* '게시판' 메뉴: 서브메뉴 없는 단순 링크라 다른 항목들의 메가 패널 시스템에는 안 묶었다 */}
+        <Link
+          to="/board"
+          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "22px", transition: "color 0.2s" }}
+          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+        >
+          게시판
+        </Link>
       </nav>
 
       {/* 3. 우측 유저 컨트롤 영역 */}
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label="다크/라이트 모드 전환"
-          title="다크/라이트 모드 전환"
-          style={{
-            background: "none",
-            border: "none",
-            borderRadius: "6px",
-            width: 32,
-            height: 32,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            cursor: "pointer",
-            padding: 0,
-          }}
-        >
-          <img
-            src={theme === "dark" ? lightModeIcon : darkModeIcon}
-            alt=""
-            width={32}
-            height={32}
-            style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
-          />
-        </button>
-
         {user ? (
           <>
             {isAdmin(user) && (
@@ -299,6 +320,7 @@ export function Header() {
             <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600 }}>
               {user.username}님
             </span>
+            {themeToggleButton}
             <button
               type="button"
               onClick={logout}
@@ -320,7 +342,9 @@ export function Header() {
             </button>
           </>
         ) : (
-          <Link
+          <>
+            {themeToggleButton}
+            <Link
             to="/login"
             aria-label="로그인"
             title="로그인"
@@ -340,7 +364,8 @@ export function Header() {
               height={32}
               style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
             />
-          </Link>
+            </Link>
+          </>
         )}
       </div>
 

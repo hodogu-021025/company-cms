@@ -1,29 +1,17 @@
 import { useEffect, useState } from "react";
-import { apiJson } from "../api/client";
-import type { Category, PostSummary } from "../api/types";
+import { Link } from "react-router-dom";
+import { fetchNotices } from "../api/notices";
+import type { PostSummary } from "../api/types";
 import { Header } from "../components/Header";
-
-const NOTICE_CATEGORY_SLUG = "notice";
 
 export function NoticesPage() {
   const [posts, setPosts] = useState<PostSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    (async () => {
-      try {
-        // 카테고리 ID는 DB마다 달라질 수 있어 slug로 찾는다 (공지사항 카테고리는 slug="notice"로 생성해둠).
-        const categories = await apiJson<Category[]>("/categories");
-        const noticeCategory = categories.find((category) => category.slug === NOTICE_CATEGORY_SLUG);
-        if (!noticeCategory) {
-          setError("공지사항 게시판을 찾을 수 없습니다.");
-          return;
-        }
-        setPosts(await apiJson<PostSummary[]>(`/posts?categoryId=${noticeCategory.id}`));
-      } catch {
-        setError("공지사항을 불러오지 못했습니다.");
-      }
-    })();
+    fetchNotices()
+      .then(setPosts)
+      .catch(() => setError("공지사항을 불러오지 못했습니다."));
   }, []);
 
   return (
@@ -39,11 +27,18 @@ export function NoticesPage() {
           <ul style={{ listStyle: "none", padding: 0 }}>
             {posts.map((post) => (
               <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
-                <strong>
-                  {post.pinned ? "📌 " : ""}
-                  {post.title}
-                </strong>
-                <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                <Link to={`/board/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+                  <strong>
+                    {post.pinned ? "📌 " : ""}
+                    {post.title}
+                  </strong>
+                  {post.summary && (
+                    <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--color-text-muted)" }}>
+                      {post.summary}
+                    </p>
+                  )}
+                </Link>
+                <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 6 }}>
                   {post.authorName} · 조회 {post.viewCount}
                 </div>
               </li>
