@@ -1,8 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FocusEvent, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import logoIcon from "../image/logo-icon.png";
+
+const inputStyle: CSSProperties = {
+  display: "block",
+  width: "100%",
+  padding: "10px 12px",
+  fontSize: 14,
+  color: "var(--color-text)",
+  backgroundColor: "var(--color-bg)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 8,
+  outline: "none",
+  transition: "border-color 0.2s",
+};
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -26,38 +40,118 @@ export function LoginPage() {
     }
   }
 
+  function focusInput(e: FocusEvent<HTMLInputElement>) {
+    e.currentTarget.style.borderColor = "var(--color-primary)";
+  }
+  function blurInput(e: FocusEvent<HTMLInputElement>) {
+    e.currentTarget.style.borderColor = "var(--color-border)";
+  }
+
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 320, margin: "80px auto", textAlign: "center" }}>
-        <form onSubmit={handleSubmit} style={{ textAlign: "left" }}>
-          <h1>로그인</h1>
-          <div style={{ marginBottom: 12 }}>
-            <label htmlFor="username">아이디</label>
-            <input
-              id="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={{ display: "block", width: "100%" }}
-              autoComplete="username"
-            />
+      <div
+        style={{
+          minHeight: "80vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "40px 16px",
+        }}
+      >
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 360,
+            backgroundColor: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            borderRadius: 16,
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.08)",
+            padding: "40px 32px",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
+            <img src={logoIcon} alt="" height={48} />
           </div>
-          <div style={{ marginBottom: 12 }}>
-            <label htmlFor="password">비밀번호</label>
-            <input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{ display: "block", width: "100%" }}
-              autoComplete="current-password"
-            />
-          </div>
-          {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-          <button type="submit" disabled={submitting}>
-            {submitting ? "로그인 중..." : "로그인"}
-          </button>
-        </form>
+          <h1 style={{ textAlign: "center", fontSize: 20, margin: "0 0 32px", color: "var(--color-text)" }}>
+            로그인
+          </h1>
+
+          <form onSubmit={handleSubmit}>
+            <div style={{ marginBottom: 16 }}>
+              <label
+                htmlFor="username"
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: "var(--color-text-muted)",
+                  marginBottom: 6,
+                }}
+              >
+                아이디
+              </label>
+              <input
+                id="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                onFocus={focusInput}
+                onBlur={blurInput}
+                autoComplete="username"
+                style={inputStyle}
+              />
+            </div>
+
+            <div style={{ marginBottom: 8 }}>
+              <label
+                htmlFor="password"
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  color: "var(--color-text-muted)",
+                  marginBottom: 6,
+                }}
+              >
+                비밀번호
+              </label>
+              <input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onFocus={focusInput}
+                onBlur={blurInput}
+                autoComplete="current-password"
+                style={inputStyle}
+              />
+            </div>
+
+            {error && (
+              <p style={{ color: "var(--color-danger)", fontSize: 13, margin: "8px 0 0" }}>{error}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              style={{
+                width: "100%",
+                marginTop: 24,
+                padding: "12px",
+                fontSize: 15,
+                fontWeight: 600,
+                color: "var(--color-primary-text)",
+                backgroundColor: "var(--color-primary)",
+                border: "none",
+                borderRadius: 8,
+                cursor: submitting ? "default" : "pointer",
+                opacity: submitting ? 0.7 : 1,
+              }}
+            >
+              {submitting ? "로그인 중..." : "로그인"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );
