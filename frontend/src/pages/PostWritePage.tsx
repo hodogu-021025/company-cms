@@ -154,7 +154,7 @@ export function PostWritePage() {
 
         {!isEdit && (
           <div style={{ marginBottom: 16 }}>
-            <label style={labelStyle}>발행 상태</label>
+            <label style={labelStyle}>게시글 상태</label>
             <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
               <label style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
                 <input
@@ -163,7 +163,7 @@ export function PostWritePage() {
                   checked={status === "PUBLISHED"}
                   onChange={() => setStatus("PUBLISHED")}
                 />
-                즉시 발행
+                작성완료
               </label>
               <label style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
                 <input type="radio" name="status" checked={status === "DRAFT"} onChange={() => setStatus("DRAFT")} />
