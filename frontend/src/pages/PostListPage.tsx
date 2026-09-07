@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
-import { isAdmin, type Category, type PostSummary } from "../api/types";
+import type { Category, PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { Header } from "../components/Header";
 
 export function PostListPage() {
-  const { user, loading: authLoading, logout } = useAuth();
+  const { loading: authLoading, user } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [posts, setPosts] = useState<PostSummary[]>([]);
@@ -31,49 +32,43 @@ export function PostListPage() {
   }, [categoryId, authLoading, user]);
 
   return (
-    <div style={{ maxWidth: 720, margin: "40px auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+    <div>
+      <Header />
+      <div style={{ maxWidth: 720, margin: "40px auto" }}>
         <h1>게시판</h1>
-        {user ? (
+
+        <nav style={{ margin: "16px 0", display: "flex", justifyContent: "space-between" }}>
           <div>
-            {isAdmin(user) && <Link to="/admin/inquiries">문의 관리</Link>} <span>{user.username}님</span>{" "}
-            <button type="button" onClick={logout}>
-              로그아웃
+            <button type="button" onClick={() => setCategoryId(null)}>
+              전체
             </button>
+            {categories.map((category) => (
+              <button key={category.id} type="button" onClick={() => setCategoryId(category.id)}>
+                {category.name}
+              </button>
+            ))}
           </div>
-        ) : (
-          <Link to="/login">로그인</Link>
-        )}
-      </header>
+          <Link to="/inquiries/new">문의하기</Link>
+        </nav>
 
-      <nav style={{ margin: "16px 0", display: "flex", justifyContent: "space-between" }}>
-        <div>
-          <button type="button" onClick={() => setCategoryId(null)}>
-            전체
-          </button>
-          {categories.map((category) => (
-            <button key={category.id} type="button" onClick={() => setCategoryId(category.id)}>
-              {category.name}
-            </button>
+        {loading && <p>불러오는 중...</p>}
+        {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
+
+        <ul style={{ listStyle: "none", padding: 0 }}>
+          {posts.map((post) => (
+            <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
+              <strong>
+                {post.pinned ? "📌 " : ""}
+                {post.title}
+              </strong>
+              <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
+                {post.categoryName} · {post.authorName} · 조회 {post.viewCount}
+              </div>
+            </li>
           ))}
-        </div>
-        <Link to="/inquiries/new">문의하기</Link>
-      </nav>
-
-      {loading && <p>불러오는 중...</p>}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
-
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {posts.map((post) => (
-          <li key={post.id} style={{ borderBottom: "1px solid #ddd", padding: "12px 0" }}>
-            <strong>{post.pinned ? "📌 " : ""}{post.title}</strong>
-            <div style={{ fontSize: 13, color: "#666" }}>
-              {post.categoryName} · {post.authorName} · 조회 {post.viewCount}
-            </div>
-          </li>
-        ))}
-        {!loading && posts.length === 0 && <li>등록된 게시글이 없습니다.</li>}
-      </ul>
+          {!loading && posts.length === 0 && <li>등록된 게시글이 없습니다.</li>}
+        </ul>
+      </div>
     </div>
   );
 }

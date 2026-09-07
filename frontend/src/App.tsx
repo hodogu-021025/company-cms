@@ -5,26 +5,29 @@ import { InquiryFormPage } from "./pages/InquiryFormPage";
 import { LoginPage } from "./pages/LoginPage";
 import { PostListPage } from "./pages/PostListPage";
 import { InquiryAdminListPage } from "./pages/admin/InquiryAdminListPage";
+import { ThemeProvider } from "./theme/ThemeContext";
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<PostListPage />} />
-          <Route path="/login" element={<LoginPage />} />
-          <Route path="/inquiries/new" element={<InquiryFormPage />} />
-          <Route
-            path="/admin/inquiries"
-            element={
-              <RequireAdmin>
-                <InquiryAdminListPage />
-              </RequireAdmin>
-            }
-          />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<PostListPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/inquiries/new" element={<InquiryFormPage />} />
+            <Route
+              path="/admin/inquiries"
+              element={
+                <RequireAdmin>
+                  <InquiryAdminListPage />
+                </RequireAdmin>
+              }
+            />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

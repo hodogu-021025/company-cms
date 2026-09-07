@@ -1,8 +1,36 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-text: #1f2937;
+  --color-text-muted: #6b7280;
+  --color-border: #e5e7eb;
+  --color-primary: #2563eb;
+  --color-primary-text: #ffffff;
+  --color-danger: #dc2626;
+  --color-button-bg: #f3f4f6;
+  --color-button-bg-hover: #e5e7eb;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-bg: #111827;
+  --color-surface: #111827;
+  --color-text: #f3f4f6;
+  --color-text-muted: #9ca3af;
+  --color-border: #374151;
+  --color-primary: #3b82f6;
+  --color-primary-text: #ffffff;
+  --color-danger: #f87171;
+  --color-button-bg: #1f2937;
+  --color-button-bg-hover: #374151;
 }
 
 body {
   margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
 }

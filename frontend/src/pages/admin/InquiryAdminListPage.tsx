@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../../api/client";
 import type { InquiryStatus, InquirySummary, UserSummary } from "../../api/types";
+import { Header } from "../../components/Header";
 
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
@@ -61,11 +61,10 @@ export function InquiryAdminListPage() {
   }
 
   return (
-    <div style={{ maxWidth: 960, margin: "40px auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <h1>문의 관리</h1>
-        <Link to="/">게시판으로</Link>
-      </header>
+    <div>
+      <Header />
+      <div style={{ maxWidth: 960, margin: "40px auto" }}>
+      <h1>문의 관리</h1>
 
       <nav style={{ margin: "16px 0" }}>
         {STATUS_FILTERS.map((filter) => (
@@ -81,14 +80,14 @@ export function InquiryAdminListPage() {
       </nav>
 
       {loading && <p>불러오는 중...</p>}
-      {error && <p style={{ color: "crimson" }}>{error}</p>}
+      {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 
       {!loading && inquiries.length === 0 && <p>해당하는 문의가 없습니다.</p>}
 
       {!loading && inquiries.length > 0 && (
         <table style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
-            <tr style={{ borderBottom: "2px solid #333", textAlign: "left" }}>
+            <tr style={{ borderBottom: "2px solid var(--color-text)", textAlign: "left" }}>
               <th>문의자</th>
               <th>제목</th>
               <th>상태</th>
@@ -99,7 +98,7 @@ export function InquiryAdminListPage() {
           </thead>
           <tbody>
             {inquiries.map((inquiry) => (
-              <tr key={inquiry.id} style={{ borderBottom: "1px solid #ddd" }}>
+              <tr key={inquiry.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
                 <td>{inquiry.inquirerName}</td>
                 <td>{inquiry.subject}</td>
                 <td>{STATUS_LABEL[inquiry.status]}</td>
@@ -132,6 +131,7 @@ export function InquiryAdminListPage() {
           </tbody>
         </table>
       )}
+      </div>
     </div>
   );
 }

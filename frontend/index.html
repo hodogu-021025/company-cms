@@ -2,9 +2,16 @@
 <html lang="ko">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>사내 인트라넷</title>
+    <title>COMPANY</title>
+    <script>
+      // CSS/React가 로드되기 전에 먼저 테마를 적용해서 라이트→다크 전환 시 깜빡임을 막는다.
+      (function () {
+        var stored = localStorage.getItem("theme");
+        document.documentElement.setAttribute("data-theme", stored === "dark" ? "dark" : "light");
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
