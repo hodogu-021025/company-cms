@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Header } from "../components/Header";
 import springBootLogo from "../image/spring_boot.png";
 import springDataJpaLogo from "../image/spring_data_jpa.png";
@@ -6,6 +6,7 @@ import springSecurityLogo from "../image/spring_security.png";
 import jsonWebTokenLogo from "../image/json_web_token.png";
 import springCacheLogo from "../image/spring_cache.png";
 import gradleLogo from "../image/gradle.png";
+import backendLogo from "../image/backend_logo.png";
 
 interface Tech {
   name: string;
@@ -106,46 +107,36 @@ const buttonStyle: CSSProperties = {
   transition: "background-color 0.2s",
 };
 
+// 스크롤 위치(scrollY)에서 화면 정중앙 감지선이 몇 번째 섹션 안에 있는지 직접 계산한다.
+// 예전엔 IntersectionObserver로 이걸 판단했는데, 섹션 경계에서 스크롤 방향을 빠르게 바꾸면
+// 옵저버의 진입/이탈 이벤트가 비동기로 뒤섞여서 activeIndex가 잘못된 값에 멈춰버리는(화면이
+// 안 바뀌는) 문제가 있었다. scrollY로부터 매번 동기적으로 다시 계산하면 이 레이스가 없어진다.
+function sectionIndexAtScroll(scrollY: number, innerH: number): number {
+  const centerY = scrollY + innerH / 2;
+  for (let i = 0; i < SECTION_TOPS_VH.length; i++) {
+    const bottomPx = ((SECTION_TOPS_VH[i] + SECTION_HEIGHTS_VH[i]) / 100) * innerH;
+    if (centerY < bottomPx) return i;
+  }
+  return SECTION_TOPS_VH.length - 1;
+}
+
 export function AboutPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  // BACKEND가 활성 상태인 동안의 실제 scrollY. 각 줄의 타이핑 진행도는 렌더링 시점에 이 값으로부터 계산한다.
+  // 실제 scrollY. 각 줄의 타이핑 진행도와 활성 섹션 모두 렌더링 시점에 이 값으로부터 계산한다.
   const [backendScrollY, setBackendScrollY] = useState(0);
-  const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
-    // 화면 정중앙에 얇은 감지선을 두고 그 선을 지나는 섹션만 활성화로 처리해 항상 하나만 선택되게 한다.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          const index = Number((entry.target as HTMLElement).dataset.index);
-          setActiveIndex(index);
-        });
-      },
-      { threshold: 0, rootMargin: "-45% 0px -45% 0px" },
-    );
-
-    sectionRefs.current.forEach((el) => el && observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    // BACKEND가 활성 상태인 동안, scrollY를 그대로 state에 반영한다. "섹션에 처음 들어온 시점"을
-    // 기준점으로 리셋하지 않는 이유: FRONTEND로 넘어갔다가 다시 위로 스크롤해 돌아올 때 기준점이
-    // 그 진입 지점으로 다시 잡히면 계속 올라가는 방향으로는 진행도가 음수로 클램프돼 글자가
-    // 사라져버린다. 대신 각 줄의 진행도는 섹션의 고정된 시작 위치를 기준으로 렌더링 시점에 계산해서,
-    // 어느 방향에서 들어오든 같은 스크롤 위치는 항상 같은 진행도를 가리키게 한다.
-    if (activeIndex !== TYPEWRITER_SECTION_INDEX) return;
-
     function onScroll() {
+      const innerH = window.innerHeight || 800;
+      setActiveIndex(sectionIndexAtScroll(window.scrollY, innerH));
       setBackendScrollY(window.scrollY);
     }
 
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => window.removeEventListener("scroll", onScroll);
-  }, [activeIndex]);
+  }, []);
 
   // BACKEND_TYPED_LINES[i]의 타이핑 진행도(0~1). i=0은 제목, i=1..은 기술 이름 줄.
   function typedLineProgress(lineIndex: number) {
@@ -154,6 +145,14 @@ export function AboutPage() {
     const segmentPx = (TYPE_SEGMENT_VH / 100) * innerH;
     const segmentStart = sectionTopPx + lineIndex * segmentPx;
     return Math.min(1, Math.max(0, (backendScrollY - segmentStart) / segmentPx));
+  }
+
+  // BACKEND 섹션 전체를 스크롤하는 동안의 진행도(0~1). 로고 색상을 여기에 맞춰 서서히 바꾼다.
+  function backendSectionProgress() {
+    const innerH = typeof window === "undefined" || !window.innerHeight ? 800 : window.innerHeight;
+    const sectionTopPx = (SECTION_TOPS_VH[TYPEWRITER_SECTION_INDEX] / 100) * innerH;
+    const sectionHeightPx = (BACKEND_HEIGHT_VH / 100) * innerH;
+    return Math.min(1, Math.max(0, (backendScrollY - sectionTopPx) / sectionHeightPx));
   }
 
   function toggle(key: string) {
@@ -165,27 +164,11 @@ export function AboutPage() {
       <Header />
 
       <div style={{ position: "relative", height: `${TOTAL_HEIGHT_VH}vh` }}>
-        {sections.map((section, index) => (
-          <div
-            key={section.key}
-            ref={(el) => {
-              sectionRefs.current[index] = el;
-            }}
-            data-index={index}
-            style={{
-              position: "absolute",
-              top: `${SECTION_TOPS_VH[index]}vh`,
-              left: 0,
-              width: "100%",
-              height: `${SECTION_HEIGHTS_VH[index]}vh`,
-            }}
-          />
-        ))}
-
         <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden" }}>
           {sections.map((section, index) => {
             const isActive = activeIndex === index;
             const isExpanded = !!expanded[section.key];
+            const logoProgress = isActive && index === TYPEWRITER_SECTION_INDEX ? backendSectionProgress() : 0;
             return (
               <div
                 key={section.key}
@@ -204,9 +187,11 @@ export function AboutPage() {
                       position: "absolute",
                       bottom: "20vh",
                       left: "4vw",
+                      right: "4.5vw",
                       display: "flex",
                       alignItems: "center",
-                      gap: "5vw",
+                      justifyContent: "space-between",
+                      gap: "0vw",
                       pointerEvents: "none",
                     }}
                   >
@@ -225,8 +210,10 @@ export function AboutPage() {
                           src={src}
                           alt=""
                           style={{
-                            width: "clamp(210px, 11vw, 300px)",
+                            width: "clamp(110px, 12vw, 300px)",
+                            maxWidth: "15vw",
                             height: "auto",
+                            flexShrink: 1,
                             opacity: revealed ? 1 : 0,
                             transform: revealed ? "translateX(0)" : "translateX(-40vw)",
                             transition: "transform 1s ease, opacity 1s ease",
@@ -256,7 +243,7 @@ export function AboutPage() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "flex-start",
-                          paddingTop: "16vh",
+                          paddingTop: "28vh",
                           paddingLeft: "4vw",
                           paddingRight: "4vw",
                           overflow: "hidden",
@@ -284,7 +271,7 @@ export function AboutPage() {
                                     fontSize: "clamp(24px, 6.5vw, 68px)",
                                     fontWeight: 800,
                                     letterSpacing: 1,
-                                    color: "rgba(255, 255, 255, 0.14)",
+                                    color: "rgba(255, 255, 255, 0.5)",
                                     minHeight: "1.2em",
                                     whiteSpace: "nowrap",
                                   }}
@@ -310,8 +297,12 @@ export function AboutPage() {
                     alignItems: "center",
                     justifyContent: index === TYPEWRITER_SECTION_INDEX ? "flex-start" : "center",
                     textAlign: "center",
-                    padding: index === TYPEWRITER_SECTION_INDEX ? "28vh 24px 40px" : "40px 24px",
-                    overflowY: "auto",
+                    padding: index === TYPEWRITER_SECTION_INDEX ? "8vh 24px 40px" : "40px 24px",
+                    // overflowY: "auto"를 쓰면 이 안의 콘텐츠(펼친 기술 스택 카드 포함)가 화면 높이를 살짝만
+                    // 넘어도 마우스 휠 스크롤이 이 div에 먼저 먹혀버려서(스크롤 체이닝) 바깥의 커스텀 섹션
+                    // 전환용 페이지 스크롤이 전혀 진행되지 않는다 - 화면이 멈춘 것처럼 보이는 원인이었다.
+                    // 기술 스택 그리드는 이미 자체 maxHeight+overflow:hidden으로 제한돼 있어 여기서 다시
+                    // 스크롤 가능하게 만들 필요가 없다.
                   }}
                 >
                   <h2
@@ -319,17 +310,38 @@ export function AboutPage() {
                       fontSize: "clamp(36px, 6vw, 60px)",
                       fontWeight: 800,
                       margin: "0 0 16px",
-                      color: "#ffffff",
+                      color: "#4169E1",
                       letterSpacing: 1,
                       textShadow: "0 4px 24px rgba(0, 0, 0, 0.25)",
                       minHeight: "1.2em",
                     }}
                   >
-                    {isActive && index === TYPEWRITER_SECTION_INDEX
-                      ? section.title.slice(0, Math.round(typedLineProgress(0) * section.title.length))
-                      : section.title}
-                    {isActive && index === TYPEWRITER_SECTION_INDEX && typedLineProgress(0) < 1 && (
-                      <span className="about-type-cursor">|</span>
+                    {index === TYPEWRITER_SECTION_INDEX ? (
+                      <span style={{ position: "relative", display: "inline-block", width: "clamp(300px, 100vw, 1595px)" }}>
+                        {/* 로고 원본이 가로로 매우 긴 이미지(약 10:1)라 높이가 아니라 너비 기준으로 크기를 잡아야
+                            화면 밖으로 넘치지 않는다. 실제 로고는 마스크로 그리고, 이 img는 투명하게 남겨 두어
+                            로고 원본 비율대로 박스 크기만 잡는다. */}
+                        <img src={backendLogo} alt="Backend" style={{ width: "100%", height: "auto", visibility: "hidden" }} />
+                        <span
+                          style={{
+                            position: "absolute",
+                            inset: 0,
+                            // 왼쪽부터 오른쪽으로 파란색이 채워지는 스윕 효과: 진행도(%) 지점에서 색이 뚝 끊기는
+                            // 하드 스톱 그라디언트를 만들고, 그 지점을 스크롤에 따라 오른쪽으로 밀어낸다.
+                            background: `linear-gradient(to right, #4169E1 ${logoProgress * 120}%, #94a3b8 ${logoProgress * 100}%)`,
+                            WebkitMaskImage: `url(${backendLogo})`,
+                            maskImage: `url(${backendLogo})`,
+                            WebkitMaskSize: "contain",
+                            maskSize: "contain",
+                            WebkitMaskRepeat: "no-repeat",
+                            maskRepeat: "no-repeat",
+                            WebkitMaskPosition: "center",
+                            maskPosition: "center",
+                          }}
+                        />
+                      </span>
+                    ) : (
+                      section.title
                     )}
                   </h2>
                   <p style={{ fontSize: 16, margin: 0, maxWidth: 480, color: "rgba(255, 255, 255, 0.75)", wordBreak: "keep-all" }}>
