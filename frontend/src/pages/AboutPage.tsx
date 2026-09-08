@@ -7,13 +7,24 @@ import jsonWebTokenLogo from "../image/json_web_token.png";
 import springCacheLogo from "../image/spring_cache.png";
 import gradleLogo from "../image/gradle.png";
 import backendLogo from "../image/backend_logo.png";
+import frontendBackgroundVideo from "../image/frontend_background.mp4";
+import backendBackgroundVideo from "../image/backend_background.mp4";
+import reactIcon from "../image/react_logo.png";
+import tsIcon from "../image/ts_logo.png";
+import reactRouterIcon from "../image/React Router.png";
+import viteIcon from "../image/vite_logo.png";
 
 interface Tech {
   name: string;
-  detail: string;
   role: string;
-  icon: string;
-  color: string;
+  // 배지로 보여줄 부가 정보(버전 등). 없으면 배지를 안 그린다.
+  detail?: string;
+  // 이모지 아이콘. iconImage가 있으면 대신 이걸 무시하고 이미지를 그린다.
+  icon?: string;
+  // 이모지 대신 실제 로고 이미지를 쓰고 싶은 항목에만 채운다. 있으면 icon(이모지) 대신 이걸 그린다.
+  iconImage?: string;
+  // 이모지 아이콘 박스 배경 틴트 색. 로고 이미지를 쓰는 항목은 굳이 안 넣어도 된다.
+  color?: string;
   upcoming?: boolean;
 }
 
@@ -38,13 +49,13 @@ const sections: CategorySection[] = [
   {
     key: "frontend",
     title: "FRONTEND",
-    subtitle: "관리자와 사용자가 마주하는 웹 화면",
+    subtitle: "React 기반의 반응형 UI",
     accent: "linear-gradient(160deg, #0f172a, #1e40af)",
     techs: [
-      { name: "React", detail: "19", role: "컴포넌트 기반 화면 구성", icon: "⚛️", color: "#61DAFB" },
-      { name: "TypeScript", detail: "타입 안정성", role: "API 응답 타입 명시로 런타임 오류 감소", icon: "🔷", color: "#3178C6" },
-      { name: "React Router", detail: "DOM 7", role: "페이지 라우팅과 권한 가드 처리", icon: "🧭", color: "#CA4245" },
-      { name: "Vite", detail: "8", role: "개발 서버 HMR과 프로덕션 번들링", icon: "🚀", color: "#8b8bff" },
+      { name: "React", role: "컴포넌트 기반 화면 구성", iconImage: reactIcon },
+      { name: "TypeScript", role: "API 응답 타입 명시로 런타임 오류 감소", iconImage: tsIcon },
+      { name: "React Router", role: "페이지 라우팅과 권한 가드 처리", iconImage: reactRouterIcon },
+      { name: "Vite", role: "개발 서버 HMR과 프로덕션 번들링", iconImage: viteIcon },
     ],
   },
   {
@@ -73,6 +84,7 @@ const DASH_PATTERN =
 
 // 타이핑 효과는 BACKEND 섹션에만 적용한다: 제목에 이어 기술 이름들이 한 줄씩 순서대로 타이핑된다.
 const TYPEWRITER_SECTION_INDEX = 0;
+const FRONTEND_SECTION_INDEX = 1;
 const BACKEND_TECH_NAMES = ["Spring Boot", "Spring Data JPA", "Spring Security", "JSON Web Token", "Spring Cache", "Gradle"];
 const BACKEND_TYPED_LINES = [sections[0].title, ...BACKEND_TECH_NAMES];
 // 각 줄을 다 타이핑하는 데 필요한 스크롤 거리(vh). 줄이 7개라 전체적으로 스크롤 구간이 꽤 길어진다.
@@ -155,6 +167,7 @@ export function AboutPage() {
     return Math.min(1, Math.max(0, (backendScrollY - sectionTopPx) / sectionHeightPx));
   }
 
+
   function toggle(key: string) {
     setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
   }
@@ -182,6 +195,49 @@ export function AboutPage() {
                 }}
               >
                 {index === TYPEWRITER_SECTION_INDEX && (
+                  <>
+                    <video
+                      src={backendBackgroundVideo}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      onLoadedMetadata={(e) => {
+                        e.currentTarget.playbackRate = 1.2;
+                      }}
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
+                      }}
+                    />
+                  </>
+                )}
+
+                {index === FRONTEND_SECTION_INDEX && (
+                  <>
+                    <video
+                      src={frontendBackgroundVideo}
+                      autoPlay
+                      loop
+                      muted
+                      playsInline
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
+                      }}
+                    />
+                  </>
+                )}
+
+                {index === TYPEWRITER_SECTION_INDEX && (
                   <div
                     style={{
                       position: "absolute",
@@ -201,24 +257,44 @@ export function AboutPage() {
                       { src: springSecurityLogo, lineIndex: 3 },
                       { src: jsonWebTokenLogo, lineIndex: 4 },
                       { src: springCacheLogo, lineIndex: 5 },
-                      { src: gradleLogo, lineIndex: 6 },
-                    ].map(({ src, lineIndex }) => {
+                      // Gradle 로고만 원본 다색 대신 단색(#004956)으로 물들여서 보여준다.
+                      { src: gradleLogo, lineIndex: 6, color: "#004956" },
+                    ].map(({ src, lineIndex, color }) => {
                       const revealed = isActive && typedLineProgress(lineIndex) >= 1;
+                      const wrapperStyle: CSSProperties = {
+                        width: "clamp(110px, 12vw, 300px)",
+                        maxWidth: "15vw",
+                        height: "auto",
+                        flexShrink: 1,
+                        opacity: revealed ? 1 : 0,
+                        transform: revealed ? "translateX(0)" : "translateX(-40vw)",
+                        transition: "transform 1s ease, opacity 1s ease",
+                      };
+
+                      if (!color) {
+                        return <img key={src} src={src} alt="" style={wrapperStyle} />;
+                      }
+
                       return (
-                        <img
-                          key={src}
-                          src={src}
-                          alt=""
-                          style={{
-                            width: "clamp(110px, 12vw, 300px)",
-                            maxWidth: "15vw",
-                            height: "auto",
-                            flexShrink: 1,
-                            opacity: revealed ? 1 : 0,
-                            transform: revealed ? "translateX(0)" : "translateX(-40vw)",
-                            transition: "transform 1s ease, opacity 1s ease",
-                          }}
-                        />
+                        <span key={src} style={{ ...wrapperStyle, display: "inline-block", position: "relative" }}>
+                          {/* 색을 입힌 마스크로 그리고, 이 img는 투명하게 남겨 두어 원본 비율대로 박스 크기만 잡는다 */}
+                          <img src={src} alt="" style={{ width: "100%", height: "auto", visibility: "hidden" }} />
+                          <span
+                            style={{
+                              position: "absolute",
+                              inset: 0,
+                              backgroundColor: color,
+                              WebkitMaskImage: `url(${src})`,
+                              maskImage: `url(${src})`,
+                              WebkitMaskSize: "contain",
+                              maskSize: "contain",
+                              WebkitMaskRepeat: "no-repeat",
+                              maskRepeat: "no-repeat",
+                              WebkitMaskPosition: "center",
+                              maskPosition: "center",
+                            }}
+                          />
+                        </span>
                       );
                     })}
                   </div>
@@ -357,11 +433,11 @@ export function AboutPage() {
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                          gridTemplateColumns: "repeat(4, 1fr)",
                           gap: 12,
                           width: "100%",
-                          maxWidth: 820,
-                          marginTop: isExpanded ? 28 : 0,
+                          maxWidth: 1300,
+                          marginTop: isExpanded ? 35 : 0,
                           maxHeight: isExpanded ? 480 : 0,
                           opacity: isExpanded ? 1 : 0,
                           overflow: "hidden",
@@ -373,12 +449,13 @@ export function AboutPage() {
                             key={tech.name}
                             style={{
                               display: "flex",
-                              gap: 12,
+                              flexDirection: tech.iconImage ? "column" : "row",
                               alignItems: "center",
-                              padding: "14px 16px",
+                              gap: tech.iconImage ? 20 : 20,
+                              padding: tech.iconImage ? "120px 16px" : "14px 16px",
                               borderRadius: 12,
-                              textAlign: "left",
-                              backgroundColor: "rgba(255, 255, 255, 0.08)",
+                              textAlign: tech.iconImage ? "center" : "left",
+                              backgroundColor: "rgba(255, 255, 255, 0.2)",
                               border: tech.upcoming ? "1px dashed rgba(255, 255, 255, 0.35)" : "1px solid rgba(255, 255, 255, 0.16)",
                               opacity: tech.upcoming ? 0.7 : 1,
                             }}
@@ -386,22 +463,41 @@ export function AboutPage() {
                             <div
                               style={{
                                 flexShrink: 0,
-                                width: 40,
-                                height: 40,
-                                borderRadius: 9,
+                                width: tech.iconImage ? "clamp(64px, 8vw, 96px)" : 40,
+                                height: tech.iconImage ? "clamp(64px, 8vw, 96px)" : 40,
+                                borderRadius: tech.iconImage ? 16 : 9,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
                                 fontSize: 20,
-                                backgroundColor: `${tech.color}33`,
+                                backgroundColor: tech.color ? `${tech.color}33` : "transparent",
                               }}
                             >
-                              {tech.icon}
+                              {tech.iconImage ? (
+                                <img
+                                  src={tech.iconImage}
+                                  alt=""
+                                  style={{ width: "150%", height: "150%", objectFit: "contain" }}
+                                />
+                              ) : (
+                                tech.icon
+                              )}
                             </div>
                             <div style={{ minWidth: 0 }}>
-                              <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
-                                <strong style={{ fontSize: 14, color: "#ffffff" }}>{tech.name}</strong>
-                                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(255, 255, 255, 0.55)" }}>{tech.detail}</span>
+                              <div
+                                style={{
+                                  display: "flex",
+                                  alignItems: "baseline",
+                                  justifyContent: tech.iconImage ? "center" : "flex-start",
+                                  gap: 6,
+                                  flexWrap: "wrap",
+                                }}
+                              >
+
+                                <strong style={{ fontSize: 30, color: "#ffffff" }}>{tech.name}</strong>
+                                {tech.detail && (
+                                  <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(255, 255, 255, 0.55)" }}>{tech.detail}</span>
+                                )}
                                 {tech.upcoming && (
                                   <span
                                     style={{

@@ -219,7 +219,7 @@ export function Header() {
           onMouseEnter={() => setHoveredMenu("inquiries")}
         >
           <Link
-            to="/inquiries/new"
+            to="/inquiries"
             style={{
               textDecoration: "none",
               color: hoveredMenu === "inquiries" ? "var(--color-primary)" : "var(--color-text)",
@@ -262,14 +262,6 @@ export function Header() {
               pointerEvents: hoveredMenu === "inquiries" ? "auto" : "none",
             }}
           >
-              <Link
-                to="/inquiries/new"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                문의하기
-              </Link>
               <Link
                 to="/inquiries/history"
                 style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}

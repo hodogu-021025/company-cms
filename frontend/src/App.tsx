@@ -5,6 +5,7 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { AboutPage } from "./pages/AboutPage";
 import { HomePage } from "./pages/HomePage";
 import { InquiryFormPage } from "./pages/InquiryFormPage";
+import { InquiryMainPage } from "./pages/InquiryMainPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MyPostsPage } from "./pages/MyPostsPage";
 import { NoticesPage } from "./pages/NoticesPage";
@@ -50,6 +51,7 @@ function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/notices" element={<NoticesPage />} />
+            <Route path="/inquiries" element={<InquiryMainPage />} />
             <Route path="/inquiries/new" element={<InquiryFormPage />} />
             <Route
               path="/admin/inquiries"
