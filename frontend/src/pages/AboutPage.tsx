@@ -9,6 +9,7 @@ import gradleLogo from "../image/gradle.png";
 import backendLogo from "../image/backend_logo.png";
 import frontendBackgroundVideo from "../image/frontend_background.mp4";
 import backendBackgroundVideo from "../image/backend_background.mp4";
+import databaseBackgroundImage from "../image/db_background.jpg";
 import reactIcon from "../image/react_logo.png";
 import tsIcon from "../image/ts_logo.png";
 import reactRouterIcon from "../image/React Router.png";
@@ -85,6 +86,7 @@ const DASH_PATTERN =
 // 타이핑 효과는 BACKEND 섹션에만 적용한다: 제목에 이어 기술 이름들이 한 줄씩 순서대로 타이핑된다.
 const TYPEWRITER_SECTION_INDEX = 0;
 const FRONTEND_SECTION_INDEX = 1;
+const DATABASE_SECTION_INDEX = 2;
 const BACKEND_TECH_NAMES = ["Spring Boot", "Spring Data JPA", "Spring Security", "JSON Web Token", "Spring Cache", "Gradle"];
 const BACKEND_TYPED_LINES = [sections[0].title, ...BACKEND_TECH_NAMES];
 // 각 줄을 다 타이핑하는 데 필요한 스크롤 거리(vh). 줄이 7개라 전체적으로 스크롤 구간이 꽤 길어진다.
@@ -225,6 +227,23 @@ export function AboutPage() {
                       loop
                       muted
                       playsInline
+                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+                    />
+                    <div
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
+                      }}
+                    />
+                  </>
+                )}
+
+                {index === DATABASE_SECTION_INDEX && (
+                  <>
+                    <img
+                      src={databaseBackgroundImage}
+                      alt=""
                       style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
                     />
                     <div
