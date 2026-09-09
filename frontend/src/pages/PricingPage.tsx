@@ -319,14 +319,20 @@ export function PricingPage() {
                 )}
 
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-primary)", marginBottom: 6 }}>{plan.name}</div>
-                <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16, minHeight: 36 }}>{plan.tagline}</div>
+                {/* 아래 여백 24px는 연간 전환 때 줄 그어진 원래 가격이 올라와 자리 잡는 공간이다 */}
+                <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 24, minHeight: 36 }}>{plan.tagline}</div>
                 {billing === "yearly" && plan.price > 0 ? (
-                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", minHeight: 62 }}>
-                    {/* 1) 원래 가격이 제자리(원래 크기)에서 줄이 그어지고, 2) 작아지며 위로 올라가 회색이 된다 */}
+                  <div style={{ position: "relative", height: 40 }}>
+                    {/* 1) 원래 가격이 제자리(원래 크기)에서 줄이 그어지고, 2) 작아지며 가격 칸 위 여백으로 올라가 회색이 된다.
+                        절대 배치라 가격 칸 높이(40px)는 월간과 같아 카드 크기가 변하지 않는다. */}
                     <span
                       style={{
-                        position: "relative",
+                        position: "absolute",
+                        left: 0,
+                        bottom: 0,
                         display: "inline-block",
+                        whiteSpace: "nowrap",
+                        transformOrigin: "left bottom",
                         fontSize: 32,
                         fontWeight: 800,
                         lineHeight: 1.2,
@@ -349,9 +355,13 @@ export function PricingPage() {
                         }}
                       />
                     </span>
-                    {/* 3) 그 아래에서 할인가가 0부터 올라가며 나타난다 */}
+                    {/* 3) 원래 가격이 있던 자리에서 할인가가 0부터 올라가며 나타난다 */}
                     <span
                       style={{
+                        position: "absolute",
+                        left: 0,
+                        bottom: 0,
+                        whiteSpace: "nowrap",
                         fontSize: 32,
                         fontWeight: 800,
                         lineHeight: 1.2,
@@ -364,8 +374,8 @@ export function PricingPage() {
                     </span>
                   </div>
                 ) : (
-                  <div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1.2, color: "var(--color-text)", minHeight: 62, display: "flex", alignItems: "flex-end" }}>
-                    <span>
+                  <div style={{ height: 40, display: "flex", alignItems: "flex-end", fontSize: 32, fontWeight: 800, lineHeight: 1.2, color: "var(--color-text)" }}>
+                    <span style={{ whiteSpace: "nowrap" }}>
                       {formatPrice(plan.price)}
                       {plan.price > 0 && <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>}
                     </span>

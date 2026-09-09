@@ -59,9 +59,9 @@ body {
     transform: translateY(0);
   }
   to {
-    font-size: 15px;
+    font-size: 14px;
     color: var(--color-text-muted);
-    transform: translateY(-2px);
+    transform: translateY(-24px);
   }
 }
 
