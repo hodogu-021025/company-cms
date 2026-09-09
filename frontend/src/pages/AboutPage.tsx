@@ -1,18 +1,18 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Header } from "../components/Header";
-import springBootLogo from "../image/spring_boot.png";
-import springDataJpaLogo from "../image/spring_data_jpa.png";
-import springSecurityLogo from "../image/spring_security.png";
-import jsonWebTokenLogo from "../image/json_web_token.png";
-import springCacheLogo from "../image/spring_cache.png";
-import gradleLogo from "../image/gradle.png";
-import backendLogo from "../image/backend_logo.png";
+import springBootLogo from "../image/spring_boot.webp";
+import springDataJpaLogo from "../image/spring_data_jpa.webp";
+import springSecurityLogo from "../image/spring_security.webp";
+import jsonWebTokenLogo from "../image/json_web_token.webp";
+import springCacheLogo from "../image/spring_cache.webp";
+import gradleLogo from "../image/gradle.webp";
+import backendLogo from "../image/backend_logo.webp";
 import frontendBackgroundVideo from "../image/frontend_background.mp4";
 import backendBackgroundVideo from "../image/backend_background.mp4";
-import reactIcon from "../image/react_logo.png";
-import tsIcon from "../image/ts_logo.png";
-import reactRouterIcon from "../image/React Router.png";
-import viteIcon from "../image/vite_logo.png";
+import reactIcon from "../image/react_logo.webp";
+import tsIcon from "../image/ts_logo.webp";
+import reactRouterIcon from "../image/react_router.webp";
+import viteIcon from "../image/vite_logo.webp";
 
 interface Tech {
   name: string;

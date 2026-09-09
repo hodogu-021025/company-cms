@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
-import logoIcon from "../image/company_logo.png";
+import logoIcon from "../image/company_logo.webp";
 
 const inputStyle: CSSProperties = {
   display: "block",

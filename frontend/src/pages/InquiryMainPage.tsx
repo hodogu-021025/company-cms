@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
 import { useTheme } from "../theme/ThemeContext";
-import companyLogo from "../image/company_logo.png";
+import companyLogo from "../image/company_logo.webp";
 
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
