@@ -41,6 +41,58 @@ body {
   color: var(--color-text);
 }
 
+/* 스크롤 진입 애니메이션 (components/Reveal.tsx). 화면에 들어오면 .is-visible이 붙는다. */
+.reveal {
+  opacity: 0;
+  transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: opacity, transform;
+}
+.reveal-up {
+  transform: translateY(32px);
+}
+.reveal-left {
+  transform: translateX(-48px);
+}
+.reveal-right {
+  transform: translateX(48px);
+}
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* FeaturesPage: 떠다니는 배경 오브, 스크롤 힌트, 목업 막대그래프 */
+@keyframes features-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) scale(1.06);
+  }
+}
+@keyframes features-bounce {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(8px);
+    opacity: 1;
+  }
+}
+.features-bar {
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 1s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.is-visible .features-bar {
+  transform: scaleX(1);
+}
+.features-card:hover {
+  transform: translateY(-6px) !important;
+  border-color: var(--color-primary) !important;
+}
+
 /* PricingPage 연간 결제 전환: 원래 가격에 줄이 그어진 뒤(strike) 할인가가 떠오른다(fade-up) */
 @keyframes pricing-strike {
   from {
