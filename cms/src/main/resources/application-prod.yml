@@ -1,0 +1,50 @@
+# 운영 프로필. SPRING_PROFILES_ACTIVE=prod 로 기동하며, 비밀값과 환경별 값은 전부 환경변수로 받는다.
+# (application.yml의 기본값은 로컬 개발 편의 위주라, 여기서 운영에 맞게 덮어쓴다.)
+#
+# 필수 환경변수:
+#   DB_URL, DB_USERNAME, DB_PASSWORD, JWT_SECRET (32바이트 이상), ADMIN_BOOTSTRAP_PASSWORD,
+#   CORS_ALLOWED_ORIGINS (예: https://example.com), FILE_UPLOAD_DIR
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+
+  jpa:
+    # 운영에서 SQL을 콘솔에 전부 찍으면 로그 용량과 성능 모두 손해다. 필요하면 logging.level로 켠다.
+    show-sql: false
+
+  # 스키마는 Flyway가 관리하고(V*.sql), 엔티티와 어긋나면 기동 자체를 막는다.
+  flyway:
+    baseline-on-migrate: false
+
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+    include-exception: false
+  tomcat:
+    remoteip:
+      # nginx 뒤에서 실제 클라이언트 IP/프로토콜을 읽는다 (application.yml forward-headers-strategy와 짝).
+      remote-ip-header: X-Forwarded-For
+      protocol-header: X-Forwarded-Proto
+
+cors:
+  # 정확한 배포 도메인만 허용한다. 개발용 사설 IP 패턴(192.168.*.*)은 여기서 반드시 빠진다.
+  allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+file:
+  upload-dir: ${FILE_UPLOAD_DIR:/var/lib/company-cms/uploads}
+
+app:
+  # refreshToken 쿠키에 Secure 플래그. 운영은 HTTPS 전제이므로 항상 켠다.
+  cookie-secure: true
+
+logging:
+  level:
+    root: INFO
+    org.hibernate.SQL: WARN
+    com.company.cms: INFO
