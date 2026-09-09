@@ -387,10 +387,7 @@ export function PricingPage() {
                   {plan.price > 0 && (
                     billing === "yearly" ? (
                       <span style={{ display: "inline-block", wordBreak: "keep-all", animation: `pricing-fade-up 0.3s ease-out ${NEW_PRICE_DELAY_MS + COUNT_UP_MS}ms both` }}>
-                        {/* 각 구절은 통째로 유지하고 가운데 구분점에서만 줄이 바뀌게 한다 */}
-                        <span style={{ whiteSpace: "nowrap" }}>연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제</span>
-                        <span> · </span>
-                        <span style={{ whiteSpace: "nowrap" }}>연 {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약</span>
+                        연 {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
                       </span>
                     ) : (
                       "연간 결제 시 15% 할인"
