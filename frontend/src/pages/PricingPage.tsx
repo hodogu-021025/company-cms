@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
 import { isMember } from "../api/types";
@@ -87,6 +87,29 @@ function formatPrice(price: number) {
 
 type Billing = "monthly" | "yearly";
 const YEARLY_DISCOUNT = 0.15;
+// 줄 긋기(0.35s)가 끝난 뒤 할인가 카운트업이 시작되도록 맞춘 지연 시간.
+const STRIKE_MS = 350;
+const COUNT_UP_MS = 700;
+
+// 0에서 target까지 숫자가 올라가는 표시. 연간 모드에서만 마운트되므로 전환할 때마다 처음부터 재생된다.
+function CountUpPrice({ target, delay }: { target: number; delay: number }) {
+  const [value, setValue] = useState(0);
+
+  useEffect(() => {
+    let frame = 0;
+    const start = performance.now() + delay;
+    const tick = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / COUNT_UP_MS));
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(target * eased));
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, delay]);
+
+  return <>{value.toLocaleString("ko-KR")}원</>;
+}
 
 // 연간 결제 시 월 환산가. 15% 할인 뒤 100원 단위로 반올림해 보기 좋은 금액으로 맞춘다.
 function monthlyPriceFor(plan: Plan, billing: Billing) {
@@ -295,18 +318,51 @@ export function PricingPage() {
 
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-primary)", marginBottom: 6 }}>{plan.name}</div>
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16, minHeight: 36 }}>{plan.tagline}</div>
-                <div style={{ fontSize: 32, fontWeight: 800, color: "var(--color-text)" }}>
-                  {formatPrice(monthlyPriceFor(plan, billing))}
-                  {plan.price > 0 && <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>}
-                </div>
+                {billing === "yearly" && plan.price > 0 ? (
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", minHeight: 40 }}>
+                    {/* 원래 가격: 줄이 왼쪽에서 오른쪽으로 그어진다 */}
+                    <span style={{ position: "relative", fontSize: 18, fontWeight: 600, color: "var(--color-text-muted)" }}>
+                      {formatPrice(plan.price)}
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          right: 0,
+                          top: "55%",
+                          height: 2,
+                          backgroundColor: "currentColor",
+                          transformOrigin: "left center",
+                          animation: `pricing-strike ${STRIKE_MS}ms ease-out both`,
+                        }}
+                      />
+                    </span>
+                    {/* 할인가: 줄이 다 그어진 뒤 떠오르며 숫자가 올라간다 */}
+                    <span
+                      style={{
+                        fontSize: 32,
+                        fontWeight: 800,
+                        color: "var(--color-text)",
+                        animation: `pricing-fade-up 0.3s ease-out ${STRIKE_MS}ms both`,
+                      }}
+                    >
+                      <CountUpPrice target={monthlyPriceFor(plan, billing)} delay={STRIKE_MS} />
+                      <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>
+                    </span>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 32, fontWeight: 800, color: "var(--color-text)", minHeight: 40 }}>
+                    {formatPrice(plan.price)}
+                    {plan.price > 0 && <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>}
+                  </div>
+                )}
                 {plan.price > 0 && (
                   <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-muted)", minHeight: 18 }}>
                     {billing === "yearly" ? (
-                      <>
-                        <span style={{ textDecoration: "line-through", marginRight: 6 }}>{formatPrice(plan.price)}</span>
+                      <span style={{ display: "inline-block", animation: `pricing-fade-up 0.3s ease-out ${STRIKE_MS + COUNT_UP_MS}ms both` }}>
                         연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제 · 연{" "}
                         {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
-                      </>
+                      </span>
                     ) : (
                       "연간 결제 시 15% 할인"
                     )}

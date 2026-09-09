@@ -41,6 +41,27 @@ body {
   color: var(--color-text);
 }
 
+/* PricingPage 연간 결제 전환: 원래 가격에 줄이 그어진 뒤(strike) 할인가가 떠오른다(fade-up) */
+@keyframes pricing-strike {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pricing-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* PricingPage 플랜 카드: 커서를 올리면 회색 배경으로 살짝 떠오른다 (인라인 style보다 :hover가 깔끔해서 여기서 처리) */
 .pricing-card:hover {
   background-color: var(--color-button-bg) !important;
