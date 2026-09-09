@@ -88,10 +88,6 @@ body {
 .is-visible .features-bar {
   transform: scaleX(1);
 }
-.features-card:hover {
-  transform: translateY(-6px) !important;
-  border-color: var(--color-primary) !important;
-}
 
 /* PricingPage 연간 결제 전환: 원래 가격에 줄이 그어진 뒤(strike) 할인가가 떠오른다(fade-up) */
 @keyframes pricing-strike {

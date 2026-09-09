@@ -35,15 +35,139 @@ const STATS = [
 
 const sectionStyle: CSSProperties = { maxWidth: 1040, margin: "0 auto", padding: "0 24px" };
 
-const cardStyle: CSSProperties = {
-  height: "100%",
-  boxSizing: "border-box",
-  padding: "28px 24px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 14,
-  transition: "transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease",
-};
+// 가로 흐름 섹션의 패널마다 다른 강조색
+const PANEL_ACCENTS = ["#3b82f6", "#8b5cf6", "#06b6d4", "#f59e0b", "#10b981", "#ef4444"];
+
+function FeaturePanel({ feature, index, compact = false }: { feature: Feature; index: number; compact?: boolean }) {
+  const accent = PANEL_ACCENTS[index % PANEL_ACCENTS.length];
+  return (
+    <div
+      style={{
+        position: "relative",
+        overflow: "hidden",
+        boxSizing: "border-box",
+        width: compact ? "100%" : "min(520px, 72vw)",
+        minHeight: compact ? undefined : 380,
+        padding: compact ? "28px 24px" : "40px 36px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "flex-end",
+        borderRadius: 24,
+        color: "#fff",
+        background: `linear-gradient(160deg, ${accent} 0%, ${accent}cc 45%, #0f172a 100%)`,
+        boxShadow: "0 24px 48px rgba(0, 0, 0, 0.18)",
+      }}
+    >
+      <span
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: compact ? 12 : 20,
+          right: compact ? 20 : 28,
+          fontSize: compact ? 56 : 120,
+          fontWeight: 900,
+          lineHeight: 1,
+          letterSpacing: -4,
+          color: "rgba(255,255,255,0.14)",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      <span style={{ fontSize: compact ? 28 : 40, marginBottom: compact ? 12 : 20 }}>{feature.icon}</span>
+      <h3 style={{ margin: "0 0 10px", fontSize: compact ? 20 : 28, lineHeight: 1.2 }}>{feature.title}</h3>
+      <p style={{ margin: 0, fontSize: compact ? 13 : 15, lineHeight: 1.65, opacity: 0.88, maxWidth: 420 }}>{feature.description}</p>
+    </div>
+  );
+}
+
+// 섹션 높이를 뷰포트의 몇 배로 잡아, 그 구간을 스크롤하는 동안 화면은 고정(sticky)되고 패널 트랙만 가로로 이동한다.
+function HorizontalFeatures() {
+  const sectionRef = useRef<HTMLElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [progress, setProgress] = useState(0);
+  const [shift, setShift] = useState(0);
+
+  useEffect(() => {
+    let frame = 0;
+    function update() {
+      const section = sectionRef.current;
+      const track = trackRef.current;
+      if (!section || !track) return;
+      const rect = section.getBoundingClientRect();
+      const scrollable = rect.height - window.innerHeight;
+      const p = scrollable > 0 ? Math.min(1, Math.max(0, -rect.top / scrollable)) : 0;
+      setProgress(p);
+      setShift(Math.max(0, track.scrollWidth - window.innerWidth) * p);
+    }
+    function onScroll() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(update);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    update();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  const activeIndex = Math.min(FEATURES.length - 1, Math.round(progress * (FEATURES.length - 1)));
+
+  return (
+    <section ref={sectionRef} className="responsive-hide-mobile" style={{ position: "relative", height: "320vh" }}>
+      <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        <div style={{ ...sectionStyle, width: "100%", boxSizing: "border-box", marginBottom: 32, display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, color: "var(--color-primary)", marginBottom: 10 }}>CORE FEATURES</div>
+            <h2 style={{ margin: 0, fontSize: "clamp(26px, 3vw, 36px)", lineHeight: 1.2 }}>스크롤을 내리면 기능이 하나씩 지나갑니다</h2>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {FEATURES.map((feature, i) => (
+              <span
+                key={feature.title}
+                style={{
+                  width: i === activeIndex ? 28 : 8,
+                  height: 8,
+                  borderRadius: 999,
+                  backgroundColor: i === activeIndex ? "var(--color-primary)" : "var(--color-border)",
+                  transition: "width 0.3s ease, background-color 0.3s ease",
+                }}
+              />
+            ))}
+            <span style={{ marginLeft: 8, fontSize: 13, fontVariantNumeric: "tabular-nums", color: "var(--color-text-muted)" }}>
+              {String(activeIndex + 1).padStart(2, "0")} / {String(FEATURES.length).padStart(2, "0")}
+            </span>
+          </div>
+        </div>
+
+        <div
+          ref={trackRef}
+          style={{
+            display: "flex",
+            gap: 28,
+            padding: "12px 8vw 24px",
+            width: "max-content",
+            transform: `translate3d(${-shift}px, 0, 0)`,
+            willChange: "transform",
+          }}
+        >
+          {FEATURES.map((feature, i) => {
+            const distance = Math.abs(i - progress * (FEATURES.length - 1));
+            const scale = 1 - Math.min(0.08, distance * 0.05);
+            return (
+              <div key={feature.title} style={{ transform: `scale(${scale})`, transition: "transform 0.2s ease-out" }}>
+                <FeaturePanel feature={feature} index={i} />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 const mockupFrame: CSSProperties = {
   padding: 20,
@@ -280,24 +404,17 @@ export function FeaturesPage() {
         </div>
       </section>
 
-      {/* 2. 기능 카드: 순서대로 시차를 두고 떠오른다 */}
-      <section style={{ ...sectionStyle, paddingTop: 24, paddingBottom: 96 }}>
+      {/* 2. 핵심 기능: 화면이 고정된 채 스크롤에 따라 패널이 가로로 흘러간다 */}
+      <HorizontalFeatures />
+      {/* 모바일(가로 흐름이 어색한 폭)에서는 세로로 하나씩 떠오르는 목록으로 대체 */}
+      <section className="responsive-hide-desktop" style={{ ...sectionStyle, paddingTop: 24, paddingBottom: 80 }}>
         <Reveal>
-          <h2 style={{ margin: "0 0 8px", fontSize: 26, textAlign: "center" }}>한눈에 보는 핵심 기능</h2>
-          <p style={{ margin: "0 0 40px", textAlign: "center", fontSize: 14, color: "var(--color-text-muted)" }}>
-            분석부터 협업, 보안까지 업무에 꼭 필요한 것만 담았습니다.
-          </p>
+          <h2 style={{ margin: "0 0 32px", fontSize: 26, textAlign: "center" }}>핵심 기능</h2>
         </Reveal>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {FEATURES.map((feature, i) => (
-            <Reveal key={feature.title} delay={i * 90}>
-              <div className="features-card" style={cardStyle}>
-                <div style={{ width: 48, height: 48, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, borderRadius: 12, backgroundColor: "rgba(59,130,246,0.1)", marginBottom: 16 }}>
-                  {feature.icon}
-                </div>
-                <h3 style={{ margin: "0 0 8px", fontSize: 16 }}>{feature.title}</h3>
-                <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-muted)", lineHeight: 1.6 }}>{feature.description}</p>
-              </div>
+            <Reveal key={feature.title} delay={i * 80}>
+              <FeaturePanel feature={feature} index={i} compact />
             </Reveal>
           ))}
         </div>
