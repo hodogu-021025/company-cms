@@ -22,10 +22,18 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+  # 스키마는 Flyway 마이그레이션(db/migration/V*.sql)으로만 바꾼다. Hibernate는 엔티티와 실제
+  # 테이블이 어긋나면 기동을 막는 검증(validate)만 하고, 더 이상 DDL을 직접 실행하지 않는다.
+  # baseline-on-migrate: Flyway 도입 전부터 쓰던 개발 DB(테이블은 있는데 이력 테이블이 없음)는
+  # V1을 다시 실행하지 않고 "이미 V1 상태"로 기록만 남긴 뒤 V2부터 적용한다. 빈 DB에서는 V1부터 실행.
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 1
+    baseline-description: schema created by Hibernate before Flyway
+
   jpa:
     hibernate:
-      # DDL은 마이그레이션 도구가 아니라 개발 편의용으로만 사용 (운영 배포시엔 none 또는 validate)
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
