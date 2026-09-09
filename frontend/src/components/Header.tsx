@@ -122,15 +122,65 @@ export function Header() {
         style={{ display: "flex", gap: "clamp(24px, 4vw, 60px)", alignItems: "center", height: "100%", justifySelf: "center" }}
       >
 
-        {/* '상세기능' 메뉴: 서브메뉴 없는 단순 링크 */}
-        <Link
-          to="/features"
-          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "17px", whiteSpace: "nowrap", transition: "color 0.2s" }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+        {/* '기능' 메뉴: 아래에 '기능소개' 세부 메뉴가 뜬다 */}
+        <div
+          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
+          onMouseEnter={() => openMenu("features")}
         >
-          기능
-        </Link>
+          <Link
+            to="/features"
+            style={{
+              textDecoration: "none",
+              color: hoveredMenu === "features" ? "var(--color-primary)" : "var(--color-text)",
+              fontWeight: 600,
+              fontSize: "17px",
+              whiteSpace: "nowrap",
+              transition: "color 0.2s"
+            }}
+          >
+            기능
+          </Link>
+
+          <div
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: "3px",
+              backgroundColor: hoveredMenu === "features" ? "var(--color-primary)" : "transparent",
+              transition: "background-color 0.2s",
+            }}
+          />
+
+          <div
+            style={{
+              position: "absolute",
+              top: "100%",
+              left: "50%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "16px",
+              paddingTop: "24px",
+              minWidth: "120px",
+              zIndex: 51,
+              opacity: hoveredMenu === "features" ? 1 : 0,
+              transform: hoveredMenu === "features" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
+              transition: "opacity 0.5s ease, transform 0.5s ease",
+              pointerEvents: hoveredMenu === "features" ? "auto" : "none",
+            }}
+          >
+              <Link
+                to="/features"
+                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+              >
+                기능소개
+              </Link>
+          </div>
+        </div>
 
         {/* '구독' 메뉴: 아래에 '요금제' 세부 메뉴가 뜬다 */}
         <div
@@ -486,6 +536,7 @@ export function Header() {
             transition: "color 0.2s"
           }}
         >
+          {panelContent === "features" && "기능"}
           {panelContent === "pricing" && "구독"}
           {panelContent === "about" && "소개"}
           {panelContent === "inquiries" && "문의"}
@@ -530,6 +581,9 @@ export function Header() {
         >
           <Link to="/features" onClick={closeMobileMenu} style={mobileLinkStyle}>
             기능
+          </Link>
+          <Link to="/features" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            기능소개
           </Link>
           <Link to="/pricing" onClick={closeMobileMenu} style={mobileLinkStyle}>
             구독
