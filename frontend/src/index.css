@@ -41,6 +41,12 @@ body {
   color: var(--color-text);
 }
 
+/* PricingPage 플랜 카드: 커서를 올리면 회색 배경으로 살짝 떠오른다 (인라인 style보다 :hover가 깔끔해서 여기서 처리) */
+.pricing-card:hover {
+  background-color: var(--color-button-bg) !important;
+  transform: translateY(-4px);
+}
+
 /* AboutPage 타이핑 효과의 깜빡이는 커서 */
 .about-type-cursor {
   display: inline-block;

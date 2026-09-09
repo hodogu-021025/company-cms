@@ -169,12 +169,14 @@ export function PricingPage() {
             return (
               <div
                 key={plan.id}
+                className="pricing-card"
                 style={{
                   position: "relative",
                   display: "flex",
                   flexDirection: "column",
                   padding: "36px 28px",
                   backgroundColor: "var(--color-surface)",
+                  transition: "background-color 0.2s ease, transform 0.2s ease",
                   border: plan.highlighted || isCurrent ? "2px solid var(--color-primary)" : "1px solid var(--color-border)",
                   borderRadius: 16,
                   boxShadow: plan.highlighted ? "0 16px 40px rgba(59, 130, 246, 0.15)" : "0 12px 32px rgba(0, 0, 0, 0.06)",
