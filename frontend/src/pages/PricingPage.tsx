@@ -275,7 +275,7 @@ export function PricingPage() {
             width: "100%",
             maxWidth: 1120,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
             gap: 20,
             alignItems: "stretch",
           }}
@@ -386,9 +386,11 @@ export function PricingPage() {
                 <div style={{ marginTop: 6, fontSize: 12, lineHeight: "18px", height: 36, overflow: "hidden", color: "var(--color-text-muted)" }}>
                   {plan.price > 0 && (
                     billing === "yearly" ? (
-                      <span style={{ display: "inline-block", animation: `pricing-fade-up 0.3s ease-out ${NEW_PRICE_DELAY_MS + COUNT_UP_MS}ms both` }}>
-                        연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제 · 연{" "}
-                        {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
+                      <span style={{ display: "inline-block", wordBreak: "keep-all", animation: `pricing-fade-up 0.3s ease-out ${NEW_PRICE_DELAY_MS + COUNT_UP_MS}ms both` }}>
+                        {/* 각 구절은 통째로 유지하고 가운데 구분점에서만 줄이 바뀌게 한다 */}
+                        <span style={{ whiteSpace: "nowrap" }}>연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제</span>
+                        <span> · </span>
+                        <span style={{ whiteSpace: "nowrap" }}>연 {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약</span>
                       </span>
                     ) : (
                       "연간 결제 시 15% 할인"
