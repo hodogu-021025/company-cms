@@ -81,88 +81,66 @@ function FeaturePanel({ feature, index, compact = false }: { feature: Feature; i
   );
 }
 
-// 섹션 높이를 뷰포트의 몇 배로 잡아, 그 구간을 스크롤하는 동안 화면은 고정(sticky)되고 패널 트랙만 가로로 이동한다.
-function HorizontalFeatures() {
-  const sectionRef = useRef<HTMLElement>(null);
+const MARQUEE_SPEED = 70; // px/s
+const MARQUEE_EASE_SEC = 0.2; // 멈추고 다시 움직일 때 속도가 목표치에 다가가는 시간 상수
+const TRACK_GAP = 28;
+
+// 패널이 저절로 왼쪽으로 흘러가는 무한 루프. 커서를 올리면 카드가 확대되고(CSS .features-panel:hover)
+// 흐름은 0.2초에 걸쳐 감속해 멈춘다 - 급정지 대신 속도를 목표치(0)로 지수적으로 붙인다.
+// 매 프레임 React state를 갱신하지 않고 transform만 직접 써서 부담을 줄인다.
+function AutoScrollFeatures() {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0);
-  const [shift, setShift] = useState(0);
+  const hoveredRef = useRef(false);
 
   useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
     let frame = 0;
-    function update() {
-      const section = sectionRef.current;
-      const track = trackRef.current;
-      if (!section || !track) return;
-      const rect = section.getBoundingClientRect();
-      const scrollable = rect.height - window.innerHeight;
-      const p = scrollable > 0 ? Math.min(1, Math.max(0, -rect.top / scrollable)) : 0;
-      setProgress(p);
-      setShift(Math.max(0, track.scrollWidth - window.innerWidth) * p);
-    }
-    function onScroll() {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(update);
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    update();
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      cancelAnimationFrame(frame);
+    let offset = 0;
+    let speed = MARQUEE_SPEED;
+    let last = performance.now();
+
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const target = hoveredRef.current ? 0 : MARQUEE_SPEED;
+      speed += (target - speed) * Math.min(1, dt / MARQUEE_EASE_SEC);
+      offset += speed * dt;
+      // 패널 세트를 두 번 렌더링했으므로 한 세트 너비만큼 지나면 처음으로 되돌려 이어 붙인다.
+      const loopWidth = track.scrollWidth / 2 + TRACK_GAP / 2;
+      if (loopWidth > 0 && offset >= loopWidth) offset -= loopWidth;
+      track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+      frame = requestAnimationFrame(tick);
     };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
   }, []);
 
-  const activeIndex = Math.min(FEATURES.length - 1, Math.round(progress * (FEATURES.length - 1)));
-
   return (
-    <section ref={sectionRef} className="responsive-hide-mobile" style={{ position: "relative", height: "320vh" }}>
-      <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden", display: "flex", flexDirection: "column", justifyContent: "center" }}>
-        <div style={{ ...sectionStyle, width: "100%", boxSizing: "border-box", marginBottom: 32, display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
-          <div>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, color: "var(--color-primary)", marginBottom: 10 }}>CORE FEATURES</div>
-            <h2 style={{ margin: 0, fontSize: "clamp(26px, 3vw, 36px)", lineHeight: 1.2 }}>스크롤을 내리면 기능이 하나씩 지나갑니다</h2>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {FEATURES.map((feature, i) => (
-              <span
-                key={feature.title}
-                style={{
-                  width: i === activeIndex ? 28 : 8,
-                  height: 8,
-                  borderRadius: 999,
-                  backgroundColor: i === activeIndex ? "var(--color-primary)" : "var(--color-border)",
-                  transition: "width 0.3s ease, background-color 0.3s ease",
-                }}
-              />
-            ))}
-            <span style={{ marginLeft: 8, fontSize: 13, fontVariantNumeric: "tabular-nums", color: "var(--color-text-muted)" }}>
-              {String(activeIndex + 1).padStart(2, "0")} / {String(FEATURES.length).padStart(2, "0")}
-            </span>
-          </div>
-        </div>
+    <section style={{ padding: "24px 0 96px", overflow: "hidden" }}>
+      <div style={{ ...sectionStyle, marginBottom: 32 }}>
+        <Reveal>
+          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, color: "var(--color-primary)", marginBottom: 10 }}>CORE FEATURES</div>
+          <h2 style={{ margin: 0, fontSize: "clamp(26px, 3vw, 36px)", lineHeight: 1.2 }}>핵심 기능</h2>
+          <p style={{ margin: "8px 0 0", fontSize: 14, color: "var(--color-text-muted)" }}>카드에 커서를 올리면 잠시 멈춰서 자세히 볼 수 있습니다.</p>
+        </Reveal>
+      </div>
 
-        <div
-          ref={trackRef}
-          style={{
-            display: "flex",
-            gap: 28,
-            padding: "12px 8vw 24px",
-            width: "max-content",
-            transform: `translate3d(${-shift}px, 0, 0)`,
-            willChange: "transform",
-          }}
-        >
-          {FEATURES.map((feature, i) => {
-            const distance = Math.abs(i - progress * (FEATURES.length - 1));
-            const scale = 1 - Math.min(0.08, distance * 0.05);
-            return (
-              <div key={feature.title} style={{ transform: `scale(${scale})`, transition: "transform 0.2s ease-out" }}>
-                <FeaturePanel feature={feature} index={i} />
-              </div>
-            );
-          })}
+      <div
+        onMouseEnter={() => {
+          hoveredRef.current = true;
+        }}
+        onMouseLeave={() => {
+          hoveredRef.current = false;
+        }}
+        style={{ padding: "16px 0 24px" }}
+      >
+        <div ref={trackRef} style={{ display: "flex", gap: TRACK_GAP, width: "max-content", willChange: "transform" }}>
+          {[...FEATURES, ...FEATURES].map((feature, i) => (
+            <div key={`${feature.title}-${i}`} className="features-panel">
+              <FeaturePanel feature={feature} index={i % FEATURES.length} />
+            </div>
+          ))}
         </div>
       </div>
     </section>
@@ -406,21 +384,8 @@ export function FeaturesPage() {
         </div>
       </section>
 
-      {/* 2. 핵심 기능: 화면이 고정된 채 스크롤에 따라 패널이 가로로 흘러간다 */}
-      <HorizontalFeatures />
-      {/* 모바일(가로 흐름이 어색한 폭)에서는 세로로 하나씩 떠오르는 목록으로 대체 */}
-      <section className="responsive-hide-desktop" style={{ ...sectionStyle, paddingTop: 24, paddingBottom: 80 }}>
-        <Reveal>
-          <h2 style={{ margin: "0 0 32px", fontSize: 26, textAlign: "center" }}>핵심 기능</h2>
-        </Reveal>
-        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          {FEATURES.map((feature, i) => (
-            <Reveal key={feature.title} delay={i * 80}>
-              <FeaturePanel feature={feature} index={i} compact />
-            </Reveal>
-          ))}
-        </div>
-      </section>
+      {/* 2. 핵심 기능: 패널이 저절로 가로로 흘러가고, 커서를 올리면 확대되며 멈춘다 */}
+      <AutoScrollFeatures />
 
       {/* 3. 핵심 기능 자세히: 글과 목업이 좌우에서 번갈아 들어온다 */}
       <section style={{ backgroundColor: "var(--color-button-bg)", padding: "96px 0" }}>

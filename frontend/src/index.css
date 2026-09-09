@@ -80,6 +80,16 @@ body {
     opacity: 1;
   }
 }
+/* 자동으로 흐르는 기능 패널: 커서를 올리면 0.2초에 걸쳐 확대된다 */
+.features-panel {
+  position: relative;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.features-panel:hover {
+  transform: scale(1.06);
+  z-index: 1;
+}
 .features-bar {
   transform: scaleX(0);
   transform-origin: left center;
