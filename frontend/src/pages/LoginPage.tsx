@@ -147,7 +147,7 @@ export function LoginPage() {
                 type="checkbox"
                 checked={autoLogin}
                 onChange={(e) => setAutoLogin(e.target.checked)}
-                style={{ width: 15, height: 15, cursor: "pointer", accentColor: "var(--color-primary)" }}
+                style={{ width: 13, height: 13, cursor: "pointer", accentColor: "var(--color-primary)" }}
               />
               자동 로그인
             </label>
@@ -161,7 +161,7 @@ export function LoginPage() {
               disabled={submitting}
               style={{
                 width: "100%",
-                marginTop: 24,
+                marginTop: 30,
                 padding: "12px",
                 fontSize: 15,
                 fontWeight: 600,

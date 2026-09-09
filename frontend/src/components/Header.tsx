@@ -184,7 +184,7 @@ export function Header() {
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
               >
-                기능소개
+                  상세기능
               </Link>
           </div>
         </div>
@@ -613,7 +613,7 @@ export function Header() {
             기능
           </Link>
           <Link to="/features" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            기능소개
+            상세기능
           </Link>
           <Link to="/pricing" onClick={closeMobileMenu} style={mobileLinkStyle}>
             구독
