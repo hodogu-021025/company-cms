@@ -7,6 +7,7 @@ import lightModeIcon from "../image/lightmode_logo.webp";
 import companyView from "../image/company_view-thumb.webp";
 import inquiriesLogo from "../image/inquiries_logo.webp";
 import functionLogo from "../image/function_logo.webp";
+import subscribeLogo from "../image/subscribe_logo.webp";
 import loginLogo from "../image/login_logo.webp";
 import { isAdmin, isEmployee, isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -560,6 +561,13 @@ export function Header() {
           <img
             src={functionLogo}
             alt="기능 소개"
+            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
+          />
+        )}
+        {panelContent === "pricing" && (
+          <img
+            src={subscribeLogo}
+            alt="구독 요금제"
             style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
           />
         )}
