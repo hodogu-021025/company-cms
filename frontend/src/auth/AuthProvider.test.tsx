@@ -22,6 +22,7 @@ const ME: CurrentUser = {
   phoneNumber: null,
   roles: ["ROLE_MEMBER"],
   plan: "FREE",
+  billingCycle: "MONTHLY",
   subscribed: false,
 };
 

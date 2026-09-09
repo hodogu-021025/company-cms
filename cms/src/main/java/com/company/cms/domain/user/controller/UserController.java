@@ -47,6 +47,7 @@ public class UserController {
         body.put("phoneNumber", profile.phoneNumber());
         body.put("roles", currentUser.roles());
         body.put("plan", profile.plan());
+        body.put("billingCycle", profile.billingCycle());
         body.put("subscribed", profile.subscribed());
         return ResponseEntity.ok(body);
     }
@@ -54,7 +55,7 @@ public class UserController {
     @PostMapping("/me/subscribe")
     public ResponseEntity<Void> subscribe(
             @Valid @RequestBody SubscribeRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.subscribe(currentUser.userId(), request.plan());
+        userService.subscribe(currentUser.userId(), request.plan(), request.billingCycleOrDefault());
         return ResponseEntity.noContent().build();
     }
 

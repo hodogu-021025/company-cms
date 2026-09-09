@@ -6,10 +6,12 @@ export interface CurrentUser {
   phoneNumber: string | null;
   roles: string[];
   plan: SubscriptionPlan;
+  billingCycle: BillingCycle;
   subscribed: boolean;
 }
 
 export type SubscriptionPlan = "FREE" | "LITE" | "PRO" | "SUPER";
+export type BillingCycle = "MONTHLY" | "YEARLY";
 
 export function isAdmin(user: CurrentUser | null): boolean {
   return user !== null && user.roles.includes("ROLE_ADMIN");

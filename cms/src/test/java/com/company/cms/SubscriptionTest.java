@@ -69,7 +69,36 @@ class SubscriptionTest {
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.plan").value("FREE"))
+                .andExpect(jsonPath("$.billingCycle").value("MONTHLY"))
                 .andExpect(jsonPath("$.subscribed").value(false));
+    }
+
+    @Test
+    void 연간_결제로_구독하면_주기가_저장되고_해지하면_월간으로_돌아온다() throws Exception {
+        mockMvc.perform(post("/api/users/me/subscribe")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\": \"PRO\", \"billingCycle\": \"YEARLY\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("PRO"))
+                .andExpect(jsonPath("$.billingCycle").value("YEARLY"));
+
+        // 주기를 생략하면 월간
+        subscribe("LITE").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.billingCycle").value("MONTHLY"));
+
+        mockMvc.perform(post("/api/users/me/subscribe")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"plan\": \"LITE\", \"billingCycle\": \"YEARLY\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/users/me/unsubscribe").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("FREE"))
+                .andExpect(jsonPath("$.billingCycle").value("MONTHLY"));
     }
 
     @Test
