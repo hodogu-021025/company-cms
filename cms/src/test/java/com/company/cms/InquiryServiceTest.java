@@ -63,33 +63,23 @@ class InquiryServiceTest {
     @Test
     void 이메일_형식이_틀리면_등록되지_않는다() {
         assertThrows(IllegalArgumentException.class, () ->
-                inquiryService.createInquiry("고객", "not-an-email", "010-1234-5678", "제목", "내용"));
+                inquiryService.createInquiry("고객", "not-an-email", "010-1234-5678", "제목", "내용",
+                        null, employee.getId()));
     }
 
     @Test
-    void 관리자가_배정하면_IN_PROGRESS로_전환된다() {
-        Long id = createInquiry();
-
-        inquiryService.assignInquiry(id, employee.getId(), true);
-
-        Inquiry inquiry = inquiryService.getInquiry(id);
-        assertEquals(InquiryStatus.IN_PROGRESS, inquiry.getStatus());
-        assertEquals(employee.getId(), inquiry.getAssignedUser().getId());
-    }
-
-    @Test
-    void 관리자가_아니면_배정할_수_없다() {
+    void 직원이_아니면_답변할_수_없다() {
         Long id = createInquiry();
 
         assertThrows(AccessDeniedException.class, () ->
-                inquiryService.assignInquiry(id, employee.getId(), false));
+                inquiryService.answerInquiry(id, employee.getId(), false, "답변 내용입니다."));
     }
 
     @Test
-    void 배정_없이_바로_답변하면_답변자가_담당자가_되고_완료된다() {
+    void 답변하면_답변자가_담당자가_되고_완료된다() {
         Long id = createInquiry();
 
-        inquiryService.answerInquiry(id, employee.getId(), "답변 내용입니다.");
+        inquiryService.answerInquiry(id, employee.getId(), true, "답변 내용입니다.");
 
         Inquiry inquiry = inquiryService.getInquiry(id);
         assertEquals(InquiryStatus.COMPLETED, inquiry.getStatus());
@@ -98,23 +88,11 @@ class InquiryServiceTest {
     }
 
     @Test
-    void 배정된_사원이_답변하면_완료되고_담당자는_유지된다() {
-        Long id = createInquiry();
-        inquiryService.assignInquiry(id, employee.getId(), true);
-
-        inquiryService.answerInquiry(id, employee.getId(), "답변 내용입니다.");
-
-        Inquiry inquiry = inquiryService.getInquiry(id);
-        assertEquals(InquiryStatus.COMPLETED, inquiry.getStatus());
-        assertEquals(employee.getId(), inquiry.getAssignedUser().getId());
-    }
-
-    @Test
     void 완료된_문의에_추가_답변을_달아도_예외없이_유지된다() {
         Long id = createInquiry();
-        inquiryService.answerInquiry(id, employee.getId(), "1차 답변");
+        inquiryService.answerInquiry(id, employee.getId(), true, "1차 답변");
 
-        inquiryService.answerInquiry(id, employee.getId(), "2차 답변(보완)");
+        inquiryService.answerInquiry(id, employee.getId(), true, "2차 답변(보완)");
 
         Inquiry inquiry = inquiryService.getInquiry(id);
         assertEquals(InquiryStatus.COMPLETED, inquiry.getStatus());
@@ -124,19 +102,19 @@ class InquiryServiceTest {
     @Test
     void 상태로_문의_목록을_필터링할_수_있다() {
         Long pendingId = createInquiry();
-        Long assignedId = createInquiry();
-        inquiryService.assignInquiry(assignedId, employee.getId(), true);
+        Long answeredId = createInquiry();
+        inquiryService.answerInquiry(answeredId, employee.getId(), true, "답변 내용입니다.");
 
         List<Inquiry> pendingList = inquiryService.listInquiries(InquiryStatus.PENDING);
 
         assertTrue(pendingList.stream().anyMatch(i -> i.getId().equals(pendingId)));
-        assertTrue(pendingList.stream().noneMatch(i -> i.getId().equals(assignedId)));
+        assertTrue(pendingList.stream().noneMatch(i -> i.getId().equals(answeredId)));
     }
 
     @Test
     void 내_담당_문의_목록을_조회할_수_있다() {
         Long id = createInquiry();
-        inquiryService.assignInquiry(id, employee.getId(), true);
+        inquiryService.answerInquiry(id, employee.getId(), true, "답변 내용입니다.");
 
         List<Inquiry> myInquiries = inquiryService.listMyAssignedInquiries(employee.getId());
 
@@ -144,7 +122,8 @@ class InquiryServiceTest {
     }
 
     private Long createInquiry() {
-        Long id = inquiryService.createInquiry("고객", "customer@example.com", "010-1234-5678", "제목", "내용");
+        Long id = inquiryService.createInquiry("고객", "customer@example.com", "010-1234-5678", "제목", "내용",
+                null, employee.getId());
         createdInquiryIds.add(id);
         return id;
     }

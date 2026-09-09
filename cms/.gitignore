@@ -39,3 +39,5 @@ out/
 ### App-specific ###
 src/main/resources/application-local.yml
 uploads/
+# bootRun을 백그라운드로 띄울 때 남기는 로그
+*.log

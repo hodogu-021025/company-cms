@@ -15,17 +15,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,101 +54,76 @@ class InquiryControllerTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    private User member;
     private User employee;
-    private User admin;
     private final List<Long> createdInquiryIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
-        Role employeeRole = roleRepository.findByRoleName("ROLE_EMPLOYEE")
-                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
-        Role adminRole = roleRepository.findByRoleName("ROLE_ADMIN")
-                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_ADMIN").description("관리자").build()));
-
-        employee = createUser("inquiry_ctrl_employee", employeeRole);
-        admin = createUser("inquiry_ctrl_admin", adminRole);
+        member = createUser("inquiry_ctrl_member", findOrCreateRole("ROLE_MEMBER", "회원"));
+        employee = createUser("inquiry_ctrl_employee", findOrCreateRole("ROLE_EMPLOYEE", "사원"));
     }
 
     @AfterEach
     void tearDown() {
         createdInquiryIds.forEach(inquiryRepository::deleteById);
         createdInquiryIds.clear();
+        deleteUser(member);
         deleteUser(employee);
-        deleteUser(admin);
+    }
+
+    @Test
+    void 로그인하지_않으면_문의를_등록할_수_없다() throws Exception {
+        mockMvc.perform(multipart("/api/inquiries").file(requestPart("고객", "customer@example.com")))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
     void 필수값이_비어있으면_400() throws Exception {
-        mockMvc.perform(post("/api/inquiries")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"inquirerName": "", "email": "customer@example.com", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
-                                """))
+        String token = login(member.getUsername());
+
+        mockMvc.perform(multipart("/api/inquiries")
+                        .file(requestPart("", "customer@example.com"))
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void 이메일_형식이_틀리면_400() throws Exception {
-        mockMvc.perform(post("/api/inquiries")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"inquirerName": "고객", "email": "not-an-email", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
-                                """))
+        String token = login(member.getUsername());
+
+        mockMvc.perform(multipart("/api/inquiries")
+                        .file(requestPart("고객", "not-an-email"))
+                        .header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void 비회원도_문의를_등록할_수_있고_직원_없이는_상세조회가_안된다() throws Exception {
-        MvcResult createResult = mockMvc.perform(post("/api/inquiries")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"inquirerName": "고객", "email": "customer@example.com", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
-                                """))
-                .andExpect(status().isCreated())
-                .andReturn();
-        Long inquiryId = ((Number) objectMapper.readTree(createResult.getResponse().getContentAsString())
-                .get("inquiryId").numberValue()).longValue();
-        createdInquiryIds.add(inquiryId);
+    void 등록한_문의는_PENDING이고_작성자에게는_연락처가_보인다() throws Exception {
+        String token = login(member.getUsername());
+        Long inquiryId = createInquiry(token);
 
-        mockMvc.perform(get("/api/inquiries/" + inquiryId))
-                .andExpect(status().isUnauthorized());
-
-        String employeeToken = login(employee.getUsername());
-        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + employeeToken))
+        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PENDING"));
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.email").value("customer@example.com"))
+                .andExpect(jsonPath("$.isOwner").value(true));
     }
 
     @Test
-    void 관리자만_문의를_배정할_수_있다() throws Exception {
-        Long inquiryId = createInquiry();
-        String employeeToken = login(employee.getUsername());
-        String adminToken = login(admin.getUsername());
+    void 비로그인_조회에는_문의자_연락처가_가려진다() throws Exception {
+        String token = login(member.getUsername());
+        Long inquiryId = createInquiry(token);
 
-        mockMvc.perform(post("/api/admin/inquiries/" + inquiryId + "/assign")
-                        .header("Authorization", "Bearer " + employeeToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"employeeId": %d}
-                                """.formatted(employee.getId())))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(post("/api/admin/inquiries/" + inquiryId + "/assign")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"employeeId": %d}
-                                """.formatted(employee.getId())))
-                .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
-                .andExpect(jsonPath("$.assignedUserName").value(employee.getFullName()));
+        mockMvc.perform(get("/api/inquiries/" + inquiryId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("비공개"))
+                .andExpect(jsonPath("$.isOwner").value(false));
     }
 
     @Test
     void 답변_등록하면_완료처리되고_응답에_비밀번호_해시가_노출되지_않는다() throws Exception {
-        Long inquiryId = createInquiry();
+        Long inquiryId = createInquiry(login(member.getUsername()));
         String employeeToken = login(employee.getUsername());
 
         mockMvc.perform(post("/api/inquiries/" + inquiryId + "/answers")
@@ -155,7 +134,8 @@ class InquiryControllerTest {
                                 """))
                 .andExpect(status().isNoContent());
 
-        MvcResult result = mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + employeeToken))
+        MvcResult result = mockMvc.perform(get("/api/inquiries/" + inquiryId)
+                        .header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
                 .andExpect(jsonPath("$.answers[0].authorName").value(employee.getFullName()))
@@ -164,29 +144,72 @@ class InquiryControllerTest {
     }
 
     @Test
-    void 내_담당_문의_목록을_조회할_수_있다() throws Exception {
-        Long inquiryId = createInquiry();
-        String adminToken = login(admin.getUsername());
-        String employeeToken = login(employee.getUsername());
+    void 회원은_직원이_아니므로_답변할_수_없다() throws Exception {
+        String memberToken = login(member.getUsername());
+        Long inquiryId = createInquiry(memberToken);
 
-        mockMvc.perform(post("/api/admin/inquiries/" + inquiryId + "/assign")
-                        .header("Authorization", "Bearer " + adminToken)
+        mockMvc.perform(post("/api/inquiries/" + inquiryId + "/answers")
+                        .header("Authorization", "Bearer " + memberToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"employeeId": %d}
-                                """.formatted(employee.getId())));
+                                {"answerContent": "내가 내 문의에 답변"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 완료된_문의는_작성자도_수정할_수_없다() throws Exception {
+        String memberToken = login(member.getUsername());
+        Long inquiryId = createInquiry(memberToken);
+
+        mockMvc.perform(post("/api/inquiries/" + inquiryId + "/answers")
+                        .header("Authorization", "Bearer " + login(employee.getUsername()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"answerContent": "답변 내용입니다."}
+                                """))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(put("/api/inquiries/" + inquiryId)
+                        .header("Authorization", "Bearer " + memberToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"inquirerName": "고객", "email": "customer@example.com", "phone": "010-1234-5678", "subject": "수정된 제목", "message": "수정된 내용"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 답변한_직원이_담당자가_되어_내_담당_목록에_보인다() throws Exception {
+        Long inquiryId = createInquiry(login(member.getUsername()));
+        String employeeToken = login(employee.getUsername());
+
+        mockMvc.perform(post("/api/inquiries/" + inquiryId + "/answers")
+                        .header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"answerContent": "답변 내용입니다."}
+                                """))
+                .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/inquiries/my").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(inquiryId)).exists());
     }
 
-    private Long createInquiry() throws Exception {
-        MvcResult result = mockMvc.perform(post("/api/inquiries")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"inquirerName": "고객", "email": "customer@example.com", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
-                                """))
+    private MockMultipartFile requestPart(String inquirerName, String email) {
+        String json = """
+                {"inquirerName": "%s", "email": "%s", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
+                """.formatted(inquirerName, email);
+        return new MockMultipartFile("request", "", MediaType.APPLICATION_JSON_VALUE,
+                json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Long createInquiry(String token) throws Exception {
+        MvcResult result = mockMvc.perform(multipart("/api/inquiries")
+                        .file(requestPart("고객", "customer@example.com"))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated())
                 .andReturn();
         Long id = ((Number) objectMapper.readTree(result.getResponse().getContentAsString())
                 .get("inquiryId").numberValue()).longValue();
@@ -200,6 +223,12 @@ class InquiryControllerTest {
                         .content(objectMapper.writeValueAsString(new LoginRequest(username, RAW_PASSWORD))))
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private Role findOrCreateRole(String roleName, String description) {
+        return roleRepository.findByRoleName(roleName)
+                .orElseGet(() -> roleRepository.save(
+                        Role.builder().roleName(roleName).description(description).build()));
     }
 
     private User createUser(String username, Role role) {

@@ -38,16 +38,21 @@ class StatisticsServiceTest {
     @Test
     void 최근_30일_방문자수는_고유_IP_기준으로_일자별_집계된다() {
         LocalDate today = LocalDate.now();
-        insertAccessLog("9.9.9.0", today.minusDays(2).atTime(10, 0));
-        insertAccessLog("9.9.9.0", today.minusDays(2).atTime(15, 0));
-        insertAccessLog("8.8.8.0", today.minusDays(2).atTime(11, 0));
+        LocalDate targetDate = today.minusDays(2);
+        // 개발 DB를 그대로 쓰는 테스트라 그날의 실제 접속 로그가 이미 쌓여 있을 수 있다.
+        // 절대값 대신 증가분으로 검증해야 "3건을 남긴 IP 2개 -> 2 증가"라는 고유 IP 집계 자체를 확인할 수 있다.
+        long before = findByDate(statisticsService.getDashboardStats(true).dailyVisitors(), targetDate).count();
+
+        insertAccessLog("9.9.9.0", targetDate.atTime(10, 0));
+        insertAccessLog("9.9.9.0", targetDate.atTime(15, 0));
+        insertAccessLog("8.8.8.0", targetDate.atTime(11, 0));
 
         DashboardStats stats = statisticsService.getDashboardStats(true);
 
         assertEquals(30, stats.dailyVisitors().size());
         assertEquals(today.minusDays(29), stats.dailyVisitors().get(0).date());
         assertEquals(today, stats.dailyVisitors().get(29).date());
-        assertEquals(2, findByDate(stats.dailyVisitors(), today.minusDays(2)).count());
+        assertEquals(2, findByDate(stats.dailyVisitors(), targetDate).count() - before);
     }
 
     @Test
