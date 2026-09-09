@@ -361,11 +361,6 @@ export function FeaturesPage() {
         />
 
         <div style={{ position: "relative" }}>
-          <Reveal>
-            <span style={{ display: "inline-block", padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 700, letterSpacing: 1, color: "var(--color-primary)", backgroundColor: "rgba(59,130,246,0.12)", marginBottom: 20 }}>
-              FEATURES
-            </span>
-          </Reveal>
           <Reveal delay={100}>
             <h1 style={{ margin: "0 0 16px", fontSize: "clamp(32px, 5vw, 52px)", lineHeight: 1.15, letterSpacing: -0.5 }}>
               데이터 업무의 모든 단계를
@@ -378,7 +373,7 @@ export function FeaturesPage() {
               수집부터 분석, 리포트, 공유까지. 스크롤을 내리면서 우리 AI가 실제로 어떤 일을 해내는지 살펴보세요.
             </p>
           </Reveal>
-          <div aria-hidden="true" style={{ marginTop: 56, fontSize: 22, color: "var(--color-text-muted)", animation: "features-bounce 1.6s ease-in-out infinite" }}>
+          <div aria-hidden="true" style={{ marginTop: 112, fontSize: 22, color: "var(--color-text-muted)", animation: "features-bounce 1.6s ease-in-out infinite" }}>
             ↓
           </div>
         </div>
