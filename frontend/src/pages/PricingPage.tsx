@@ -85,10 +85,35 @@ function formatPrice(price: number) {
   return price === 0 ? "무료" : `${price.toLocaleString("ko-KR")}원`;
 }
 
+type Billing = "monthly" | "yearly";
+const YEARLY_DISCOUNT = 0.15;
+
+// 연간 결제 시 월 환산가. 15% 할인 뒤 100원 단위로 반올림해 보기 좋은 금액으로 맞춘다.
+function monthlyPriceFor(plan: Plan, billing: Billing) {
+  if (billing === "monthly" || plan.price === 0) return plan.price;
+  return Math.round((plan.price * (1 - YEARLY_DISCOUNT)) / 100) * 100;
+}
+
+const billingToggleButton = (active: boolean): CSSProperties => ({
+  padding: "8px 18px",
+  fontSize: 14,
+  fontWeight: 600,
+  borderRadius: 999,
+  border: "none",
+  cursor: "pointer",
+  color: active ? "var(--color-primary-text)" : "var(--color-text-muted)",
+  backgroundColor: active ? "var(--color-primary)" : "transparent",
+  transition: "background-color 0.2s, color 0.2s",
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+});
+
 export function PricingPage() {
   const { user, refreshUser } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [billing, setBilling] = useState<Billing>("monthly");
 
   const member = !!user && isMember(user);
   const subscribed = !!user?.subscribed;
@@ -150,9 +175,41 @@ export function PricingPage() {
       <Header />
       <div style={{ minHeight: "70vh", display: "flex", flexDirection: "column", alignItems: "center", padding: "56px 16px" }}>
         <h1 style={{ margin: "0 0 8px", fontSize: 32 }}>요금제</h1>
-        <p style={{ margin: "0 0 40px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center" }}>
+        <p style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center" }}>
           사용 규모에 맞는 플랜을 선택하세요. 언제든 변경할 수 있습니다.
         </p>
+
+        <div
+          role="group"
+          aria-label="결제 주기"
+          style={{
+            display: "inline-flex",
+            padding: 4,
+            marginBottom: 36,
+            backgroundColor: "var(--color-button-bg)",
+            border: "1px solid var(--color-border)",
+            borderRadius: 999,
+          }}
+        >
+          <button type="button" onClick={() => setBilling("monthly")} style={billingToggleButton(billing === "monthly")}>
+            월간 결제
+          </button>
+          <button type="button" onClick={() => setBilling("yearly")} style={billingToggleButton(billing === "yearly")}>
+            연간 결제
+            <span
+              style={{
+                padding: "2px 8px",
+                fontSize: 11,
+                fontWeight: 700,
+                borderRadius: 999,
+                color: billing === "yearly" ? "var(--color-primary)" : "var(--color-primary-text)",
+                backgroundColor: billing === "yearly" ? "var(--color-primary-text)" : "var(--color-primary)",
+              }}
+            >
+              15% 할인
+            </span>
+          </button>
+        </div>
 
         <div
           style={{
@@ -205,9 +262,22 @@ export function PricingPage() {
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-primary)", marginBottom: 6 }}>{plan.name}</div>
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16, minHeight: 36 }}>{plan.tagline}</div>
                 <div style={{ fontSize: 32, fontWeight: 800, color: "var(--color-text)" }}>
-                  {formatPrice(plan.price)}
+                  {formatPrice(monthlyPriceFor(plan, billing))}
                   {plan.price > 0 && <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>}
                 </div>
+                {plan.price > 0 && (
+                  <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-muted)", minHeight: 18 }}>
+                    {billing === "yearly" ? (
+                      <>
+                        <span style={{ textDecoration: "line-through", marginRight: 6 }}>{formatPrice(plan.price)}</span>
+                        연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제 · 연{" "}
+                        {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
+                      </>
+                    ) : (
+                      "연간 결제 시 15% 할인"
+                    )}
+                  </div>
+                )}
 
                 <ul
                   style={{
