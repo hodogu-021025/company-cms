@@ -42,7 +42,7 @@ const PLANS: Plan[] = [
   {
     id: "super",
     name: "SUPER 플랜",
-    price: 79900,
+    price: 149000,
     tagline: "조직 전체를 위한 최상위 플랜",
     features: ["PRO 플랜의 모든 기능", "팀 인원 무제한", "보안 & 권한 관리", "전담 매니저 지원", "99.9% 가동률 SLA"],
   },
