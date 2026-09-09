@@ -254,25 +254,7 @@ export function HomePage() {
         </Reveal>
       </section>
 
-      {/* 6. CTA */}
-      <section style={{ ...container, paddingBottom: 96 }}>
-        <Reveal>
-          <div style={{ padding: "64px 32px", borderRadius: 28, textAlign: "center", backgroundColor: "var(--color-surface)", border: "1px solid var(--color-border)" }}>
-            <h2 style={{ margin: "0 0 12px", fontSize: "clamp(26px, 3.5vw, 36px)" }}>오늘 바로 데이터에게 물어보세요</h2>
-            <p style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)" }}>Free 플랜으로 시작하고, 필요할 때 언제든 업그레이드할 수 있습니다.</p>
-            <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 12 }}>
-              <Link to={user ? "/inquiries/new" : "/signup"} className="home-primary-button" style={primaryButton}>
-                {user ? "도입 문의하기" : "무료로 시작하기"}
-              </Link>
-              <Link to="/inquiries" style={{ ...ghostButton, color: "var(--color-text)", border: "1px solid var(--color-border)" }}>
-                문의하기
-              </Link>
-            </div>
-          </div>
-        </Reveal>
-      </section>
-
-      {/* 7. 푸터 */}
+      {/* 6. 푸터 */}
       <footer style={{ borderTop: "1px solid var(--color-border)", padding: "32px 0", fontSize: 13, color: "var(--color-text-muted)" }}>
         <div style={{ ...container, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
           <span>© {new Date().getFullYear()} STAR. All rights reserved.</span>
