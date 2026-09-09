@@ -61,7 +61,8 @@ body {
   to {
     font-size: 14px;
     color: var(--color-text-muted);
-    transform: translateY(-24px);
+    /* 새 가격(32px, 줄높이 약 38px) 위로 완전히 벗어나야 겹치지 않는다 */
+    transform: translateY(-44px);
   }
 }
 
