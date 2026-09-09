@@ -69,7 +69,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleUploadTooLarge(MaxUploadSizeExceededException e) {
-        return respond(HttpStatus.PAYLOAD_TOO_LARGE, "업로드 용량 제한(파일당 20MB, 요청당 20MB)을 초과했습니다.", null);
+        return respond(HttpStatus.CONTENT_TOO_LARGE, "업로드 용량 제한(파일당 20MB, 요청당 20MB)을 초과했습니다.", null);
     }
 
     // 위에서 못 잡은 모든 예외의 최종 폴백. 스택트레이스나 내부 클래스명이 응답으로 새지 않게 하고,
