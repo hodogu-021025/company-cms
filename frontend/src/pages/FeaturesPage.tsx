@@ -339,7 +339,9 @@ export function FeaturesPage() {
   const { progress, scrollY } = useScrollProgress();
 
   return (
-    <div style={{ overflowX: "hidden" }}>
+    // 루트에 overflow를 걸면 안 된다: 조상에 overflow가 있으면 아래 sticky 섹션(진행 바, 가로 쇼케이스)이
+    // 뷰포트가 아니라 그 조상 기준으로 고정돼 스크롤해도 화면이 멈추지 않는다. 가로 넘침은 각 섹션이 스스로 자른다.
+    <div>
       <Header />
 
       {/* 스크롤 진행 바: 헤더 바로 아래 고정 */}
