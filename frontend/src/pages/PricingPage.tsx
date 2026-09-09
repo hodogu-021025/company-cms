@@ -273,9 +273,9 @@ export function PricingPage() {
         <div
           style={{
             width: "100%",
-            maxWidth: 1000,
+            maxWidth: 1200,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
             gap: 20,
             alignItems: "stretch",
           }}
