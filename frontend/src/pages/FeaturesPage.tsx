@@ -147,7 +147,13 @@ function AutoScrollFeatures() {
   );
 }
 
+// 옆 글 블록과 위아래가 맞도록 그리드 칸 높이를 꽉 채우고, 안쪽 내용은 세로로 고르게 배치한다.
 const mockupFrame: CSSProperties = {
+  height: "100%",
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
   padding: 20,
   backgroundColor: "var(--color-surface)",
   border: "1px solid var(--color-border)",
@@ -225,7 +231,7 @@ function ChartMockup() {
         <span>주간 매출 추이</span>
         <span style={{ color: "var(--color-primary)", fontWeight: 700 }}>▲ 12.4%</span>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-around", gap: 10, flexGrow: 1 }}>
         {bars.map((width, i) => (
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ width: 28, fontSize: 11, color: "var(--color-text-muted)" }}>{["월", "화", "수", "목", "금", "토"][i]}</span>
@@ -394,7 +400,7 @@ export function FeaturesPage() {
                   display: "grid",
                   gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
                   gap: 48,
-                  alignItems: "center",
+                  alignItems: "stretch",
                   direction: flip ? "rtl" : "ltr",
                 }}
               >
@@ -411,7 +417,7 @@ export function FeaturesPage() {
                     ))}
                   </ul>
                 </Reveal>
-                <Reveal from={flip ? "left" : "right"} delay={120} style={{ direction: "ltr" }}>
+                <Reveal from={flip ? "left" : "right"} delay={120} style={{ direction: "ltr", height: "100%" }}>
                   {item.visual}
                 </Reveal>
               </div>
