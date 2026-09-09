@@ -21,6 +21,7 @@ const ME: CurrentUser = {
   email: "tester@example.com",
   phoneNumber: null,
   roles: ["ROLE_MEMBER"],
+  plan: "FREE",
   subscribed: false,
 };
 

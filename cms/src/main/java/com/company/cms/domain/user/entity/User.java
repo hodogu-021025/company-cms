@@ -51,10 +51,11 @@ public class User extends BaseTimeEntity {
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts;
 
-    // 실제 결제 연동 없이 상태만 갖는 "가짜" 구독 여부. AI 월정액 상품을 흉내낸 것으로,
-    // MEMBER 권한을 가진 회원이 스스로 켜고 끌 수 있다.
-    @Column(name = "subscribed", nullable = false)
-    private boolean subscribed;
+    // 실제 결제 연동 없이 상태만 갖는 "가짜" 구독 플랜. AI 월정액 상품을 흉내낸 것으로,
+    // MEMBER 권한을 가진 회원이 스스로 바꿀 수 있다. FREE가 미구독 상태다.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "plan", length = 20, nullable = false)
+    private SubscriptionPlan plan;
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
@@ -78,6 +79,7 @@ public class User extends BaseTimeEntity {
         this.department = department;
         this.status = UserStatus.ACTIVE;
         this.failedLoginAttempts = 0;
+        this.plan = SubscriptionPlan.FREE;
         this.passwordChangedAt = LocalDateTime.now();
     }
 
@@ -107,11 +109,18 @@ public class User extends BaseTimeEntity {
         this.failedLoginAttempts = 0;
     }
 
-    public void subscribe() {
-        this.subscribed = true;
+    public void subscribe(SubscriptionPlan plan) {
+        if (!plan.isPaid()) {
+            throw new IllegalArgumentException("유료 플랜(LITE/PRO/SUPER)만 구독할 수 있습니다.");
+        }
+        this.plan = plan;
     }
 
     public void unsubscribe() {
-        this.subscribed = false;
+        this.plan = SubscriptionPlan.FREE;
+    }
+
+    public boolean isSubscribed() {
+        return plan.isPaid();
     }
 }

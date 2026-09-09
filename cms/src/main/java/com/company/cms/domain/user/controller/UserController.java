@@ -2,12 +2,14 @@ package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.user.dto.PasswordChangeRequest;
+import com.company.cms.domain.user.dto.SubscribeRequest;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.service.AuthService;
 import com.company.cms.domain.user.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +32,10 @@ public class UserController {
     private final AuthService authService;
     private final UserService userService;
 
+    // AuthController와 같은 이유: 로컬 --host 테스트(사설 IP, HTTP)에서는 Secure 쿠키를 다룰 수 없다.
+    @Value("${app.cookie-secure:true}")
+    private boolean cookieSecure;
+
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         UserProfile profile = userService.getProfile(currentUser.userId());
@@ -40,13 +46,15 @@ public class UserController {
         body.put("email", profile.email());
         body.put("phoneNumber", profile.phoneNumber());
         body.put("roles", currentUser.roles());
+        body.put("plan", profile.plan());
         body.put("subscribed", profile.subscribed());
         return ResponseEntity.ok(body);
     }
 
     @PostMapping("/me/subscribe")
-    public ResponseEntity<Void> subscribe(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.subscribe(currentUser.userId());
+    public ResponseEntity<Void> subscribe(
+            @Valid @RequestBody SubscribeRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.subscribe(currentUser.userId(), request.plan());
         return ResponseEntity.noContent().build();
     }
 
@@ -67,7 +75,7 @@ public class UserController {
         // (다른 곳에서 탈취되어 쓰이던 토큰은 AuthService.refresh()의 passwordChangedAt 검사가 막아준다.)
         ResponseCookie expiredCookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(0)
                 .sameSite("Strict")

@@ -48,18 +48,6 @@ const PLANS: Plan[] = [
   },
 ];
 
-// 백엔드의 구독 상태는 on/off 하나뿐이라, 어느 유료 플랜을 골랐는지는 데모용으로 브라우저에만 기억한다.
-const SELECTED_PLAN_KEY = "selectedPlan";
-
-function readSelectedPlan(): PlanId {
-  try {
-    const stored = localStorage.getItem(SELECTED_PLAN_KEY);
-    return stored === "lite" || stored === "super" ? stored : "pro";
-  } catch {
-    return "pro";
-  }
-}
-
 const buttonBase: CSSProperties = {
   display: "block",
   width: "100%",
@@ -101,11 +89,10 @@ export function PricingPage() {
   const { user, refreshUser } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<PlanId>(readSelectedPlan);
 
   const member = !!user && isMember(user);
   const subscribed = !!user?.subscribed;
-  const currentPlan: PlanId = subscribed ? selectedPlan : "free";
+  const currentPlan: PlanId = user ? (user.plan.toLowerCase() as PlanId) : "free";
 
   async function changeSubscription(plan: PlanId) {
     if (!user) return;
@@ -115,11 +102,10 @@ export function PricingPage() {
       if (plan === "free") {
         await apiJson<void>("/users/me/unsubscribe", { method: "POST" });
       } else {
-        if (!subscribed) {
-          await apiJson<void>("/users/me/subscribe", { method: "POST" });
-        }
-        localStorage.setItem(SELECTED_PLAN_KEY, plan);
-        setSelectedPlan(plan);
+        await apiJson<void>("/users/me/subscribe", {
+          method: "POST",
+          body: JSON.stringify({ plan: plan.toUpperCase() }),
+        });
       }
       await refreshUser();
     } catch {

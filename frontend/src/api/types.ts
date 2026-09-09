@@ -5,8 +5,11 @@ export interface CurrentUser {
   email: string;
   phoneNumber: string | null;
   roles: string[];
+  plan: SubscriptionPlan;
   subscribed: boolean;
 }
+
+export type SubscriptionPlan = "FREE" | "LITE" | "PRO" | "SUPER";
 
 export function isAdmin(user: CurrentUser | null): boolean {
   return user !== null && user.roles.includes("ROLE_ADMIN");

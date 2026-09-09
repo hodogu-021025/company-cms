@@ -3,6 +3,7 @@ package com.company.cms.domain.user.service;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.SubscriptionPlan;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserRole;
 import com.company.cms.domain.user.entity.UserRoleId;
@@ -58,8 +59,8 @@ public class UserService {
     }
 
     @Transactional
-    public void subscribe(Long userId) {
-        findUser(userId).subscribe();
+    public void subscribe(Long userId, SubscriptionPlan plan) {
+        findUser(userId).subscribe(plan);
     }
 
     @Transactional
@@ -73,7 +74,7 @@ public class UserService {
 
     public UserProfile getProfile(Long userId) {
         User user = findUser(userId);
-        return new UserProfile(user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.isSubscribed());
+        return new UserProfile(user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.getPlan());
     }
 
     @Transactional

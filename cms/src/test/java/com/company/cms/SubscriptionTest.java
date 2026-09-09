@@ -1,0 +1,110 @@
+package com.company.cms;
+
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class SubscriptionTest {
+
+    private static final String USERNAME = "subscription_test_member";
+    private static final String PASSWORD = "test1234!";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+
+    private String token;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username": "%s", "password": "%s", "fullName": "구독테스터",
+                                 "phoneNumber": "010-0000-0000", "email": "%s@example.com"}
+                                """.formatted(USERNAME, PASSWORD, USERNAME)))
+                .andExpect(status().isCreated());
+
+        MvcResult login = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, PASSWORD))))
+                .andReturn();
+        token = objectMapper.readTree(login.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    @AfterEach
+    void tearDown() {
+        userRepository.findByUsername(USERNAME).ifPresent(user -> {
+            userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
+                    .filter(ur -> ur.getUser().getId().equals(user.getId()))
+                    .toList());
+            userRepository.delete(user);
+        });
+    }
+
+    @Test
+    void 가입_직후에는_FREE_플랜이고_구독_상태가_아니다() throws Exception {
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.plan").value("FREE"))
+                .andExpect(jsonPath("$.subscribed").value(false));
+    }
+
+    @Test
+    void 유료_플랜을_구독하면_플랜이_바뀌고_해지하면_FREE로_돌아온다() throws Exception {
+        subscribe("LITE").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("LITE"))
+                .andExpect(jsonPath("$.subscribed").value(true));
+
+        subscribe("SUPER").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("SUPER"));
+
+        mockMvc.perform(post("/api/users/me/unsubscribe").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("FREE"))
+                .andExpect(jsonPath("$.subscribed").value(false));
+    }
+
+    @Test
+    void FREE나_없는_플랜으로는_구독할_수_없다() throws Exception {
+        subscribe("FREE").andExpect(status().isBadRequest());
+        subscribe("PLATINUM").andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/users/me/subscribe")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions subscribe(String plan) throws Exception {
+        return mockMvc.perform(post("/api/users/me/subscribe")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"plan\": \"" + plan + "\"}"));
+    }
+}
