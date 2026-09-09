@@ -99,6 +99,37 @@ body {
   transform: scaleX(1);
 }
 
+/* HomePage: 흐르는 키워드 띠, 카드/버튼 hover */
+@keyframes home-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.home-marquee {
+  animation: home-marquee 28s linear infinite;
+}
+.home-marquee:hover {
+  animation-play-state: paused;
+}
+.home-card:hover {
+  transform: translateY(-6px);
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+}
+.home-primary-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(37, 99, 235, 0.45) !important;
+}
+.home-ghost-button:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+.home-notice:hover {
+  color: var(--color-primary);
+}
+
 /* PricingPage 연간 결제 전환: 원래 가격에 줄이 그어진 뒤(strike) 할인가가 떠오른다(fade-up) */
 @keyframes pricing-strike {
   from {
