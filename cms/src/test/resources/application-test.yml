@@ -1,0 +1,32 @@
+# 테스트 전용 프로필. build.gradle의 test 태스크가 기본으로 "local,test"를 활성화한다.
+#  - local: 개발자 PC의 application-local.yml(gitignore)에서 DB 비밀번호/JWT 시크릿을 가져온다.
+#  - test : 그 위에 DB만 company_cms_test로 바꿔, 테스트가 실제 개발 데이터를 건드리지 않게 한다.
+# CI에서는 SPRING_PROFILES_ACTIVE=test 와 DB_* 환경변수만으로 동작한다(local 파일 없음).
+#
+# 최초 1회, root로 스키마와 권한을 만들어야 한다:
+#   CREATE DATABASE company_cms_test DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+#   GRANT ALL PRIVILEGES ON company_cms_test.* TO 'cms_app'@'localhost';
+# 빈 스키마에는 Flyway가 V1부터 적용하므로 테이블을 손으로 만들 필요는 없다.
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/company_cms_test?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul}
+    username: ${DB_USERNAME:cms_app}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    show-sql: false
+
+jwt:
+  secret: ${JWT_SECRET:test-only-jwt-secret-do-not-use-in-production-0123456789}
+
+admin:
+  bootstrap:
+    password: ${ADMIN_BOOTSTRAP_PASSWORD:TestAdmin123!}
+
+file:
+  upload-dir: ./build/test-uploads
+
+logging:
+  level:
+    org.hibernate.SQL: WARN
