@@ -132,15 +132,65 @@ export function Header() {
           기능
         </Link>
 
-        {/* '요금제' 메뉴: 서브메뉴 없는 단순 링크 */}
-        <Link
-          to="/pricing"
-          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "17px", whiteSpace: "nowrap", transition: "color 0.2s" }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+        {/* '구독' 메뉴: 아래에 '요금제' 세부 메뉴가 뜬다 */}
+        <div
+          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
+          onMouseEnter={() => openMenu("pricing")}
         >
-          구독
-        </Link>
+          <Link
+            to="/pricing"
+            style={{
+              textDecoration: "none",
+              color: hoveredMenu === "pricing" ? "var(--color-primary)" : "var(--color-text)",
+              fontWeight: 600,
+              fontSize: "17px",
+              whiteSpace: "nowrap",
+              transition: "color 0.2s"
+            }}
+          >
+            구독
+          </Link>
+
+          <div
+            style={{
+              position: "absolute",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: "3px",
+              backgroundColor: hoveredMenu === "pricing" ? "var(--color-primary)" : "transparent",
+              transition: "background-color 0.2s",
+            }}
+          />
+
+          <div
+            style={{
+              position: "absolute",
+              top: "100%",
+              left: "50%",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "16px",
+              paddingTop: "24px",
+              minWidth: "120px",
+              zIndex: 51,
+              opacity: hoveredMenu === "pricing" ? 1 : 0,
+              transform: hoveredMenu === "pricing" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
+              transition: "opacity 0.5s ease, transform 0.5s ease",
+              pointerEvents: hoveredMenu === "pricing" ? "auto" : "none",
+            }}
+          >
+              <Link
+                to="/pricing"
+                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
+                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+              >
+                요금제
+              </Link>
+          </div>
+        </div>
 
         {/* '회사소개' 메뉴*/}
         <div
@@ -436,6 +486,7 @@ export function Header() {
             transition: "color 0.2s"
           }}
         >
+          {panelContent === "pricing" && "구독"}
           {panelContent === "about" && "소개"}
           {panelContent === "inquiries" && "문의"}
         </h3>
@@ -482,6 +533,9 @@ export function Header() {
           </Link>
           <Link to="/pricing" onClick={closeMobileMenu} style={mobileLinkStyle}>
             구독
+          </Link>
+          <Link to="/pricing" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            요금제
           </Link>
           <Link to="/about" onClick={closeMobileMenu} style={mobileLinkStyle}>
             소개
