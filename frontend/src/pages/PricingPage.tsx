@@ -273,7 +273,7 @@ export function PricingPage() {
             width: "100%",
             maxWidth: 1120,
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
             gap: 20,
             alignItems: "stretch",
           }}
@@ -288,7 +288,7 @@ export function PricingPage() {
                   position: "relative",
                   display: "flex",
                   flexDirection: "column",
-                  padding: "36px 28px",
+                  padding: "36px 24px",
                   backgroundColor: "var(--color-surface)",
                   transition: "background-color 0.2s ease, transform 0.2s ease",
                   border: plan.highlighted || isCurrent ? "2px solid var(--color-primary)" : "1px solid var(--color-border)",
@@ -319,9 +319,9 @@ export function PricingPage() {
                 <div style={{ fontSize: 14, fontWeight: 700, color: "var(--color-primary)", marginBottom: 6 }}>{plan.name}</div>
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 16, minHeight: 36 }}>{plan.tagline}</div>
                 {billing === "yearly" && plan.price > 0 ? (
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap", minHeight: 40 }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "nowrap", whiteSpace: "nowrap", minHeight: 40 }}>
                     {/* 원래 가격: 줄이 왼쪽에서 오른쪽으로 그어진다 */}
-                    <span style={{ position: "relative", fontSize: 18, fontWeight: 600, color: "var(--color-text-muted)" }}>
+                    <span style={{ position: "relative", fontSize: 15, fontWeight: 600, color: "var(--color-text-muted)" }}>
                       {formatPrice(plan.price)}
                       <span
                         aria-hidden="true"
@@ -340,14 +340,14 @@ export function PricingPage() {
                     {/* 할인가: 줄이 다 그어진 뒤 떠오르며 숫자가 올라간다 */}
                     <span
                       style={{
-                        fontSize: 32,
+                        fontSize: 28,
                         fontWeight: 800,
                         color: "var(--color-text)",
                         animation: `pricing-fade-up 0.3s ease-out ${STRIKE_MS}ms both`,
                       }}
                     >
                       <CountUpPrice target={monthlyPriceFor(plan, billing)} delay={STRIKE_MS} />
-                      <span style={{ fontSize: 14, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>
+                      <span style={{ fontSize: 13, fontWeight: 500, color: "var(--color-text-muted)" }}> / 월</span>
                     </span>
                   </div>
                 ) : (
