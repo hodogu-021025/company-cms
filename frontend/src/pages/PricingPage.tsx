@@ -381,18 +381,20 @@ export function PricingPage() {
                     </span>
                   </div>
                 )}
-                {plan.price > 0 && (
-                  <div style={{ marginTop: 6, fontSize: 12, color: "var(--color-text-muted)", minHeight: 18 }}>
-                    {billing === "yearly" ? (
+                {/* 월간/연간 문구 길이가 달라도(두 줄로 접혀도) 카드 높이가 변하지 않도록 두 줄 높이로 고정한다.
+                    Free 카드도 같은 높이의 빈 칸을 두어 네 장의 높이를 맞춘다. */}
+                <div style={{ marginTop: 6, fontSize: 12, lineHeight: "18px", height: 36, overflow: "hidden", color: "var(--color-text-muted)" }}>
+                  {plan.price > 0 && (
+                    billing === "yearly" ? (
                       <span style={{ display: "inline-block", animation: `pricing-fade-up 0.3s ease-out ${NEW_PRICE_DELAY_MS + COUNT_UP_MS}ms both` }}>
                         연 {formatPrice(monthlyPriceFor(plan, billing) * 12)} 결제 · 연{" "}
                         {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
                       </span>
                     ) : (
                       "연간 결제 시 15% 할인"
-                    )}
-                  </div>
-                )}
+                    )
+                  )}
+                </div>
 
                 <ul
                   style={{
