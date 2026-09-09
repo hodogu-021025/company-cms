@@ -39,7 +39,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/attachments/*/download").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/inquiries").permitAll()
+                        // "/api/inquiries/*" permitAll보다 먼저 와야 함: /my, /mine처럼 로그인이 필요한
+                        // 구체적인 경로가 더 일반적인 permitAll 규칙에 먼저 걸려버리지 않도록 순서가 중요하다.
+                        .requestMatchers(HttpMethod.GET, "/api/inquiries/my", "/api/inquiries/mine").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/*").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

@@ -34,6 +34,9 @@ public class User extends BaseTimeEntity {
     @Column(name = "email", length = 100, nullable = false, unique = true)
     private String email;
 
+    @Column(name = "phone_number", length = 20)
+    private String phoneNumber;
+
     @Column(name = "department", length = 50)
     private String department;
 
@@ -43,6 +46,11 @@ public class User extends BaseTimeEntity {
 
     @Column(name = "failed_login_attempts", nullable = false)
     private int failedLoginAttempts;
+
+    // 실제 결제 연동 없이 상태만 갖는 "가짜" 구독 여부. AI 월정액 상품을 흉내낸 것으로,
+    // MEMBER 권한을 가진 회원이 스스로 켜고 끌 수 있다.
+    @Column(name = "subscribed", nullable = false)
+    private boolean subscribed;
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
@@ -57,11 +65,12 @@ public class User extends BaseTimeEntity {
     private List<UserRole> userRoles = new ArrayList<>();
 
     @Builder
-    public User(String username, String passwordHash, String fullName, String email, String department) {
+    public User(String username, String passwordHash, String fullName, String email, String phoneNumber, String department) {
         this.username = username;
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.email = email;
+        this.phoneNumber = phoneNumber;
         this.department = department;
         this.status = UserStatus.ACTIVE;
         this.failedLoginAttempts = 0;
@@ -92,5 +101,13 @@ public class User extends BaseTimeEntity {
     public void unlock() {
         this.status = UserStatus.ACTIVE;
         this.failedLoginAttempts = 0;
+    }
+
+    public void subscribe() {
+        this.subscribed = true;
+    }
+
+    public void unsubscribe() {
+        this.subscribed = false;
     }
 }

@@ -1,5 +1,6 @@
 package com.company.cms.domain.user.service;
 
+import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
@@ -27,6 +28,53 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserSecurityStateService userSecurityStateService;
+
+    // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
+    // 사원/관리자 권한은 지금처럼 관리자가 createUser로 직접 만들어야 한다.
+    @Transactional
+    public Long signup(String username, String rawPassword, String fullName, String phoneNumber, String email) {
+        if (rawPassword == null || rawPassword.length() < 8) {
+            throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
+        }
+        if (userRepository.existsByUsername(username)) {
+            throw new IllegalArgumentException("이미 사용 중인 아이디입니다: " + username);
+        }
+        if (userRepository.existsByEmail(email)) {
+            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + email);
+        }
+
+        User user = User.builder()
+                .username(username)
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .fullName(fullName)
+                .phoneNumber(phoneNumber)
+                .email(email)
+                .build();
+        userRepository.save(user);
+
+        userRoleRepository.save(new UserRole(user, findRole("ROLE_MEMBER")));
+
+        return user.getId();
+    }
+
+    @Transactional
+    public void subscribe(Long userId) {
+        findUser(userId).subscribe();
+    }
+
+    @Transactional
+    public void unsubscribe(Long userId) {
+        findUser(userId).unsubscribe();
+    }
+
+    public boolean isSubscribed(Long userId) {
+        return findUser(userId).isSubscribed();
+    }
+
+    public UserProfile getProfile(Long userId) {
+        User user = findUser(userId);
+        return new UserProfile(user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.isSubscribed());
+    }
 
     @Transactional
     public Long createUser(String username, String rawPassword, String fullName, String email,

@@ -16,11 +16,12 @@ public record InquirySummary(
         LocalDateTime createdAt
 ) {
 
-    public static InquirySummary from(Inquiry inquiry) {
+    // canViewContact: 직원/관리자가 아니면 문의자 이름은 가려서 내려준다.
+    public static InquirySummary from(Inquiry inquiry, boolean canViewContact) {
         User assignedUser = inquiry.getAssignedUser();
         return new InquirySummary(
                 inquiry.getId(),
-                inquiry.getInquirerName(),
+                canViewContact ? inquiry.getInquirerName() : "비공개",
                 inquiry.getSubject(),
                 inquiry.getStatus(),
                 assignedUser == null ? null : assignedUser.getId(),

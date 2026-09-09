@@ -1,35 +1,40 @@
-import { useEffect, useState } from "react";
-import { ApiError, apiJson } from "../../api/client";
-import type { InquiryStatus, InquirySummary, UserSummary } from "../../api/types";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Link } from "react-router-dom";
+import { apiJson } from "../../api/client";
+import type { InquiryStatus, InquirySummary } from "../../api/types";
 import { Header } from "../../components/Header";
+import { InquiryStatusFilter } from "../../components/InquiryStatusFilter";
 
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
-  IN_PROGRESS: "처리중",
   COMPLETED: "완료",
 };
 
-const STATUS_FILTERS: { label: string; value: InquiryStatus | null }[] = [
-  { label: "전체", value: null },
-  { label: "대기중", value: "PENDING" },
-  { label: "처리중", value: "IN_PROGRESS" },
-  { label: "완료", value: "COMPLETED" },
-];
+const STATUS_COLOR: Record<InquiryStatus, string> = {
+  PENDING: "var(--color-danger)",
+  COMPLETED: "var(--color-text-muted)",
+};
+
+const thStyle: CSSProperties = {
+  padding: "10px 12px",
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--color-text-muted)",
+};
+
+const tdStyle: CSSProperties = {
+  padding: "10px 12px",
+  fontSize: 13,
+  color: "var(--color-text)",
+};
 
 export function InquiryAdminListPage() {
   const [status, setStatus] = useState<InquiryStatus | null>(null);
   const [inquiries, setInquiries] = useState<InquirySummary[]>([]);
-  const [employees, setEmployees] = useState<UserSummary[]>([]);
-  const [selectedEmployee, setSelectedEmployee] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [assigningId, setAssigningId] = useState<number | null>(null);
 
   useEffect(() => {
-    apiJson<UserSummary[]>("/admin/users").then(setEmployees).catch(() => setEmployees([]));
-  }, []);
-
-  function loadInquiries() {
     setLoading(true);
     setError(null);
     const query = status ? `?status=${status}` : "";
@@ -37,100 +42,75 @@ export function InquiryAdminListPage() {
       .then(setInquiries)
       .catch(() => setError("문의 목록을 불러오지 못했습니다."))
       .finally(() => setLoading(false));
-  }
-
-  useEffect(loadInquiries, [status]);
-
-  async function handleAssign(inquiryId: number) {
-    const employeeId = selectedEmployee[inquiryId];
-    if (!employeeId) return;
-
-    setAssigningId(inquiryId);
-    setError(null);
-    try {
-      await apiJson<void>(`/admin/inquiries/${inquiryId}/assign`, {
-        method: "POST",
-        body: JSON.stringify({ employeeId: Number(employeeId) }),
-      });
-      loadInquiries();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "담당자 배정에 실패했습니다.");
-    } finally {
-      setAssigningId(null);
-    }
-  }
+  }, [status]);
 
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "40px auto" }}>
-      <h1>문의 관리</h1>
+      <div style={{ maxWidth: 960, margin: "40px auto", padding: "0 24px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 24 }}>
+          <h1 style={{ margin: 0, color: "var(--color-text)" }}>문의 관리</h1>
+          <InquiryStatusFilter status={status} onChange={setStatus} />
+        </div>
 
-      <nav style={{ margin: "16px 0" }}>
-        {STATUS_FILTERS.map((filter) => (
-          <button
-            key={filter.label}
-            type="button"
-            onClick={() => setStatus(filter.value)}
-            style={{ fontWeight: status === filter.value ? "bold" : "normal" }}
+        {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
+        {loading && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+
+        {!loading && inquiries.length === 0 && (
+          <div
+            style={{
+              padding: "48px 24px",
+              textAlign: "center",
+              color: "var(--color-text-muted)",
+              border: "1px dashed var(--color-border)",
+              borderRadius: 12,
+            }}
           >
-            {filter.label}
-          </button>
-        ))}
-      </nav>
+            해당하는 문의가 없습니다.
+          </div>
+        )}
 
-      {loading && <p>불러오는 중...</p>}
-      {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-
-      {!loading && inquiries.length === 0 && <p>해당하는 문의가 없습니다.</p>}
-
-      {!loading && inquiries.length > 0 && (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ borderBottom: "2px solid var(--color-text)", textAlign: "left" }}>
-              <th>문의자</th>
-              <th>제목</th>
-              <th>상태</th>
-              <th>담당자</th>
-              <th>등록일</th>
-              <th>담당자 배정</th>
-            </tr>
-          </thead>
-          <tbody>
-            {inquiries.map((inquiry) => (
-              <tr key={inquiry.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
-                <td>{inquiry.inquirerName}</td>
-                <td>{inquiry.subject}</td>
-                <td>{STATUS_LABEL[inquiry.status]}</td>
-                <td>{inquiry.assignedUserName ?? "-"}</td>
-                <td>{new Date(inquiry.createdAt).toLocaleDateString()}</td>
-                <td>
-                  <select
-                    value={selectedEmployee[inquiry.id] ?? ""}
-                    onChange={(e) =>
-                      setSelectedEmployee((prev) => ({ ...prev, [inquiry.id]: e.target.value }))
-                    }
-                  >
-                    <option value="">선택</option>
-                    {employees.map((employee) => (
-                      <option key={employee.id} value={employee.id}>
-                        {employee.fullName} ({employee.department})
-                      </option>
-                    ))}
-                  </select>{" "}
-                  <button
-                    type="button"
-                    disabled={!selectedEmployee[inquiry.id] || assigningId === inquiry.id}
-                    onClick={() => handleAssign(inquiry.id)}
-                  >
-                    배정
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+        {!loading && inquiries.length > 0 && (
+          <div
+            style={{
+              backgroundColor: "var(--color-surface)",
+              border: "1px solid var(--color-border)",
+              borderRadius: 12,
+              overflow: "hidden",
+            }}
+          >
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ borderBottom: "1px solid var(--color-border)", textAlign: "left" }}>
+                  <th style={thStyle}>문의자</th>
+                  <th style={thStyle}>제목</th>
+                  <th style={thStyle}>상태</th>
+                  <th style={thStyle}>담당자</th>
+                  <th style={thStyle}>등록일</th>
+                </tr>
+              </thead>
+              <tbody>
+                {inquiries.map((inquiry) => (
+                  <tr key={inquiry.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
+                    <td style={tdStyle}>{inquiry.inquirerName}</td>
+                    <td style={tdStyle}>
+                      <Link to={`/inquiries/${inquiry.id}`} style={{ color: "var(--color-primary)", fontWeight: 600, textDecoration: "none" }}>
+                        {inquiry.subject}
+                      </Link>
+                    </td>
+                    <td style={tdStyle}>
+                      <span style={{ fontWeight: 700, color: STATUS_COLOR[inquiry.status] }}>
+                        {STATUS_LABEL[inquiry.status]}
+                      </span>
+                    </td>
+                    <td style={tdStyle}>{inquiry.assignedUserName ?? "-"}</td>
+                    <td style={tdStyle}>{new Date(inquiry.createdAt).toLocaleDateString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

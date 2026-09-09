@@ -9,7 +9,6 @@ import gradleLogo from "../image/gradle.png";
 import backendLogo from "../image/backend_logo.png";
 import frontendBackgroundVideo from "../image/frontend_background.mp4";
 import backendBackgroundVideo from "../image/backend_background.mp4";
-import databaseBackgroundImage from "../image/db_background.jpg";
 import reactIcon from "../image/react_logo.png";
 import tsIcon from "../image/ts_logo.png";
 import reactRouterIcon from "../image/React Router.png";
@@ -72,7 +71,7 @@ const sections: CategorySection[] = [
     key: "cicd",
     title: "CI/CD",
     subtitle: "배포와 실행 환경",
-    accent: "linear-gradient(160deg, #0f172a, #1e3a8a)",
+    accent: "linear-gradient(160deg, #0f172a, #1e40af)",
     techs: [
       { name: "Nginx", detail: "리버스 프록시", role: "정적 파일 서빙 + /api 요청 프록시", icon: "🌐", color: "#009639" },
       { name: "Docker", detail: "예정", role: "컨테이너 기반 배포 예정", icon: "🐳", color: "#2496ED", upcoming: true },
@@ -86,7 +85,6 @@ const DASH_PATTERN =
 // 타이핑 효과는 BACKEND 섹션에만 적용한다: 제목에 이어 기술 이름들이 한 줄씩 순서대로 타이핑된다.
 const TYPEWRITER_SECTION_INDEX = 0;
 const FRONTEND_SECTION_INDEX = 1;
-const DATABASE_SECTION_INDEX = 2;
 const BACKEND_TECH_NAMES = ["Spring Boot", "Spring Data JPA", "Spring Security", "JSON Web Token", "Spring Cache", "Gradle"];
 const BACKEND_TYPED_LINES = [sections[0].title, ...BACKEND_TECH_NAMES];
 // 각 줄을 다 타이핑하는 데 필요한 스크롤 거리(vh). 줄이 7개라 전체적으로 스크롤 구간이 꽤 길어진다.
@@ -180,6 +178,37 @@ export function AboutPage() {
 
       <div style={{ position: "relative", height: `${TOTAL_HEIGHT_VH}vh` }}>
         <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden" }}>
+          {/* FRONTEND/DATABASE/CI-CD는 같은 배경 영상을 공유한다. 섹션마다 각자 <video>를 따로 두면
+              하나씩 독립적으로 디코딩·재생을 시작해서, 스크롤로 섹션이 바뀔 때 재생 위치가 서로 어긋나
+              뚝뚝 끊기듯 보인다. 영상 엘리먼트 자체는 하나만 두고 활성 구간에서만 보이도록
+              opacity로 전환하면, 실제로는 하나의 영상이 계속 이어서 재생되는 상태를 유지한다. */}
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 0,
+              opacity: activeIndex >= FRONTEND_SECTION_INDEX ? 1 : 0,
+              transition: "opacity 0.9s ease",
+              pointerEvents: "none",
+            }}
+          >
+            <video
+              src={frontendBackgroundVideo}
+              autoPlay
+              loop
+              muted
+              playsInline
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
+              }}
+            />
+          </div>
+
           {sections.map((section, index) => {
             const isActive = activeIndex === index;
             const isExpanded = !!expanded[section.key];
@@ -190,7 +219,8 @@ export function AboutPage() {
                 style={{
                   position: "absolute",
                   inset: 0,
-                  background: section.accent,
+                  zIndex: 1,
+                  background: index === TYPEWRITER_SECTION_INDEX ? section.accent : "transparent",
                   opacity: isActive ? 1 : 0,
                   transition: "opacity 0.9s ease",
                   pointerEvents: isActive ? "auto" : "none",
@@ -207,43 +237,6 @@ export function AboutPage() {
                       onLoadedMetadata={(e) => {
                         e.currentTarget.playbackRate = 1.2;
                       }}
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
-                      }}
-                    />
-                  </>
-                )}
-
-                {index === FRONTEND_SECTION_INDEX && (
-                  <>
-                    <video
-                      src={frontendBackgroundVideo}
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
-                      }}
-                    />
-                  </>
-                )}
-
-                {index === DATABASE_SECTION_INDEX && (
-                  <>
-                    <img
-                      src={databaseBackgroundImage}
-                      alt=""
                       style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
                     />
                     <div
@@ -338,7 +331,7 @@ export function AboutPage() {
                           display: "flex",
                           justifyContent: "space-between",
                           alignItems: "flex-start",
-                          paddingTop: "28vh",
+                          paddingTop: "35vh",
                           paddingLeft: "4vw",
                           paddingRight: "4vw",
                           overflow: "hidden",
@@ -352,7 +345,7 @@ export function AboutPage() {
                               display: "flex",
                               flexDirection: "column",
                               alignItems: column.align,
-                              gap: "1.6vh",
+                              gap: "1.5vh",
                             }}
                           >
                             {column.lines.map((line, lineOffset) => {
@@ -363,10 +356,10 @@ export function AboutPage() {
                                 <div
                                   key={line}
                                   style={{
-                                    fontSize: "clamp(24px, 6.5vw, 68px)",
+                                    fontSize: "clamp(24px, 5vw, 55px)",
                                     fontWeight: 800,
                                     letterSpacing: 1,
-                                    color: "rgba(255, 255, 255, 0.5)",
+                                    color: "rgba(255, 255, 255, 0.6)",
                                     minHeight: "1.2em",
                                     whiteSpace: "nowrap",
                                   }}
@@ -392,7 +385,7 @@ export function AboutPage() {
                     alignItems: "center",
                     justifyContent: index === TYPEWRITER_SECTION_INDEX ? "flex-start" : "center",
                     textAlign: "center",
-                    padding: index === TYPEWRITER_SECTION_INDEX ? "8vh 24px 40px" : "40px 24px",
+                    padding: index === TYPEWRITER_SECTION_INDEX ? "15vh 24px 40px" : "40px 24px",
                     // overflowY: "auto"를 쓰면 이 안의 콘텐츠(펼친 기술 스택 카드 포함)가 화면 높이를 살짝만
                     // 넘어도 마우스 휠 스크롤이 이 div에 먼저 먹혀버려서(스크롤 체이닝) 바깥의 커스텀 섹션
                     // 전환용 페이지 스크롤이 전혀 진행되지 않는다 - 화면이 멈춘 것처럼 보이는 원인이었다.
@@ -405,14 +398,14 @@ export function AboutPage() {
                       fontSize: "clamp(36px, 6vw, 60px)",
                       fontWeight: 800,
                       margin: "0 0 16px",
-                      color: "#4169E1",
+                      color: "#ffffff",
                       letterSpacing: 1,
                       textShadow: "0 4px 24px rgba(0, 0, 0, 0.25)",
                       minHeight: "1.2em",
                     }}
                   >
                     {index === TYPEWRITER_SECTION_INDEX ? (
-                      <span style={{ position: "relative", display: "inline-block", width: "clamp(300px, 100vw, 1595px)" }}>
+                      <span style={{ position: "relative", display: "inline-block", width: "clamp(300px, 100%, 1595px)" }}>
                         {/* 로고 원본이 가로로 매우 긴 이미지(약 10:1)라 높이가 아니라 너비 기준으로 크기를 잡아야
                             화면 밖으로 넘치지 않는다. 실제 로고는 마스크로 그리고, 이 img는 투명하게 남겨 두어
                             로고 원본 비율대로 박스 크기만 잡는다. */}
@@ -474,7 +467,7 @@ export function AboutPage() {
                               padding: tech.iconImage ? "120px 16px" : "14px 16px",
                               borderRadius: 12,
                               textAlign: tech.iconImage ? "center" : "left",
-                              backgroundColor: "rgba(255, 255, 255, 0.2)",
+                              backgroundColor: "rgba(255, 255, 255, 0.8)",
                               border: tech.upcoming ? "1px dashed rgba(255, 255, 255, 0.35)" : "1px solid rgba(255, 255, 255, 0.16)",
                               opacity: tech.upcoming ? 0.7 : 1,
                             }}
@@ -513,7 +506,7 @@ export function AboutPage() {
                                 }}
                               >
 
-                                <strong style={{ fontSize: 30, color: "#ffffff" }}>{tech.name}</strong>
+                                <strong style={{ fontSize: 30, color: tech.iconImage ? "#4169E1" : "#ffffff" }}>{tech.name}</strong>
                                 {tech.detail && (
                                   <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(255, 255, 255, 0.55)" }}>{tech.detail}</span>
                                 )}
@@ -532,7 +525,7 @@ export function AboutPage() {
                                   </span>
                                 )}
                               </div>
-                              <p style={{ margin: "3px 0 0", fontSize: 12, color: "rgba(255, 255, 255, 0.65)", lineHeight: 1.4, wordBreak: "keep-all" }}>
+                              <p style={{ margin: "3px 0 0", fontSize: 14, color: "rgba(108, 108, 108, 1)", lineHeight: 1.4, wordBreak: "keep-all" }}>
                                 {tech.role}
                               </p>
                             </div>

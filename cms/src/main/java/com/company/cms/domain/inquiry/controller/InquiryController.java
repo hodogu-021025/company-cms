@@ -5,6 +5,7 @@ import com.company.cms.domain.inquiry.dto.InquiryAnswerRequest;
 import com.company.cms.domain.inquiry.dto.InquiryCreateRequest;
 import com.company.cms.domain.inquiry.dto.InquiryDetailResponse;
 import com.company.cms.domain.inquiry.dto.InquirySummary;
+import com.company.cms.domain.inquiry.dto.InquiryUpdateRequest;
 import com.company.cms.domain.inquiry.entity.InquiryStatus;
 import com.company.cms.domain.inquiry.service.InquiryService;
 import jakarta.validation.Valid;
@@ -12,13 +13,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
@@ -31,29 +36,75 @@ public class InquiryController {
     private final InquiryService inquiryService;
 
     @PostMapping
-    public ResponseEntity<Map<String, Long>> create(@Valid @RequestBody InquiryCreateRequest request) {
+    public ResponseEntity<Map<String, Long>> create(
+            @Valid @RequestPart("request") InquiryCreateRequest request,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Long inquiryId = inquiryService.createInquiry(
-                request.inquirerName(), request.email(), request.phone(), request.subject(), request.message());
+                request.inquirerName(), request.email(), request.phone(), request.subject(), request.message(),
+                files, currentUser.userId());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("inquiryId", inquiryId));
     }
 
+    // 문의 목록/상세는 누구나(비회원 포함) 조회할 수 있지만, 문의자의 이름/이메일/연락처는
+    // 직원·관리자이거나 본인이 등록한 문의일 때만 보여준다(그 외에는 "비공개"로 가림).
     @GetMapping("/{id}")
-    public ResponseEntity<InquiryDetailResponse> get(@PathVariable Long id) {
-        return ResponseEntity.ok(InquiryDetailResponse.from(inquiryService.getInquiry(id)));
+    public ResponseEntity<InquiryDetailResponse> get(
+            @PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        var inquiry = inquiryService.getInquiry(id);
+        boolean isOwner = inquiry.isSubmittedBy(currentUser == null ? null : currentUser.userId());
+        boolean canDelete = isOwner || (currentUser != null && currentUser.isAdmin());
+        return ResponseEntity.ok(
+                InquiryDetailResponse.from(inquiry, canViewContact(currentUser, isOwner), isOwner, canDelete));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Void> update(
+            @PathVariable Long id,
+            @Valid @RequestBody InquiryUpdateRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        inquiryService.updateInquiry(
+                id, currentUser.userId(), request.inquirerName(), request.email(), request.phone(),
+                request.subject(), request.message());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        inquiryService.deleteInquiry(id, currentUser.userId(), currentUser.isAdmin());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping
-    public ResponseEntity<List<InquirySummary>> list(@RequestParam(required = false) InquiryStatus status) {
+    public ResponseEntity<List<InquirySummary>> list(
+            @RequestParam(required = false) InquiryStatus status,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
         List<InquirySummary> summaries = inquiryService.listInquiries(status).stream()
-                .map(InquirySummary::from)
+                .map(inquiry -> InquirySummary.from(
+                        inquiry,
+                        canViewContact(currentUser, inquiry.isSubmittedBy(currentUser == null ? null : currentUser.userId()))))
                 .toList();
         return ResponseEntity.ok(summaries);
+    }
+
+    private boolean canViewContact(AuthenticatedUser currentUser, boolean isOwner) {
+        return currentUser != null && (currentUser.isEmployee() || isOwner);
     }
 
     @GetMapping("/my")
     public ResponseEntity<List<InquirySummary>> myAssigned(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         List<InquirySummary> summaries = inquiryService.listMyAssignedInquiries(currentUser.userId()).stream()
-                .map(InquirySummary::from)
+                .map(inquiry -> InquirySummary.from(inquiry, true))
+                .toList();
+        return ResponseEntity.ok(summaries);
+    }
+
+    @GetMapping("/mine")
+    public ResponseEntity<List<InquirySummary>> mine(
+            @RequestParam(required = false) InquiryStatus status,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        List<InquirySummary> summaries = inquiryService.listMyInquiries(currentUser.userId(), status).stream()
+                .map(inquiry -> InquirySummary.from(inquiry, true))
                 .toList();
         return ResponseEntity.ok(summaries);
     }
@@ -63,7 +114,7 @@ public class InquiryController {
             @PathVariable Long id,
             @Valid @RequestBody InquiryAnswerRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        inquiryService.answerInquiry(id, currentUser.userId(), request.answerContent());
+        inquiryService.answerInquiry(id, currentUser.userId(), currentUser.isEmployee(), request.answerContent());
         return ResponseEntity.noContent().build();
     }
 }

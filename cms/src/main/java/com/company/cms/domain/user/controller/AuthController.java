@@ -1,12 +1,15 @@
 package com.company.cms.domain.user.controller;
 
 import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.dto.SignupRequest;
 import com.company.cms.domain.user.dto.TokenResponse;
 import com.company.cms.domain.user.service.AuthService;
+import com.company.cms.domain.user.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -25,6 +28,13 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final UserService userService;
+
+    @PostMapping("/signup")
+    public ResponseEntity<Map<String, Long>> signup(@Valid @RequestBody SignupRequest request) {
+        Long userId = userService.signup(request.username(), request.password(), request.fullName(), request.phoneNumber(), request.email());
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("userId", userId));
+    }
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {

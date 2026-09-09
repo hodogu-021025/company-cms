@@ -2,7 +2,9 @@ package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.user.dto.PasswordChangeRequest;
+import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.service.AuthService;
+import com.company.cms.domain.user.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -11,11 +13,13 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -24,14 +28,32 @@ import java.util.Map;
 public class UserController {
 
     private final AuthService authService;
+    private final UserService userService;
 
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(Map.of(
-                "userId", currentUser.userId(),
-                "username", currentUser.username(),
-                "roles", currentUser.roles()
-        ));
+        UserProfile profile = userService.getProfile(currentUser.userId());
+        Map<String, Object> body = new HashMap<>();
+        body.put("userId", currentUser.userId());
+        body.put("username", currentUser.username());
+        body.put("fullName", profile.fullName());
+        body.put("email", profile.email());
+        body.put("phoneNumber", profile.phoneNumber());
+        body.put("roles", currentUser.roles());
+        body.put("subscribed", profile.subscribed());
+        return ResponseEntity.ok(body);
+    }
+
+    @PostMapping("/me/subscribe")
+    public ResponseEntity<Void> subscribe(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.subscribe(currentUser.userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/me/unsubscribe")
+    public ResponseEntity<Void> unsubscribe(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.unsubscribe(currentUser.userId());
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/me/password")

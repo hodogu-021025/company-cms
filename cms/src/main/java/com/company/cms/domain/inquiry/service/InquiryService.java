@@ -1,18 +1,25 @@
 package com.company.cms.domain.inquiry.service;
 
+import com.company.cms.common.storage.FileStorageService;
+import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.inquiry.entity.Inquiry;
 import com.company.cms.domain.inquiry.entity.InquiryAnswer;
+import com.company.cms.domain.inquiry.entity.InquiryAttachment;
 import com.company.cms.domain.inquiry.entity.InquiryStatus;
+import com.company.cms.domain.inquiry.repository.InquiryAttachmentRepository;
 import com.company.cms.domain.inquiry.repository.InquiryRepository;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.hibernate.Hibernate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -21,15 +28,25 @@ import java.util.regex.Pattern;
 public class InquiryService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w.+-]+@[\\w-]+\\.[A-Za-z]{2,}$");
+    private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
+    private static final Set<String> ALLOWED_EXTENSIONS =
+            Set.of("pdf", "docx", "xlsx", "zip", "png", "jpg", "jpeg");
 
     private final InquiryRepository inquiryRepository;
+    private final InquiryAttachmentRepository inquiryAttachmentRepository;
     private final UserRepository userRepository;
+    private final FileStorageService fileStorageService;
 
     @Transactional
-    public Long createInquiry(String inquirerName, String email, String phone, String subject, String message) {
+    public Long createInquiry(
+            String inquirerName, String email, String phone, String subject, String message,
+            List<MultipartFile> files, Long submittedByUserId) {
         if (!EMAIL_PATTERN.matcher(email).matches()) {
             throw new IllegalArgumentException("이메일 형식이 올바르지 않습니다.");
         }
+
+        User submittedByUser = userRepository.findById(submittedByUserId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
 
         Inquiry inquiry = Inquiry.builder()
                 .inquirerName(inquirerName)
@@ -37,37 +54,128 @@ public class InquiryService {
                 .phone(phone)
                 .subject(subject)
                 .message(message)
+                .submittedByUser(submittedByUser)
                 .build();
+        inquiryRepository.save(inquiry);
 
-        return inquiryRepository.save(inquiry).getId();
+        if (files != null) {
+            for (MultipartFile file : files) {
+                if (file == null || file.isEmpty()) {
+                    continue;
+                }
+                inquiryAttachmentRepository.save(buildAttachment(inquiry, file));
+            }
+        }
+
+        return inquiry.getId();
+    }
+
+    private InquiryAttachment buildAttachment(Inquiry inquiry, MultipartFile file) {
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new IllegalArgumentException("파일 크기는 20MB를 초과할 수 없습니다.");
+        }
+
+        String extension = extractExtension(file.getOriginalFilename());
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new IllegalArgumentException("허용되지 않는 파일 확장자입니다: " + extension);
+        }
+
+        String storedUrl = fileStorageService.store(file);
+
+        return InquiryAttachment.builder()
+                .inquiry(inquiry)
+                .originalFilename(file.getOriginalFilename())
+                .storedUrl(storedUrl)
+                .fileSize(file.getSize())
+                .contentType(file.getContentType())
+                .build();
+    }
+
+    private String extractExtension(String originalFilename) {
+        if (originalFilename == null) {
+            return "";
+        }
+        int dotIndex = originalFilename.lastIndexOf('.');
+        return dotIndex == -1 ? "" : originalFilename.substring(dotIndex + 1).toLowerCase();
     }
 
     public Inquiry getInquiry(Long inquiryId) {
-        return inquiryRepository.findByIdWithDetails(inquiryId)
+        Inquiry inquiry = inquiryRepository.findByIdWithDetails(inquiryId)
                 .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
+        Hibernate.initialize(inquiry.getAttachments());
+        return inquiry;
+    }
+
+    // 첨부파일은 그 문의를 등록한 본인이거나 직원/관리자만 다운로드할 수 있다.
+    // 다른 회원이 남의 문의에 달린 첨부파일을 마음대로 받을 수 없도록 막는다.
+    public InquiryAttachmentDownload downloadAttachment(Long attachmentId, Long requesterId, boolean isEmployee) {
+        InquiryAttachment attachment = inquiryAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new EntityNotFoundException("첨부파일을 찾을 수 없습니다."));
+        if (!isEmployee && !attachment.getInquiry().isSubmittedBy(requesterId)) {
+            throw new AccessDeniedException("본인이 등록한 문의의 첨부파일만 다운로드할 수 있습니다.");
+        }
+        return new InquiryAttachmentDownload(
+                fileStorageService.load(attachment.getStoredUrl()),
+                attachment.getOriginalFilename(),
+                attachment.getContentType());
     }
 
     public List<Inquiry> listInquiries(InquiryStatus status) {
-        return status == null ? inquiryRepository.findAll() : inquiryRepository.findByStatus(status);
+        return status == null ? inquiryRepository.findAllByOrderByCreatedAtDesc() : inquiryRepository.findByStatus(status);
     }
 
     public List<Inquiry> listMyAssignedInquiries(Long employeeId) {
         return inquiryRepository.findByAssignedUserId(employeeId);
     }
 
-    @Transactional
-    public void assignInquiry(Long inquiryId, Long employeeId, boolean isAdmin) {
-        assertAdmin(isAdmin);
-        Inquiry inquiry = inquiryRepository.findById(inquiryId)
-                .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
-        User employee = userRepository.findById(employeeId)
-                .orElseThrow(() -> new EntityNotFoundException("담당자를 찾을 수 없습니다."));
-
-        inquiry.assignUser(employee);
+    // 로그인한 회원 본인이 제출한 문의 내역. submittedByUser FK를 우선 기준으로 삼고,
+    // 로그인 필수 정책 이전에 등록된(submittedByUser가 없는) 과거 문의만 이메일로 보조 매칭한다.
+    public List<Inquiry> listMyInquiries(Long userId, InquiryStatus status) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        return status == null
+                ? inquiryRepository.findMine(userId, user.getEmail())
+                : inquiryRepository.findMineByStatus(userId, user.getEmail(), status);
     }
 
     @Transactional
-    public void answerInquiry(Long inquiryId, Long authorId, String answerContent) {
+    public void updateInquiry(
+            Long inquiryId, Long requesterId, String inquirerName, String email, String phone, String subject, String message) {
+        if (!EMAIL_PATTERN.matcher(email).matches()) {
+            throw new IllegalArgumentException("이메일 형식이 올바르지 않습니다.");
+        }
+
+        Inquiry inquiry = inquiryRepository.findById(inquiryId)
+                .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
+        assertOwner(inquiry, requesterId);
+
+        inquiry.update(inquirerName, email, phone, subject, message);
+    }
+
+    @Transactional
+    public void deleteInquiry(Long inquiryId, Long requesterId, boolean isAdmin) {
+        Inquiry inquiry = inquiryRepository.findById(inquiryId)
+                .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
+        if (!isAdmin) {
+            assertOwner(inquiry, requesterId);
+        }
+
+        inquiry.getAttachments().forEach(attachment -> fileStorageService.delete(attachment.getStoredUrl()));
+        inquiryRepository.delete(inquiry);
+    }
+
+    private void assertOwner(Inquiry inquiry, Long requesterId) {
+        if (!inquiry.isSubmittedBy(requesterId)) {
+            throw new AccessDeniedException("본인이 등록한 문의만 수정·삭제할 수 있습니다.");
+        }
+    }
+
+    @Transactional
+    public void answerInquiry(Long inquiryId, Long authorId, boolean isEmployee, String answerContent) {
+        if (!isEmployee) {
+            throw new AccessDeniedException("직원 전용 기능입니다.");
+        }
+
         Inquiry inquiry = inquiryRepository.findById(inquiryId)
                 .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
         User author = userRepository.findById(authorId)
@@ -80,11 +188,5 @@ public class InquiryService {
                 .build();
 
         inquiry.addAnswer(answer);
-    }
-
-    private void assertAdmin(boolean isAdmin) {
-        if (!isAdmin) {
-            throw new AccessDeniedException("관리자 전용 기능입니다.");
-        }
     }
 }

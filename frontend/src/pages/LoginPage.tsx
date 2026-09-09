@@ -1,9 +1,10 @@
 import { useState, type CSSProperties, type FocusEvent, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
-import logoIcon from "../image/logo-icon.png";
+import { useTheme } from "../theme/ThemeContext";
+import logoIcon from "../image/company_logo.png";
 
 const inputStyle: CSSProperties = {
   display: "block",
@@ -20,6 +21,7 @@ const inputStyle: CSSProperties = {
 
 export function LoginPage() {
   const { login } = useAuth();
+  const { theme } = useTheme();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -71,7 +73,7 @@ export function LoginPage() {
           }}
         >
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-            <img src={logoIcon} alt="" height={48} />
+            <img src={logoIcon} alt="" height={48} style={{ filter: theme === "dark" ? "invert(1)" : "none" }} />
           </div>
           <h1 style={{ textAlign: "center", fontSize: 20, margin: "0 0 32px", color: "var(--color-text)" }}>
             로그인
@@ -150,6 +152,27 @@ export function LoginPage() {
             >
               {submitting ? "로그인 중..." : "로그인"}
             </button>
+
+            <Link
+              to="/signup"
+              style={{
+                display: "block",
+                width: "100%",
+                marginTop: 10,
+                padding: "12px",
+                fontSize: 15,
+                fontWeight: 600,
+                textAlign: "center",
+                color: "var(--color-primary)",
+                backgroundColor: "transparent",
+                border: "1px solid var(--color-primary)",
+                borderRadius: 8,
+                boxSizing: "border-box",
+                textDecoration: "none",
+              }}
+            >
+              회원가입
+            </Link>
           </form>
         </div>
       </div>

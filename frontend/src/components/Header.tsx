@@ -1,15 +1,23 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import logoIcon from "../image/logo-icon.png";
-import logoWordmark from "../image/logo-wordmark.png";
+import companyLogo from "../image/company_logo.png";
+import companyName from "../image/company_name.png";
 import darkModeIcon from "../image/darkmode_logo.png";
 import lightModeIcon from "../image/lightmode_logo.png";
 import companyView from "../image/company_view-thumb.png";
-import dummyImage from "../image/dummy_image.png";
+import inquiriesLogo from "../image/inquiries_logo.jpg";
 import loginLogo from "../image/login_logo.png";
-import { isAdmin } from "../api/types";
+import { isAdmin, isEmployee, isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
+
+// 로그인 상태와 권한에 따른 등급 표시. 비회원(비로그인)은 이 함수를 안 거치고 별도로 처리한다.
+function roleLabel(user: Parameters<typeof isAdmin>[0]): string {
+  if (isAdmin(user)) return "관리자";
+  if (isEmployee(user)) return "직원";
+  if (isMember(user)) return "회원";
+  return "";
+}
 
 export function Header() {
   const { user, logout } = useAuth();
@@ -48,8 +56,8 @@ export function Header() {
       <img
         src={theme === "dark" ? lightModeIcon : darkModeIcon}
         alt=""
-        width={32}
-        height={32}
+        width={25}
+        height={25}
         style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
       />
     </button>
@@ -59,10 +67,13 @@ export function Header() {
     <>
       <header
         style={{
-        display: "flex",
-        justifyContent: "space-between",
+        display: "grid",
+        // 좌측 로고와 우측 유저 컨트롤의 너비가 서로 달라도(특히 로그인 여부에 따라 오른쪽 폭이 변함)
+        // 가운데 nav가 항상 화면 정중앙에 오도록 3열 그리드로 배치한다. justify-content: space-between이면
+        // 가운데 항목이 두 옆 요소의 너비 차이만큼 한쪽으로 쏠려 보였다.
+        gridTemplateColumns: "1fr auto 1fr",
         alignItems: "center",
-        padding: "2px clamp(16px, 10vw, 200px)",
+        padding: "0px clamp(16px, 20vw, 200px)",
         backgroundColor: "var(--color-surface)",
         borderBottom: hoveredMenu ? "none" : "1px solid var(--color-border)",
         position: "relative",
@@ -71,20 +82,40 @@ export function Header() {
       onMouseLeave={() => setHoveredMenu(null)}
     >
       {/* 1. 좌측 로고 영역 */}
-      <Link to="/" style={{ display: "flex", alignItems: "center", gap: "8px", textDecoration: "none" }}>
-        <img src={logoIcon} alt="" height={56} />
+      <Link to="/" style={{ display: "flex", alignItems: "center", gap: "8px", textDecoration: "none", justifySelf: "start", minWidth: 0 }}>
+        <img src={companyLogo} alt="" height={40} style={{ filter: theme === "dark" ? "invert(1)" : "none" }} />
         <img
-          src={logoWordmark}
+          src={companyName}
           alt="Company"
-          height={48}
-          style={{ marginTop: "9px", filter: theme === "dark" ? "invert(1)" : "none" }}
+          height={20}
+          style={{ marginBottom: "1px", filter: theme === "dark" ? "invert(1)" : "none" }}
         />
       </Link>
 
       {/* 2. 중앙 네비게이션 바 (GNB) */}
-      <nav style={{ display: "flex", gap: "60px", alignItems: "center", height: "100%" }}>
+      <nav style={{ display: "flex", gap: "60px", alignItems: "center", height: "100%", justifySelf: "center" }}>
 
-        {/* '소개' 메뉴 */}
+        {/* '상세기능' 메뉴: 서브메뉴 없는 단순 링크 */}
+        <Link
+          to="/features"
+          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "17px", whiteSpace: "nowrap", transition: "color 0.2s" }}
+          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+        >
+          기능
+        </Link>
+
+        {/* '요금제' 메뉴: 서브메뉴 없는 단순 링크 */}
+        <Link
+          to="/pricing"
+          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "17px", whiteSpace: "nowrap", transition: "color 0.2s" }}
+          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+        >
+          구독
+        </Link>
+
+        {/* '회사소개' 메뉴*/}
         <div
           style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
           onMouseEnter={() => setHoveredMenu("about")}
@@ -95,7 +126,8 @@ export function Header() {
               textDecoration: "none",
               color: hoveredMenu === "about" ? "var(--color-primary)" : "var(--color-text)",
               fontWeight: 600,
-              fontSize: "22px",
+              fontSize: "17px",
+              whiteSpace: "nowrap",
               transition: "color 0.2s"
             }}
           >
@@ -115,7 +147,7 @@ export function Header() {
             }}
           />
 
-          {/* 목록 명(소개) 바로 아래에 뜨는 세부 메뉴. 메가 패널과 같은 방식(항상 마운트 + opacity/transform 트랜지션)으로
+          {/* 목록 명(회사소개) 바로 아래에 뜨는 세부 메뉴. 메가 패널과 같은 방식(항상 마운트 + opacity/transform 트랜지션)으로
               애니메이션을 맞춘다 - 조건부 렌더링이면 트랜지션 없이 바로 나타나 버린다. */}
           <div
             style={{
@@ -136,12 +168,12 @@ export function Header() {
             }}
           >
               <Link
-                to="/about/"
+                to="/about"
                 style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
               >
-                기술 소개
+                기술소개
               </Link>
               <Link
                 to="/about/location"
@@ -149,71 +181,12 @@ export function Header() {
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
               >
-                오시는 길
+                오시는길
               </Link>
           </div>
         </div>
 
-        {/* '공지' 메뉴 */}
-        <div
-          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => setHoveredMenu("notices")}
-        >
-          <Link
-            to="/notices"
-            style={{
-              textDecoration: "none",
-              color: hoveredMenu === "notices" ? "var(--color-primary)" : "var(--color-text)",
-              fontWeight: 600,
-              fontSize: "22px",
-              transition: "color 0.2s"
-            }}
-          >
-            공지
-          </Link>
-
-          {/* 활성 메뉴 표시용 밑줄 */}
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "3px",
-              backgroundColor: hoveredMenu === "notices" ? "var(--color-primary)" : "transparent",
-              transition: "background-color 0.2s",
-            }}
-          />
-
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: "50%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              paddingTop: "24px",
-              minWidth: "120px",
-              zIndex: 51,
-              opacity: hoveredMenu === "notices" ? 1 : 0,
-              transform: hoveredMenu === "notices" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: "opacity 0.5s ease, transform 0.5s ease",
-              pointerEvents: hoveredMenu === "notices" ? "auto" : "none",
-            }}
-          >
-              <Link
-                to="/notices"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                공지사항
-              </Link>
-          </div>
-        </div>
-
-        {/* '문의' 메뉴 */}
+        {/* '문의하기' 메뉴 (구 '문의') */}
         <div
           style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
           onMouseEnter={() => setHoveredMenu("inquiries")}
@@ -224,7 +197,8 @@ export function Header() {
               textDecoration: "none",
               color: hoveredMenu === "inquiries" ? "var(--color-primary)" : "var(--color-text)",
               fontWeight: 600,
-              fontSize: "22px",
+              fontSize: "17px",
+              whiteSpace: "nowrap",
               transition: "color 0.2s"
             }}
           >
@@ -263,7 +237,7 @@ export function Header() {
             }}
           >
               <Link
-                to="/inquiries/history"
+                to="/inquiries/list"
                 style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
@@ -271,7 +245,7 @@ export function Header() {
                 문의목록
               </Link>
               <Link
-                to="/inquiries/history"
+                to="/inquiries"
                 style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
                 onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
@@ -280,20 +254,10 @@ export function Header() {
               </Link>
           </div>
         </div>
-
-        {/* '게시판' 메뉴: 서브메뉴 없는 단순 링크라 다른 항목들의 메가 패널 시스템에는 안 묶었다 */}
-        <Link
-          to="/board"
-          style={{ textDecoration: "none", color: "var(--color-text)", fontWeight: 600, fontSize: "22px", transition: "color 0.2s" }}
-          onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-          onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-        >
-          게시판
-        </Link>
       </nav>
 
       {/* 3. 우측 유저 컨트롤 영역 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, justifySelf: "end", minWidth: 0 }}>
         {user ? (
           <>
             {isAdmin(user) && (
@@ -310,7 +274,7 @@ export function Header() {
               </Link>
             )}
             <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600 }}>
-              {user.username}님
+              {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
             </span>
             {themeToggleButton}
             <button
@@ -352,8 +316,8 @@ export function Header() {
             <img
               src={loginLogo}
               alt=""
-              width={32}
-              height={32}
+              width={25}
+              height={25}
               style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
             />
             </Link>
@@ -361,7 +325,7 @@ export function Header() {
         )}
       </div>
 
-      {/* 4. 확장 메가 메뉴 패널 (좌측에 소제목, '소개'는 그 아래에 사진 추가 노출)
+      {/* 4. 확장 메가 메뉴 패널 (좌측에 소제목, '회사소개'는 그 아래에 사진 추가 노출)
           hoveredMenu가 null이어도 언마운트하지 않고 opacity/transform만 토글해야
           슬라이드다운 트랜지션이 재생된다 (조건부 렌더링이면 트랜지션 없이 바로 나타남/사라짐). */}
       <div
@@ -396,7 +360,6 @@ export function Header() {
           }}
         >
           {panelContent === "about" && "소개"}
-          {panelContent === "notices" && "공지"}
           {panelContent === "inquiries" && "문의"}
         </h3>
 
@@ -407,17 +370,10 @@ export function Header() {
             style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
           />
         )}
-        {panelContent === "notices" && (
-          <img
-            src={dummyImage}
-            alt="기본 이미지"
-            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
-          />
-        )}
         {panelContent === "inquiries" && (
           <img
-            src={dummyImage}
-            alt="기본 이미지"
+            src={inquiriesLogo}
+            alt="문의하기"
             style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
           />
         )}

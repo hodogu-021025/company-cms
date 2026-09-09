@@ -13,6 +13,9 @@ import java.util.Optional;
 public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
 
     // assignedUser/answers를 즉시 로딩: 트랜잭션 종료 후 접근해도 LazyInitializationException이 나지 않도록 함
+    // answers와 attachments를 한 쿼리에서 함께 JOIN FETCH하면 Hibernate가 컬렉션(bag) 두 개를
+    // 동시에 fetch하지 못해 MultipleBagFetchException이 나므로, attachments는
+    // InquiryService.getInquiry()에서 Hibernate.initialize()로 별도로 채운다.
     @Query("""
         SELECT DISTINCT i FROM Inquiry i
         LEFT JOIN FETCH i.assignedUser
@@ -22,11 +25,35 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
         """)
     Optional<Inquiry> findByIdWithDetails(@Param("id") Long id);
 
-    @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.status = :status")
+    @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.status = :status ORDER BY i.createdAt DESC")
     List<Inquiry> findByStatus(@Param("status") InquiryStatus status);
+
+    @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser ORDER BY i.createdAt DESC")
+    List<Inquiry> findAllByOrderByCreatedAtDesc();
 
     @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.assignedUser.id = :userId")
     List<Inquiry> findByAssignedUserId(@Param("userId") Long userId);
+
+    // submittedByUser는 로그인 필수 정책 도입 이전에 등록된 문의에는 없을 수 있어, 그런 과거 문의도
+    // 계속 보이도록 이메일 일치를 함께 OR로 둔다. 다만 로그인 상태에서 문의 폼의 이메일을 다른 사람
+    // 것으로 바꿔 제출해도 그 사람의 "My 문의"에 잘못 섞이지 않도록, 신규 문의는 submittedByUser를
+    // 우선 기준으로 삼는다(InquiryService.createInquiry에서 항상 채워 넣음).
+    @Query("""
+        SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser
+        WHERE i.submittedByUser.id = :userId
+           OR (i.submittedByUser IS NULL AND i.email = :email)
+        ORDER BY i.createdAt DESC
+        """)
+    List<Inquiry> findMine(@Param("userId") Long userId, @Param("email") String email);
+
+    @Query("""
+        SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser
+        WHERE (i.submittedByUser.id = :userId
+           OR (i.submittedByUser IS NULL AND i.email = :email))
+           AND i.status = :status
+        ORDER BY i.createdAt DESC
+        """)
+    List<Inquiry> findMineByStatus(@Param("userId") Long userId, @Param("email") String email, @Param("status") InquiryStatus status);
 
     // REQ-STAT-02: 최근 N일간 일별 문의 접수 건수
     @Query("""

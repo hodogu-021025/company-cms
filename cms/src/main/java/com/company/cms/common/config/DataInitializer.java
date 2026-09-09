@@ -35,6 +35,8 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        roleRepository.findByRoleName("ROLE_MEMBER")
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_MEMBER").description("회원").build()));
         roleRepository.findByRoleName("ROLE_EMPLOYEE")
                 .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
         Role adminRole = roleRepository.findByRoleName("ROLE_ADMIN")
@@ -44,7 +46,7 @@ public class DataInitializer implements CommandLineRunner {
             User admin = User.builder()
                     .username(bootstrapUsername)
                     .passwordHash(passwordEncoder.encode(bootstrapPassword))
-                    .fullName("최고관리자")
+                    .fullName("관리자")
                     .email(bootstrapUsername + "@local.dev")
                     .department("경영진")
                     .build();

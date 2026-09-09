@@ -84,7 +84,7 @@ export function PostListPage() {
           <div>
             <h1 style={{ margin: "0 0 4px" }}>게시판</h1>
             <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>
-              사내 공지와 게시글을 확인하세요.
+              강의 소식과 수강생들의 게시글을 확인하세요.
             </p>
           </div>
           {user && (

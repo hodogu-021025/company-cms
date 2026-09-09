@@ -46,22 +46,28 @@ public class Inquiry extends BaseTimeEntity {
     @JoinColumn(name = "assigned_user_id")
     private User assignedUser;
 
+    // 문의 등록은 로그인이 필수라 항상 값이 채워진다(과거 로그인 없이 등록된 문의만 null).
+    // "My 문의" 조회는 이메일 일치가 아니라 이 값을 기준으로 해야, 로그인 상태에서 문의 폼의
+    // 이메일 입력칸을 다른 사람 이메일로 바꿔 제출해도 그 사람의 "My 문의"에 잘못 섞이지 않는다.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "submitted_by_user_id")
+    private User submittedByUser;
+
     @OneToMany(mappedBy = "inquiry", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<InquiryAnswer> answers = new ArrayList<>();
 
+    @OneToMany(mappedBy = "inquiry", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<InquiryAttachment> attachments = new ArrayList<>();
+
     @Builder
-    public Inquiry(String inquirerName, String email, String phone, String subject, String message) {
+    public Inquiry(String inquirerName, String email, String phone, String subject, String message, User submittedByUser) {
         this.inquirerName = inquirerName;
         this.email = email;
         this.phone = phone;
         this.subject = subject;
         this.message = message;
         this.status = InquiryStatus.PENDING;
-    }
-
-    public void assignUser(User user) {
-        this.assignedUser = user;
-        this.status = InquiryStatus.IN_PROGRESS;
+        this.submittedByUser = submittedByUser;
     }
 
     public void addAnswer(InquiryAnswer answer) {
@@ -77,6 +83,19 @@ public class Inquiry extends BaseTimeEntity {
             return;
         }
         this.status = InquiryStatus.COMPLETED;
+    }
+
+    public void update(String inquirerName, String email, String phone, String subject, String message) {
+        this.inquirerName = inquirerName;
+        this.email = email;
+        this.phone = phone;
+        this.subject = subject;
+        this.message = message;
+    }
+
+    // 지연 로딩된 연관관계라도 식별자만 비교하는 것이라 프록시를 초기화(추가 쿼리)하지 않는다.
+    public boolean isSubmittedBy(Long userId) {
+        return submittedByUser != null && submittedByUser.getId().equals(userId);
     }
 
 }

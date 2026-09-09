@@ -57,23 +57,6 @@ body {
   }
 }
 
-/* InquiryMainPage 배경 사진의 느린 줌/팬 효과(Ken Burns) */
-@keyframes inquiries-bg-pan {
-  0% {
-    transform: scale(1.08) translate(0, 0);
-  }
-  50% {
-    transform: scale(1.18) translate(-1.5%, -1%);
-  }
-  100% {
-    transform: scale(1.08) translate(0, 0);
-  }
-}
-
-.inquiries-bg-image {
-  animation: inquiries-bg-pan 24s ease-in-out infinite;
-}
-
 /* InquiryMainPage 카드 등장 애니메이션 */
 @keyframes inquiries-fade-up {
   from {
