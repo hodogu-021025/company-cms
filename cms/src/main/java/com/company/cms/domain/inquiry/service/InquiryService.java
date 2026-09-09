@@ -164,9 +164,14 @@ public class InquiryService {
         inquiryRepository.delete(inquiry);
     }
 
+    // 관리자는 이 검사를 거치지 않고 완료된 문의도 삭제할 수 있다(deleteInquiry에서 isAdmin이면
+    // assertOwner 자체를 호출하지 않음). 여기서 막는 대상은 "작성자 본인"의 수정·삭제 권한이다.
     private void assertOwner(Inquiry inquiry, Long requesterId) {
         if (!inquiry.isSubmittedBy(requesterId)) {
             throw new AccessDeniedException("본인이 등록한 문의만 수정·삭제할 수 있습니다.");
+        }
+        if (inquiry.getStatus() == InquiryStatus.COMPLETED) {
+            throw new AccessDeniedException("처리 완료된 문의는 수정·삭제할 수 없습니다.");
         }
     }
 

@@ -119,7 +119,8 @@ export function InquiryDetailPage() {
 
             {(inquiry.isOwner || inquiry.canDelete) && (
               <div style={{ display: "flex", gap: 12, marginBottom: 20 }}>
-                {inquiry.isOwner && (
+                {/* 처리 완료된 문의는 작성자 본인도 더 이상 수정할 수 없다(백엔드도 동일하게 막음). */}
+                {inquiry.isOwner && inquiry.status === "PENDING" && (
                   <Link
                     to={`/inquiries/${inquiry.id}/edit`}
                     style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}

@@ -1,0 +1,30 @@
+/* 반응형 브레이크포인트 기준
+   인라인 스타일 위주인 이 프로젝트에서 미디어쿼리만은 인라인으로 못 쓰기 때문에 여기 모아둔다.
+   CSS 커스텀 프로퍼티는 @media 조건 안에서 못 쓰므로, 아래 숫자를 그대로 각 규칙에 반복해서 쓴다.
+   새 브레이크포인트를 추가/변경할 때는 이 주석도 같이 업데이트할 것.
+
+   - mobile:  ~767px
+   - tablet:  768px ~ 1023px
+   - desktop: 1024px~
+*/
+
+/* 데스크탑 전용 요소를 모바일에서 숨긴다 (예: 가로 nav, 데스크탑용 유저 컨트롤) */
+@media (max-width: 767px) {
+  .responsive-hide-mobile {
+    display: none !important;
+  }
+}
+
+/* 모바일 전용 요소를 데스크탑에서 숨긴다 (예: 햄버거 버튼, 모바일 드롭다운 메뉴) */
+@media (min-width: 768px) {
+  .responsive-hide-desktop {
+    display: none !important;
+  }
+}
+
+/* 태블릿 이하에서만 숨기고 싶을 때 (필요해지면 사용) */
+@media (max-width: 1023px) {
+  .responsive-hide-tablet-down {
+    display: none !important;
+  }
+}

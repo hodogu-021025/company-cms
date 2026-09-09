@@ -8,6 +8,7 @@ import com.company.cms.domain.user.service.UserService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -29,6 +30,13 @@ public class AuthController {
 
     private final AuthService authService;
     private final UserService userService;
+
+    // Secure 쿠키는 HTTPS(또는 localhost)에서만 브라우저가 저장한다. 로컬 개발 중 --host로 켠
+    // 프론트에 휴대폰 등 다른 기기가 사설 IP(http://192.168.x.x)로 접속하면 진짜 HTTP라서
+    // Secure 쿠키가 아예 저장되지 않아 로그인 유지가 깨진다. 그래서 로컬 프로필에서만 끌 수 있게
+    // 설정값으로 뺐다 - 배포 환경(application.yml 기본값 true)에서는 그대로 HTTPS 전제를 유지한다.
+    @Value("${app.cookie-secure:true}")
+    private boolean cookieSecure;
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, Long>> signup(@Valid @RequestBody SignupRequest request) {
@@ -68,7 +76,7 @@ public class AuthController {
     private void clearRefreshCookie(HttpServletResponse response) {
         ResponseCookie expiredCookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(0)
                 .sameSite("Strict")
@@ -82,7 +90,7 @@ public class AuthController {
         // 아예 전송되지 않아 refresh가 깨지므로, 그 경우 SameSite=None; Secure로 바꾸고 CSRF 방어를 별도로 추가해야 함.
         ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(true)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(Duration.ofDays(7))
                 .sameSite("Strict")

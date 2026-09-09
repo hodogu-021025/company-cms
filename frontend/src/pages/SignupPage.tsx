@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
 import logoIcon from "../image/company_logo.png";
 
@@ -119,9 +120,8 @@ export function SignupPage() {
               <label htmlFor="password" style={labelStyle}>
                 비밀번호
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onFocus={focusInput}

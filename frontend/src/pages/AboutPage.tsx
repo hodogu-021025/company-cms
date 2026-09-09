@@ -445,7 +445,7 @@ export function AboutPage() {
                       <div
                         style={{
                           display: "grid",
-                          gridTemplateColumns: "repeat(4, 1fr)",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
                           gap: 12,
                           width: "100%",
                           maxWidth: 1300,

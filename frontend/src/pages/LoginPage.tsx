@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
 import logoIcon from "../image/company_logo.png";
 
@@ -25,6 +26,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [autoLogin, setAutoLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,7 +35,7 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(username, password);
+      await login(username, password, autoLogin);
       navigate("/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "로그인에 실패했습니다.");
@@ -117,9 +119,8 @@ export function LoginPage() {
               >
                 비밀번호
               </label>
-              <input
+              <PasswordInput
                 id="password"
-                type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onFocus={focusInput}
@@ -128,6 +129,28 @@ export function LoginPage() {
                 style={inputStyle}
               />
             </div>
+
+            <label
+              htmlFor="autoLogin"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                fontSize: 13,
+                color: "var(--color-text-muted)",
+                cursor: "pointer",
+                userSelect: "none",
+              }}
+            >
+              <input
+                id="autoLogin"
+                type="checkbox"
+                checked={autoLogin}
+                onChange={(e) => setAutoLogin(e.target.checked)}
+                style={{ width: 15, height: 15, cursor: "pointer", accentColor: "var(--color-primary)" }}
+              />
+              자동 로그인
+            </label>
 
             {error && (
               <p style={{ color: "var(--color-danger)", fontSize: 13, margin: "8px 0 0" }}>{error}</p>

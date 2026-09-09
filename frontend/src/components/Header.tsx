@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import companyLogo from "../image/company_logo.png";
 import companyName from "../image/company_name.png";
@@ -19,6 +19,22 @@ function roleLabel(user: Parameters<typeof isAdmin>[0]): string {
   return "";
 }
 
+const mobileLinkStyle: CSSProperties = {
+  textDecoration: "none",
+  color: "var(--color-text)",
+  fontWeight: 600,
+  fontSize: "16px",
+  padding: "10px 4px",
+};
+
+const mobileSubLinkStyle: CSSProperties = {
+  ...mobileLinkStyle,
+  fontWeight: 500,
+  fontSize: "14px",
+  color: "var(--color-text-muted)",
+  padding: "8px 4px 8px 16px",
+};
+
 export function Header() {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -32,6 +48,13 @@ export function Header() {
   useEffect(() => {
     if (hoveredMenu) setPanelContent(hoveredMenu);
   }, [hoveredMenu]);
+
+  // 모바일 햄버거 메뉴 열림 상태. 데스크탑의 hover 메가메뉴는 터치 기기에서 의미가 없어서
+  // 모바일에서는 이 상태로 여닫는 별도의 세로 드롭다운을 쓴다.
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  function closeMobileMenu() {
+    setMobileMenuOpen(false);
+  }
 
   // 로그인/로그아웃 버튼 바로 왼쪽에 오도록 두 분기 모두에서 재사용
   const themeToggleButton = (
@@ -73,7 +96,7 @@ export function Header() {
         // 가운데 항목이 두 옆 요소의 너비 차이만큼 한쪽으로 쏠려 보였다.
         gridTemplateColumns: "1fr auto 1fr",
         alignItems: "center",
-        padding: "0px clamp(16px, 20vw, 200px)",
+        padding: "0px clamp(16px, 4vw, 200px)",
         backgroundColor: "var(--color-surface)",
         borderBottom: hoveredMenu ? "none" : "1px solid var(--color-border)",
         position: "relative",
@@ -92,8 +115,11 @@ export function Header() {
         />
       </Link>
 
-      {/* 2. 중앙 네비게이션 바 (GNB) */}
-      <nav style={{ display: "flex", gap: "60px", alignItems: "center", height: "100%", justifySelf: "center" }}>
+      {/* 2. 중앙 네비게이션 바 (GNB) - 호버로 여닫는 메가메뉴라 터치 기기에서는 못 써서 모바일에서 숨긴다 */}
+      <nav
+        className="responsive-hide-mobile"
+        style={{ display: "flex", gap: "clamp(24px, 4vw, 60px)", alignItems: "center", height: "100%", justifySelf: "center" }}
+      >
 
         {/* '상세기능' 메뉴: 서브메뉴 없는 단순 링크 */}
         <Link
@@ -256,8 +282,12 @@ export function Header() {
         </div>
       </nav>
 
-      {/* 3. 우측 유저 컨트롤 영역 */}
-      <div style={{ display: "flex", alignItems: "center", gap: 16, justifySelf: "end", minWidth: 0 }}>
+      {/* 3. 우측 유저 컨트롤 영역
+          모바일에서 nav(2번째 grid 열)가 display:none이 되면 grid 자동 배치상 이 요소가
+          가운데(auto) 열로 당겨져 들어와서 버튼이 중앙에 떠 보인다. gridColumn을 3열로
+          못박아서 nav 유무와 상관없이 항상 맨 오른쪽에 고정되게 한다. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 16, justifySelf: "end", minWidth: 0, gridColumn: 3 }}>
+      <div className="responsive-hide-mobile" style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {user ? (
           <>
             {isAdmin(user) && (
@@ -325,10 +355,56 @@ export function Header() {
         )}
       </div>
 
+      {/* 모바일 햄버거 버튼: nav와 데스크탑 컨트롤이 숨겨지는 화면에서만 보인다 */}
+      <button
+        type="button"
+        className="responsive-hide-desktop"
+        onClick={() => setMobileMenuOpen((prev) => !prev)}
+        aria-label={mobileMenuOpen ? "메뉴 닫기" : "메뉴 열기"}
+        aria-expanded={mobileMenuOpen}
+        style={{
+          background: "none",
+          border: "none",
+          padding: 8,
+          margin: "-8px",
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <div style={{ width: 22, height: 16, position: "relative" }}>
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              style={{
+                position: "absolute",
+                left: 0,
+                right: 0,
+                top: i === 0 ? 0 : i === 1 ? 7 : 14,
+                height: 2,
+                borderRadius: 2,
+                backgroundColor: "var(--color-text)",
+                transition: "transform 0.2s ease, opacity 0.2s ease",
+                transform:
+                  mobileMenuOpen && i === 0
+                    ? "translateY(7px) rotate(45deg)"
+                    : mobileMenuOpen && i === 2
+                      ? "translateY(-7px) rotate(-45deg)"
+                      : "none",
+                opacity: mobileMenuOpen && i === 1 ? 0 : 1,
+              }}
+            />
+          ))}
+        </div>
+      </button>
+      </div>
+
       {/* 4. 확장 메가 메뉴 패널 (좌측에 소제목, '회사소개'는 그 아래에 사진 추가 노출)
           hoveredMenu가 null이어도 언마운트하지 않고 opacity/transform만 토글해야
           슬라이드다운 트랜지션이 재생된다 (조건부 렌더링이면 트랜지션 없이 바로 나타남/사라짐). */}
       <div
+        className="responsive-hide-mobile"
         style={{
           position: "absolute",
           top: "100%",
@@ -343,7 +419,7 @@ export function Header() {
           flexDirection: "column",
           alignItems: "flex-start",
           gap: "16px",
-          padding: "24px clamp(16px, 10vw, 200px)", // 헤더의 좌우 여백과 맞춰 소제목이 로고 라인에 정렬되도록 설정
+          padding: "24px clamp(16px, 4vw, 200px)", // 헤더의 좌우 여백과 맞춰 소제목이 로고 라인에 정렬되도록 설정
           opacity: hoveredMenu ? 1 : 0,
           transform: hoveredMenu ? "translateY(0)" : "translateY(-12px)",
           transition: "opacity 0.5s ease, transform 0.5s ease",
@@ -378,6 +454,99 @@ export function Header() {
           />
         )}
       </div>
+
+      {/* 4-1. 모바일 드롭다운 메뉴: 햄버거 버튼으로 여닫는다. 데스크탑 메가메뉴와 달리
+          호버가 필요 없는 단순 세로 목록이라 조건부 렌더링으로 충분하다.
+          header 안에 둬야 top:100%가 header 기준으로 잡힌다 (header 밖에 두면 뷰포트 기준이 돼서
+          화면 맨 아래로 밀려나 버린다). */}
+      {mobileMenuOpen && (
+        <div
+          className="responsive-hide-desktop"
+          style={{
+            position: "absolute",
+            top: "100%",
+            left: 0,
+            width: "100%",
+            backgroundColor: "var(--color-surface)",
+            borderBottom: "1px solid var(--color-border)",
+            boxShadow: "0 8px 16px rgba(0,0,0,0.08)",
+            zIndex: 90,
+            display: "flex",
+            flexDirection: "column",
+            padding: "8px clamp(16px, 4vw, 200px) 16px",
+          }}
+        >
+          <Link to="/features" onClick={closeMobileMenu} style={mobileLinkStyle}>
+            기능
+          </Link>
+          <Link to="/pricing" onClick={closeMobileMenu} style={mobileLinkStyle}>
+            구독
+          </Link>
+          <Link to="/about" onClick={closeMobileMenu} style={mobileLinkStyle}>
+            소개
+          </Link>
+          <Link to="/about" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            기술소개
+          </Link>
+          <Link to="/about/location" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            오시는길
+          </Link>
+          <Link to="/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
+            문의
+          </Link>
+          <Link to="/inquiries/list" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            문의목록
+          </Link>
+          <Link to="/inquiries" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+            My 문의
+          </Link>
+
+          <div style={{ borderTop: "1px solid var(--color-border)", margin: "12px 0" }} />
+
+          {user ? (
+            <>
+              {isAdmin(user) && (
+                <Link to="/admin/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
+                  문의 관리
+                </Link>
+              )}
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
+                <span style={{ fontSize: "15px", color: "var(--color-text)", fontWeight: 600 }}>
+                  {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
+                </span>
+                {themeToggleButton}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  closeMobileMenu();
+                }}
+                style={{
+                  backgroundColor: "var(--color-button-bg)",
+                  color: "var(--color-text)",
+                  border: "1px solid var(--color-border)",
+                  borderRadius: "6px",
+                  padding: "10px 12px",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  cursor: "pointer",
+                  marginTop: 8,
+                }}
+              >
+                로그아웃
+              </button>
+            </>
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
+              <Link to="/login" onClick={closeMobileMenu} style={{ ...mobileLinkStyle, padding: 0 }}>
+                로그인
+              </Link>
+              {themeToggleButton}
+            </div>
+          )}
+        </div>
+      )}
       </header>
 
       {/* 5. 패널이 열려있는 동안 아래쪽 페이지 내용을 흐리게 처리하는 배경 오버레이.

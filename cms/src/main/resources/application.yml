@@ -47,7 +47,9 @@ jwt:
 
 cors:
   # TODO: 실제 프론트엔드 배포 도메인으로 교체
-  allowed-origins: http://localhost:3000,http://localhost:5173
+  # 192.168.*.*, 10.*.*.* 패턴은 --host로 켠 Vite 개발 서버에 같은 와이파이의 휴대폰 등에서
+  # 접속해 테스트할 때 쓰는 사설 네트워크 대역이다. CorsConfig에서 패턴 매칭으로 처리한다.
+  allowed-origins: http://localhost:3000,http://localhost:5173,http://192.168.*.*:5173,http://10.*.*.*:5173
 
 file:
   # TODO: 실제 배포 시 S3FileStorageService로 교체하고 이 경로는 제거

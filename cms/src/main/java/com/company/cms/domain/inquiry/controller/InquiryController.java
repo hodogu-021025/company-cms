@@ -53,7 +53,9 @@ public class InquiryController {
             @PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         var inquiry = inquiryService.getInquiry(id);
         boolean isOwner = inquiry.isSubmittedBy(currentUser == null ? null : currentUser.userId());
-        boolean canDelete = isOwner || (currentUser != null && currentUser.isAdmin());
+        boolean isAdmin = currentUser != null && currentUser.isAdmin();
+        // 작성자 본인은 처리 완료된 문의를 수정·삭제할 수 없다(관리자는 완료 여부와 상관없이 삭제 가능).
+        boolean canDelete = isAdmin || (isOwner && inquiry.getStatus() == InquiryStatus.PENDING);
         return ResponseEntity.ok(
                 InquiryDetailResponse.from(inquiry, canViewContact(currentUser, isOwner), isOwner, canDelete));
     }

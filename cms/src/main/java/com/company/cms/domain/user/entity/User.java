@@ -17,6 +17,10 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseTimeEntity {
 
+    // 로그인 실패 시 안내 문구(예: "3/5회 실패")에도 같이 쓰므로, AuthService에서 매직넘버로
+    // 중복해서 5를 박아두지 않도록 여기서 상수로 관리한다.
+    public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "user_id")
@@ -79,7 +83,7 @@ public class User extends BaseTimeEntity {
 
     public void increaseFailedLoginAttempts() {
         this.failedLoginAttempts++;
-        if (this.failedLoginAttempts >= 5) {
+        if (this.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
             this.status = UserStatus.LOCKED;
         }
     }

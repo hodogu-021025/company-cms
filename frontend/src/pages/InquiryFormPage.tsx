@@ -166,7 +166,7 @@ export function InquiryFormPage() {
       <form onSubmit={handleSubmit} style={{ maxWidth: 900, margin: "40px auto", padding: "0 16px" }}>
         <h1 style={{ color: "var(--color-text)", marginBottom: 32 }}>문의하기</h1>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, marginBottom: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 24, marginBottom: 20 }}>
           <div>
             <label htmlFor="inquirerName" style={labelStyle}>
               이름<span style={requiredMark}>*</span>
