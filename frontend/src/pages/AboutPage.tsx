@@ -209,6 +209,34 @@ export function AboutPage() {
             />
           </div>
 
+          {/* 스크롤 유도 문구: 첫 화면에서만 보이고, 스크롤을 시작하면 사라진다 */}
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 28,
+              zIndex: 5,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: 6,
+              color: "rgba(255, 255, 255, 0.85)",
+              fontSize: 13,
+              fontWeight: 600,
+              letterSpacing: 0.5,
+              textShadow: "0 1px 8px rgba(0, 0, 0, 0.4)",
+              opacity: backendScrollY < 120 ? 1 : 0,
+              transform: backendScrollY < 120 ? "translateY(0)" : "translateY(12px)",
+              transition: "opacity 0.4s ease, transform 0.4s ease",
+              pointerEvents: "none",
+            }}
+          >
+            <span>스크롤을 내려 기술 스택을 살펴보세요</span>
+            <span style={{ fontSize: 20, lineHeight: 1, animation: "features-bounce 1.6s ease-in-out infinite" }}>↓</span>
+          </div>
+
           {sections.map((section, index) => {
             const isActive = activeIndex === index;
             const isExpanded = !!expanded[section.key];
@@ -385,7 +413,7 @@ export function AboutPage() {
                     alignItems: "center",
                     justifyContent: index === TYPEWRITER_SECTION_INDEX ? "flex-start" : "center",
                     textAlign: "center",
-                    padding: index === TYPEWRITER_SECTION_INDEX ? "15vh 24px 40px" : "40px 24px",
+                    padding: index === TYPEWRITER_SECTION_INDEX ? "15fvh 24px 40px" : "40px 24px",
                     // overflowY: "auto"를 쓰면 이 안의 콘텐츠(펼친 기술 스택 카드 포함)가 화면 높이를 살짝만
                     // 넘어도 마우스 휠 스크롤이 이 div에 먼저 먹혀버려서(스크롤 체이닝) 바깥의 커스텀 섹션
                     // 전환용 페이지 스크롤이 전혀 진행되지 않는다 - 화면이 멈춘 것처럼 보이는 원인이었다.
