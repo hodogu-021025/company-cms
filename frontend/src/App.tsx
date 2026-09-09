@@ -1,5 +1,5 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { AuthProvider } from "./auth/AuthContext";
+import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
 import { RequireAuth } from "./auth/RequireAuth";
 import { AboutPage } from "./pages/AboutPage";
@@ -21,7 +21,7 @@ import { PostWritePage } from "./pages/PostWritePage";
 import { PricingPage } from "./pages/PricingPage";
 import { SignupPage } from "./pages/SignupPage";
 import { InquiryAdminListPage } from "./pages/admin/InquiryAdminListPage";
-import { ThemeProvider } from "./theme/ThemeContext";
+import { ThemeProvider } from "./theme/ThemeProvider";
 
 function App() {
   return (

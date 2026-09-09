@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import companyLogo from "../image/company_logo.png";
 import companyName from "../image/company_name.png";
@@ -45,9 +45,10 @@ export function Header() {
   // 패널에 표시할 메뉴. hoveredMenu가 null이 돼도(마우스가 빠져나가도) 바로 비우지 않고
   // 마지막 내용을 유지해서, 닫히는 슬라이드 애니메이션 동안 내용이 먼저 사라지지 않게 한다.
   const [panelContent, setPanelContent] = useState<string | null>(null);
-  useEffect(() => {
-    if (hoveredMenu) setPanelContent(hoveredMenu);
-  }, [hoveredMenu]);
+  function openMenu(menu: string) {
+    setHoveredMenu(menu);
+    setPanelContent(menu);
+  }
 
   // 모바일 햄버거 메뉴 열림 상태. 데스크탑의 hover 메가메뉴는 터치 기기에서 의미가 없어서
   // 모바일에서는 이 상태로 여닫는 별도의 세로 드롭다운을 쓴다.
@@ -144,7 +145,7 @@ export function Header() {
         {/* '회사소개' 메뉴*/}
         <div
           style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => setHoveredMenu("about")}
+          onMouseEnter={() => openMenu("about")}
         >
           <Link
             to="/about"
@@ -215,7 +216,7 @@ export function Header() {
         {/* '문의하기' 메뉴 (구 '문의') */}
         <div
           style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => setHoveredMenu("inquiries")}
+          onMouseEnter={() => openMenu("inquiries")}
         >
           <Link
             to="/inquiries"

@@ -30,19 +30,26 @@ const tdStyle: CSSProperties = {
 
 export function InquiryAdminListPage() {
   const [status, setStatus] = useState<InquiryStatus | null>(null);
-  const [inquiries, setInquiries] = useState<InquirySummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // 어떤 필터로 받아온 결과인지(key)를 함께 저장해, "로딩 중"을 별도 state로 두지 않고
+  // 현재 필터와 결과의 key가 다르면 로딩 중으로 본다. 필터를 빠르게 바꿨을 때 늦게 도착한
+  // 이전 응답이 새 결과를 덮어쓰는 일도 cancelled 플래그로 막는다.
+  const [result, setResult] = useState<{ key: string; inquiries: InquirySummary[]; error: string | null } | null>(null);
+  const key = status ?? "ALL";
 
   useEffect(() => {
-    setLoading(true);
-    setError(null);
+    let cancelled = false;
     const query = status ? `?status=${status}` : "";
     apiJson<InquirySummary[]>(`/inquiries${query}`)
-      .then(setInquiries)
-      .catch(() => setError("문의 목록을 불러오지 못했습니다."))
-      .finally(() => setLoading(false));
-  }, [status]);
+      .then((inquiries) => !cancelled && setResult({ key, inquiries, error: null }))
+      .catch(() => !cancelled && setResult({ key, inquiries: [], error: "문의 목록을 불러오지 못했습니다." }));
+    return () => {
+      cancelled = true;
+    };
+  }, [status, key]);
+
+  const loading = result?.key !== key;
+  const inquiries = result?.inquiries ?? [];
+  const error = loading ? null : result?.error;
 
   return (
     <div>

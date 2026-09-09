@@ -54,9 +54,11 @@ export function PostListPage() {
   const { loading: authLoading, user } = useAuth();
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState<number | null>(null);
-  const [posts, setPosts] = useState<PostSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // 어떤 조건(카테고리·로그인 사용자)으로 받아온 결과인지 key를 함께 저장해, 현재 조건과 key가
+  // 다르면 로딩 중으로 본다. 별도 loading state를 effect 안에서 동기적으로 갱신하지 않아도 되고,
+  // 조건을 빠르게 바꿨을 때 늦게 도착한 이전 응답이 새 결과를 덮어쓰는 것도 cancelled로 막는다.
+  const [result, setResult] = useState<{ key: string; posts: PostSummary[]; error: string | null } | null>(null);
+  const key = `${categoryId ?? "ALL"}|${user?.userId ?? "anon"}`;
 
   useEffect(() => {
     // authLoading이 끝나기 전(=로그인 복원용 refresh 완료 전)에 조회하면
@@ -67,14 +69,19 @@ export function PostListPage() {
 
   useEffect(() => {
     if (authLoading) return;
-    setLoading(true);
-    setError(null);
+    let cancelled = false;
     const query = categoryId ? `?categoryId=${categoryId}` : "";
     apiJson<PostSummary[]>(`/posts${query}`)
-      .then(setPosts)
-      .catch(() => setError("게시글 목록을 불러오지 못했습니다."))
-      .finally(() => setLoading(false));
-  }, [categoryId, authLoading, user]);
+      .then((posts) => !cancelled && setResult({ key, posts, error: null }))
+      .catch(() => !cancelled && setResult({ key, posts: [], error: "게시글 목록을 불러오지 못했습니다." }));
+    return () => {
+      cancelled = true;
+    };
+  }, [categoryId, authLoading, key]);
+
+  const loading = authLoading || result?.key !== key;
+  const posts = result?.posts ?? [];
+  const error = loading ? null : result?.error;
 
   return (
     <div>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -62,24 +62,19 @@ function formatBytes(bytes: number): string {
 
 export function InquiryFormPage() {
   const { user } = useAuth();
-  const [form, setForm] = useState<InquiryFormFields>(EMPTY_FORM);
+  // 이 페이지는 RequireAuth 안에 있어 마운트 시점에 user가 항상 준비돼 있으므로, 가입 시 등록한
+  // 이름/이메일/연락처를 effect로 나중에 채우지 않고 초기 상태에서 바로 넣는다.
+  const [form, setForm] = useState<InquiryFormFields>(() =>
+    user
+      ? { ...EMPTY_FORM, inquirerName: user.fullName, email: user.email, phone: user.phoneNumber ?? "" }
+      : EMPTY_FORM,
+  );
   const [files, setFiles] = useState<File[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [inquiryId, setInquiryId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // 로그인한 유저는 가입 시 등록한 이름/이메일/연락처를 기본값으로 채워준다.
-  useEffect(() => {
-    if (!user) return;
-    setForm((prev) => ({
-      ...prev,
-      inquirerName: prev.inquirerName || user.fullName,
-      email: prev.email || user.email,
-      phone: prev.phone || user.phoneNumber || "",
-    }));
-  }, [user]);
 
   function updateField(field: keyof InquiryFormFields, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
