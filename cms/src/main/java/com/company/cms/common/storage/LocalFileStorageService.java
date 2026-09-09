@@ -39,6 +39,8 @@ public class LocalFileStorageService implements FileStorageService {
         Path targetPath = uploadDir.resolve(storedFilename);
 
         try (InputStream in = file.getInputStream()) {
+            // 기동 후 누군가(운영자 정리, 테스트 정리 등) 업로드 폴더를 지웠어도 저장이 실패하지 않게 매번 보장한다.
+            Files.createDirectories(uploadDir);
             Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             throw new UncheckedIOException("파일 저장에 실패했습니다.", e);

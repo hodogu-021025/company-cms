@@ -78,6 +78,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleUnexpected(Exception e) {
         if (e instanceof ErrorResponse errorResponse) {
             HttpStatusCode status = errorResponse.getStatusCode();
+            if (status.is5xxServerError()) {
+                log.error("스프링이 {}로 매핑한 예외", status, e);
+            }
             return respond(status, messageFor(status), null);
         }
         log.error("처리되지 않은 예외", e);

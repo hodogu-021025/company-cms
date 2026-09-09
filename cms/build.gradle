@@ -44,4 +44,7 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 테스트는 개발 DB가 아니라 company_cms_test를 쓴다(src/test/resources/application-test.yml).
+	// 로컬: local(비밀값) + test(DB 교체). CI: SPRING_PROFILES_ACTIVE=test 와 DB_* 환경변수로 대체.
+	systemProperty 'spring.profiles.active', System.getenv('SPRING_PROFILES_ACTIVE') ?: 'local,test'
 }

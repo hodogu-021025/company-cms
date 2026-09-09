@@ -10,9 +10,9 @@
 
 spring:
   datasource:
+    # 계정(username/password)은 여기서 덮어쓰지 않는다: 로컬은 application-local.yml, CI는 DB_USERNAME/DB_PASSWORD
+    # 환경변수가 application.yml의 플레이스홀더를 채운다. URL만 테스트 스키마로 바꾼다.
     url: ${DB_URL:jdbc:mysql://localhost:3306/company_cms_test?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul}
-    username: ${DB_USERNAME:cms_app}
-    password: ${DB_PASSWORD}
 
   jpa:
     show-sql: false
