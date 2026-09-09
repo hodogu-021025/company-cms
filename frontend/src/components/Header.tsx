@@ -6,6 +6,7 @@ import darkModeIcon from "../image/darkmode_logo.webp";
 import lightModeIcon from "../image/lightmode_logo.webp";
 import companyView from "../image/company_view-thumb.webp";
 import inquiriesLogo from "../image/inquiries_logo.webp";
+import functionLogo from "../image/function_logo.webp";
 import loginLogo from "../image/login_logo.webp";
 import { isAdmin, isEmployee, isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -555,6 +556,13 @@ export function Header() {
           {panelContent === "inquiries" && "문의"}
         </h3>
 
+        {panelContent === "features" && (
+          <img
+            src={functionLogo}
+            alt="기능 소개"
+            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
+          />
+        )}
         {panelContent === "about" && (
           <img
             src={companyView}
