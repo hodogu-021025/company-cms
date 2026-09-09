@@ -94,30 +94,37 @@ function monthlyPriceFor(plan: Plan, billing: Billing) {
   return Math.round((plan.price * (1 - YEARLY_DISCOUNT)) / 100) * 100;
 }
 
+// 두 버튼은 같은 너비로 두고, 뒤에 깔린 파란 pill(아래 thumb) 하나가 좌우로 미끄러지며 선택을 표시한다.
 const billingToggleButton = (active: boolean): CSSProperties => ({
-  padding: "8px 18px",
+  position: "relative",
+  zIndex: 1,
+  flex: "1 1 0",
+  padding: "8px 14px",
   fontSize: 14,
   fontWeight: 600,
   borderRadius: 999,
   border: "none",
   cursor: "pointer",
   color: active ? "var(--color-primary-text)" : "var(--color-text-muted)",
-  backgroundColor: active ? "var(--color-primary)" : "transparent",
-  transition: "background-color 0.2s, color 0.2s",
+  backgroundColor: "transparent",
+  transition: "color 0.25s ease",
   display: "flex",
   alignItems: "center",
+  justifyContent: "center",
   gap: 6,
+  whiteSpace: "nowrap",
 });
 
 export function PricingPage() {
   const { user, refreshUser } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [billing, setBilling] = useState<Billing>("monthly");
+  const [billing, setBilling] = useState<Billing>(() => (user?.billingCycle === "YEARLY" ? "yearly" : "monthly"));
 
   const member = !!user && isMember(user);
   const subscribed = !!user?.subscribed;
   const currentPlan: PlanId = user ? (user.plan.toLowerCase() as PlanId) : "free";
+  const currentBilling: Billing = user?.billingCycle === "YEARLY" ? "yearly" : "monthly";
 
   async function changeSubscription(plan: PlanId) {
     if (!user) return;
@@ -129,7 +136,7 @@ export function PricingPage() {
       } else {
         await apiJson<void>("/users/me/subscribe", {
           method: "POST",
-          body: JSON.stringify({ plan: plan.toUpperCase() }),
+          body: JSON.stringify({ plan: plan.toUpperCase(), billingCycle: billing === "yearly" ? "YEARLY" : "MONTHLY" }),
         });
       }
       await refreshUser();
@@ -152,9 +159,18 @@ export function PricingPage() {
       return <div style={disabledButton}>모든 기능 이용 가능</div>;
     }
     if (plan.id === currentPlan) {
-      return plan.id === "free" ? (
-        <div style={disabledButton}>현재 플랜</div>
-      ) : (
+      if (plan.id === "free") {
+        return <div style={disabledButton}>현재 플랜</div>;
+      }
+      // 같은 플랜이라도 토글로 다른 결제 주기를 골랐으면 주기 변경 버튼으로 바뀐다.
+      if (billing !== currentBilling) {
+        return (
+          <button type="button" onClick={() => changeSubscription(plan.id)} disabled={submitting} style={{ ...primaryButton, opacity: submitting ? 0.7 : 1 }}>
+            {submitting ? "처리 중..." : billing === "yearly" ? "연간 결제로 변경" : "월간 결제로 변경"}
+          </button>
+        );
+      }
+      return (
         <button type="button" onClick={() => changeSubscription("free")} disabled={submitting} style={{ ...secondaryButton, opacity: submitting ? 0.7 : 1 }}>
           {submitting ? "처리 중..." : "구독 해지하기"}
         </button>
@@ -183,14 +199,32 @@ export function PricingPage() {
           role="group"
           aria-label="결제 주기"
           style={{
-            display: "inline-flex",
+            position: "relative",
+            display: "flex",
+            width: 320,
+            maxWidth: "100%",
             padding: 4,
             marginBottom: 36,
             backgroundColor: "var(--color-button-bg)",
             border: "1px solid var(--color-border)",
             borderRadius: 999,
+            boxSizing: "border-box",
           }}
         >
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              top: 4,
+              bottom: 4,
+              left: 4,
+              width: "calc(50% - 4px)",
+              borderRadius: 999,
+              backgroundColor: "var(--color-primary)",
+              transform: billing === "yearly" ? "translateX(100%)" : "translateX(0)",
+              transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+            }}
+          />
           <button type="button" onClick={() => setBilling("monthly")} style={billingToggleButton(billing === "monthly")}>
             월간 결제
           </button>
@@ -255,7 +289,7 @@ export function PricingPage() {
                       whiteSpace: "nowrap",
                     }}
                   >
-                    {isCurrent ? "이용 중" : "가장 인기"}
+                    {isCurrent ? (plan.id === "free" ? "이용 중" : `이용 중 · ${currentBilling === "yearly" ? "연간" : "월간"}`) : "가장 인기"}
                   </span>
                 )}
 
