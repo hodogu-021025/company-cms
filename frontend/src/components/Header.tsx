@@ -49,6 +49,11 @@ export function Header() {
     setHoveredMenu(menu);
     setPanelContent(menu);
   }
+  // 세부 메뉴(기능소개/요금제/...)는 메가 패널이 거의 다 내려온 뒤에 나타나야 페이지 내용 위에
+  // 먼저 떠 보이지 않는다. 열릴 때만 살짝 늦추고, 마우스가 빠져나가 닫힐 때는 바로 사라진다.
+  const subMenuTransition = hoveredMenu
+    ? "opacity 0.3s ease 0.25s, transform 0.3s ease 0.25s"
+    : "opacity 0.25s ease, transform 0.25s ease";
 
   // 모바일 햄버거 메뉴 열림 상태. 데스크탑의 hover 메가메뉴는 터치 기기에서 의미가 없어서
   // 모바일에서는 이 상태로 여닫는 별도의 세로 드롭다운을 쓴다.
@@ -167,7 +172,7 @@ export function Header() {
               zIndex: 51,
               opacity: hoveredMenu === "features" ? 1 : 0,
               transform: hoveredMenu === "features" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: "opacity 0.5s ease, transform 0.5s ease",
+              transition: subMenuTransition,
               pointerEvents: hoveredMenu === "features" ? "auto" : "none",
             }}
           >
@@ -227,7 +232,7 @@ export function Header() {
               zIndex: 51,
               opacity: hoveredMenu === "pricing" ? 1 : 0,
               transform: hoveredMenu === "pricing" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: "opacity 0.5s ease, transform 0.5s ease",
+              transition: subMenuTransition,
               pointerEvents: hoveredMenu === "pricing" ? "auto" : "none",
             }}
           >
@@ -290,7 +295,7 @@ export function Header() {
               zIndex: 51,
               opacity: hoveredMenu === "about" ? 1 : 0,
               transform: hoveredMenu === "about" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: "opacity 0.5s ease, transform 0.5s ease",
+              transition: subMenuTransition,
               pointerEvents: hoveredMenu === "about" ? "auto" : "none",
             }}
           >
@@ -359,7 +364,7 @@ export function Header() {
               zIndex: 51,
               opacity: hoveredMenu === "inquiries" ? 1 : 0,
               transform: hoveredMenu === "inquiries" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: "opacity 0.5s ease, transform 0.5s ease",
+              transition: subMenuTransition,
               pointerEvents: hoveredMenu === "inquiries" ? "auto" : "none",
             }}
           >
@@ -502,8 +507,10 @@ export function Header() {
       </div>
 
       {/* 4. 확장 메가 메뉴 패널 (좌측에 소제목, '회사소개'는 그 아래에 사진 추가 노출)
-          hoveredMenu가 null이어도 언마운트하지 않고 opacity/transform만 토글해야
-          슬라이드다운 트랜지션이 재생된다 (조건부 렌더링이면 트랜지션 없이 바로 나타남/사라짐). */}
+          hoveredMenu가 null이어도 언마운트하지 않고 transform만 토글해야 슬라이드 트랜지션이 재생된다.
+          바깥 div는 헤더 바 바로 아래에서 시작하는 "클리핑 창"이다: 패널을 위로 올려둔 상태(-100%)에서
+          내려오게 하되 overflow:hidden으로 잘라내, 패널이 헤더 바 위로 겹쳐 보이지 않게 한다.
+          opacity 페이드는 쓰지 않는다 - 반투명해지는 동안 뒤 페이지 내용이 패널과 세부 메뉴에 비쳐 보였다. */}
       <div
         className="responsive-hide-mobile"
         style={{
@@ -511,19 +518,25 @@ export function Header() {
           top: "100%",
           left: 0,
           width: "100%",
+          paddingBottom: "20px", // 패널 아래 그림자가 잘리지 않을 여유
+          overflow: "hidden",
+          zIndex: 50,
+          pointerEvents: "none",
+        }}
+      >
+      <div
+        style={{
           backgroundColor: "var(--color-surface)",
           borderTop: "1px solid var(--color-border)",
           borderBottom: "1px solid var(--color-border)",
           boxShadow: "0 8px 16px rgba(0,0,0,0.03)",
-          zIndex: 50,
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
           gap: "16px",
           padding: "24px clamp(16px, 4vw, 200px)", // 헤더의 좌우 여백과 맞춰 소제목이 로고 라인에 정렬되도록 설정
-          opacity: hoveredMenu ? 1 : 0,
-          transform: hoveredMenu ? "translateY(0)" : "translateY(-12px)",
-          transition: "opacity 0.5s ease, transform 0.5s ease",
+          transform: hoveredMenu ? "translateY(0)" : "translateY(calc(-100% - 20px))",
+          transition: "transform 0.5s ease",
           pointerEvents: hoveredMenu ? "auto" : "none",
         }}
       >
@@ -556,6 +569,7 @@ export function Header() {
             style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
           />
         )}
+      </div>
       </div>
 
       {/* 4-1. 모바일 드롭다운 메뉴: 햄버거 버튼으로 여닫는다. 데스크탑 메가메뉴와 달리
