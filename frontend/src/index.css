@@ -51,6 +51,20 @@ body {
   }
 }
 
+/* 줄이 그어진 원래 가격이 큰 글씨에서 작아지며 위로 올라가고 회색이 된다 */
+@keyframes pricing-old-price {
+  from {
+    font-size: 32px;
+    color: var(--color-text);
+    transform: translateY(0);
+  }
+  to {
+    font-size: 15px;
+    color: var(--color-text-muted);
+    transform: translateY(-2px);
+  }
+}
+
 @keyframes pricing-fade-up {
   from {
     opacity: 0;
