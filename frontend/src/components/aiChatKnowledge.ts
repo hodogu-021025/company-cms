@@ -2,8 +2,10 @@
 //  - 동의어 사전으로 표현을 통일한 뒤(플랜/구독 → 요금제 등) 규칙별 키워드 점수를 매긴다.
 //  - 직전 대화 주제를 기억해 "그건 얼마야?" 같은 후속 질문을 같은 주제 안에서 먼저 찾는다.
 //  - 로그인한 사용자에게는 실제 요금제·문의 현황을 답한다.
+//  - 관리자가 화면에서 등록한 답변 규칙(setCustomRules)은 코드 규칙보다 먼저 검사해 배포 없이 답을 늘릴 수 있다.
 //  - 어떤 규칙에도 걸리지 않으면 unanswered 를 표시해 위젯이 서버에 질문을 남기게 한다.
 // 나중에 실제 LLM API 를 붙일 때는 answerQuestion() 만 서버 호출로 바꾸면 위젯 UI 는 그대로 쓸 수 있다.
+import type { ChatFaqRule } from "../api/chat";
 import { apiJson } from "../api/client";
 import type { CurrentUser, InquirySummary } from "../api/types";
 import { INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
@@ -14,7 +16,9 @@ export interface ChatLink {
   to: string;
 }
 
+// 관리자 등록 규칙의 주제는 "faq-<id>"
 export type Topic =
+  | `faq-${number}`
   | "greeting"
   | "features"
   | "nlq"
@@ -416,6 +420,31 @@ const RULES: Rule[] = [
 
 const RULE_BY_TOPIC = new Map(RULES.map((rule) => [rule.topic, rule]));
 
+// 관리자가 등록한 규칙. 위젯이 처음 열릴 때 서버에서 받아 넣는다. 관리자가 일부러 만든 답이므로
+// 코드 규칙과 점수가 같으면 이쪽이 이기도록 앞에 둔다.
+let customRules: Rule[] = [];
+
+export function setCustomRules(rules: ChatFaqRule[]) {
+  customRules = rules
+    .filter((rule) => rule.active && rule.keywords.length > 0)
+    .map((rule) => ({
+      topic: `faq-${rule.id}` as const,
+      keywords: rule.keywords,
+      reply: {
+        text: rule.answer,
+        links: rule.linkLabel && rule.linkTo ? [{ label: rule.linkLabel, to: rule.linkTo }] : undefined,
+      },
+    }));
+}
+
+function allRules(): Rule[] {
+  return customRules.length > 0 ? [...customRules, ...RULES] : RULES;
+}
+
+function ruleByTopic(topic: Topic): Rule | undefined {
+  return RULE_BY_TOPIC.get(topic) ?? customRules.find((rule) => rule.topic === topic);
+}
+
 function keywordWeight(keyword: Keyword): number {
   if (typeof keyword !== "string") return keyword.weight;
   // 긴 표현일수록 우연히 걸릴 확률이 낮으므로 더 믿는다
@@ -443,7 +472,7 @@ function score(rule: Rule, question: string, previousTopic: Topic | null): numbe
 export function matchTopic(question: string, ctx: ChatContext): Topic | null {
   const q = canonicalize(question);
   let best: { topic: Topic; score: number } | null = null;
-  for (const rule of RULES) {
+  for (const rule of allRules()) {
     const s = score(rule, q, ctx.previousTopic);
     if (s > 0 && (best === null || s > best.score)) best = { topic: rule.topic, score: s };
   }
@@ -455,7 +484,8 @@ export function matchTopic(question: string, ctx: ChatContext): Topic | null {
 export async function findReply(question: string, ctx: ChatContext): Promise<BotReply> {
   const topic = matchTopic(question, ctx);
   if (!topic) return FALLBACK_REPLY;
-  const rule = RULE_BY_TOPIC.get(topic)!;
+  const rule = ruleByTopic(topic);
+  if (!rule) return FALLBACK_REPLY;
   const reply = typeof rule.reply === "function" ? await rule.reply(ctx) : rule.reply;
   return { ...reply, topic };
 }

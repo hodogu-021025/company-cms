@@ -469,7 +469,7 @@ export function Header() {
                     계정 관리
                   </Link>
                   <Link to="/admin/chat-questions" onClick={closeMobileMenu} style={mobileLinkStyle}>
-                    챗봇 질문
+                    챗봇 관리
                   </Link>
                 </>
               )}

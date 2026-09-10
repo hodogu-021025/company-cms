@@ -45,6 +45,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/*").permitAll()
                         // 챗봇 미응답 질문 보고: 비회원도 챗봇을 쓰므로 로그인 없이 허용
                         .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/chat/rules").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { reportUnansweredQuestion } from "../api/chat";
+import { fetchChatRules, reportUnansweredQuestion } from "../api/chat";
 import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.png";
-import { OPENING_REPLY, answerQuestion, type BotReply, type Topic } from "./aiChatKnowledge";
+import { OPENING_REPLY, answerQuestion, setCustomRules, type BotReply, type Topic } from "./aiChatKnowledge";
 
 interface Message {
   id: number;
@@ -43,6 +43,8 @@ export function AiChatWidget() {
   const { user } = useAuth();
   // 직전 답변의 주제. "그건 얼마야?"처럼 주어가 빠진 후속 질문을 같은 주제로 이어 주기 위해 기억한다.
   const previousTopicRef = useRef<Topic | null>(null);
+  // 관리자 등록 규칙은 패널을 처음 열 때 한 번만 받는다 (채팅을 안 여는 방문자에게는 요청을 보내지 않는다)
+  const rulesRequestedRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -81,6 +83,14 @@ export function AiChatWidget() {
     }
     setClosing(false);
     setOpen(true);
+    if (!rulesRequestedRef.current) {
+      rulesRequestedRef.current = true;
+      fetchChatRules()
+        .then(setCustomRules)
+        .catch(() => {
+          // 규칙을 못 받아도 코드에 든 기본 규칙으로 계속 답한다
+        });
+    }
   }
 
   function closePanel() {

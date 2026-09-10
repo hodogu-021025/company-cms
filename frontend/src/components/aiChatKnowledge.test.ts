@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser, InquirySummary } from "../api/types";
-import { OPENING_REPLY, canonicalize, findReply, matchTopic, type ChatContext, type Topic } from "./aiChatKnowledge";
+import { OPENING_REPLY, canonicalize, findReply, matchTopic, setCustomRules, type ChatContext, type Topic } from "./aiChatKnowledge";
 
 vi.mock("../api/client", () => ({ apiJson: vi.fn() }));
 import { apiJson } from "../api/client";
@@ -119,6 +119,27 @@ describe("findReply", () => {
     expect(reply.text).toContain("답변 완료 1건 · 대기 중 1건");
     expect(reply.text).toContain('"두 번째 문의"는 대기중');
     expect(reply.links?.map((l) => l.to)).toContain("/inquiries/2");
+  });
+
+  it("관리자가 등록한 규칙은 코드 규칙보다 먼저 걸리고, 비활성 규칙은 무시한다", async () => {
+    setCustomRules([
+      { id: 5, keywords: ["세금계산서", "계산서"], answer: "마이페이지에서 발행돼요.", linkLabel: "마이페이지", linkTo: "/mypage", active: true, updatedAt: "" },
+      { id: 6, keywords: ["환불"], answer: "관리자 환불 안내", linkLabel: null, linkTo: null, active: true, updatedAt: "" },
+      { id: 7, keywords: ["배송"], answer: "비활성 답변", linkLabel: null, linkTo: null, active: false, updatedAt: "" },
+    ]);
+    try {
+      expect(matchTopic("세금계산서 발행 되나요?", anonymous)).toBe("faq-5");
+      const reply = await findReply("계산서 주세요", anonymous);
+      expect(reply.text).toBe("마이페이지에서 발행돼요.");
+      expect(reply.links).toEqual([{ label: "마이페이지", to: "/mypage" }]);
+      expect(reply.topic).toBe("faq-5");
+      // 코드의 cancel 규칙에도 "환불"이 있지만 관리자 규칙이 이긴다
+      expect(matchTopic("환불 돼요?", anonymous)).toBe("faq-6");
+      expect(matchTopic("배송 되나요?", anonymous)).toBeNull();
+    } finally {
+      setCustomRules([]);
+    }
+    expect(matchTopic("환불 돼요?", anonymous)).toBe("cancel");
   });
 
   it("문의 조회에 실패하면 My 문의 페이지로 안내한다", async () => {
