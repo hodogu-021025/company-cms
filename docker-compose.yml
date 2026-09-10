@@ -1,0 +1,48 @@
+# 전체 스택을 컨테이너로 띄운다: nginx(프론트 + /api 프록시) → Spring Boot.
+# DB는 컨테이너가 아니라 Aiven(관리형 MySQL)을 그대로 쓴다 — 두 작업 PC와 같은 데이터를 공유하기 위해서다.
+#
+#   1) cp .env.example .env  후 값 채우기 (.env는 gitignore 대상, 비밀값이 들어간다)
+#   2) docker compose up --build -d
+#   3) http://localhost (HTTP_PORT를 바꿨으면 그 포트)
+#
+# 컨테이너 안의 Spring은 SPRING_PROFILES_ACTIVE=prod 로 뜬다 (cms/Dockerfile). 즉 application-local.yml은
+# 전혀 읽지 않고, 아래 environment / .env 의 환경변수만으로 설정된다.
+
+# 컨테이너/볼륨/네트워크 이름의 접두어. 지정하지 않으면 폴더명(project)이 쓰인다.
+name: company-cms
+
+services:
+  backend:
+    build: ./cms
+    # CI(.github/workflows/ci.yml)가 master 푸시마다 같은 이름으로 GHCR에 올린다. 로컬에서는
+    # `up --build`로 직접 빌드해 이 이름을 붙이고, 서버에서는 build 없이 `pull`만 해서 쓴다.
+    # IMAGE_TAG로 특정 커밋(sha-xxxxxxx)을 고정할 수 있다.
+    image: ghcr.io/hodogu-021025/company-cms-backend:${IMAGE_TAG:-latest}
+    env_file: .env
+    environment:
+      # 브라우저는 nginx(같은 오리진)를 통해서만 API를 부르므로 보통 사이트 주소 하나면 된다.
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
+      # refreshToken 쿠키의 Secure 플래그. 로컬 HTTP 검증은 false, 실제 운영(HTTPS)은 true.
+      APP_COOKIE_SECURE: ${APP_COOKIE_SECURE:-false}
+    volumes:
+      - uploads:/var/lib/company-cms/uploads
+    # 8080은 compose 내부 네트워크에서만 열린다. 외부 진입점은 frontend(nginx) 하나뿐이다.
+    expose:
+      - "8080"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      # nginx 설정(deploy/nginx.conf)이 frontend/ 밖에 있어서 컨텍스트가 저장소 루트다. 루트 .dockerignore 참고.
+      context: .
+      dockerfile: frontend/Dockerfile
+    image: ghcr.io/hodogu-021025/company-cms-frontend:${IMAGE_TAG:-latest}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  # 첨부파일 저장소. 컨테이너를 지워도(down) 볼륨은 남는다. 완전히 지우려면 docker compose down -v.
+  uploads:

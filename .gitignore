@@ -1,1 +1,4 @@
 .claude/
+
+# docker compose 환경변수 (DB 비밀번호, JWT 시크릿 등). 템플릿은 .env.example.
+.env

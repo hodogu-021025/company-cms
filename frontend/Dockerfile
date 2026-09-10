@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+#
+# 프론트엔드(React/Vite) + nginx 이미지. 빌드 컨텍스트는 **저장소 루트**다 (docker-compose.yml 참고) —
+# nginx 설정(deploy/nginx.conf)이 frontend/ 바깥에 있기 때문이다. 루트 .dockerignore가 frontend/와
+# deploy/nginx.conf만 컨텍스트에 남긴다.
+#
+#   1) build   : Node 24로 `npm run build` (tsc -b && vite build) → dist/
+#   2) runtime : nginx가 dist/를 서빙하고 /api/는 backend 컨테이너로 프록시한다.
+
+FROM node:24-alpine AS build
+WORKDIR /app
+
+COPY frontend/package.json frontend/package-lock.json ./
+# npm 캐시 마운트: 이미지에는 남지 않고 다음 빌드에서 재사용된다.
+RUN --mount=type=cache,target=/root/.npm npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+FROM nginx:1.27-alpine
+# 기본 설정을 우리 것으로 교체한다 (server 블록 하나).
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 80

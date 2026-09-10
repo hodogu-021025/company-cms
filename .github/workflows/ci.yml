@@ -77,3 +77,60 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  # 테스트를 통과한 커밋만 이미지로 만든다. PR에서는 Dockerfile이 깨지지 않았는지 빌드만 확인하고,
+  # master 푸시에서만 GHCR(ghcr.io/<owner>/company-cms-*)에 푸시한다.
+  # 태그: latest(master 최신) + sha-<커밋 7자리>(특정 커밋으로 롤백할 때).
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            context: cms
+            dockerfile: cms/Dockerfile
+          - name: frontend
+            # nginx 설정(deploy/nginx.conf)이 frontend/ 밖에 있어서 컨텍스트가 저장소 루트다 (docker-compose.yml과 동일).
+            context: .
+            dockerfile: frontend/Dockerfile
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          # GHCR 이미지 이름은 소문자여야 한다. github.repository_owner가 대문자를 포함해도 안전하게 소문자로 만든다.
+          images: ghcr.io/${{ github.repository_owner }}/company-cms-${{ matrix.name }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,prefix=sha-
+
+      - name: Build (and push on master)
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # GitHub Actions 캐시에 레이어를 저장해 다음 빌드에서 Gradle/npm 의존성 레이어를 재사용한다.
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }},mode=max

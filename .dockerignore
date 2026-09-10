@@ -1,0 +1,12 @@
+# 저장소 루트를 컨텍스트로 쓰는 것은 frontend/Dockerfile뿐이다 (deploy/nginx.conf가 필요해서).
+# 화이트리스트 방식: 전부 제외한 뒤 필요한 것만 되살린다. 백엔드(cms/)는 자기 디렉터리를 컨텍스트로 쓴다.
+*
+!frontend/
+!deploy/nginx.conf
+
+# frontend/ 안에서도 빌드 산출물과 로컬 파일은 보내지 않는다 (컨테이너 안에서 npm ci / build 한다).
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/.env
+frontend/.env.*

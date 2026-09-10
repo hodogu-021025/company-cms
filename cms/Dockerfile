@@ -1,0 +1,62 @@
+# syntax=docker/dockerfile:1
+#
+# 백엔드(Spring Boot) 이미지. 빌드 컨텍스트는 cms/ 디렉터리다 (docker-compose.yml 참고).
+#
+#   1) build   : JDK 21 + Gradle 래퍼로 bootJar 생성. 테스트는 CI(.github/workflows/ci.yml)가
+#                별도 MySQL로 이미 돌리므로 여기서는 생략한다 (-x test).
+#   2) extract : 실행 가능 jar를 Spring Boot 레이어(의존성 / 로더 / 애플리케이션)로 풀어놓는다.
+#                코드만 바뀌면 의존성 레이어는 캐시가 살아 있어 재빌드·재배포가 빨라진다.
+#   3) runtime : JRE만 든 작은 이미지에서 non-root로 실행.
+
+FROM eclipse-temurin:21-jdk AS build
+WORKDIR /workspace
+
+# 의존성 해석에 필요한 파일만 먼저 복사해서, 소스가 바뀌어도 Gradle 배포판 다운로드 레이어는 재사용한다.
+COPY gradlew build.gradle settings.gradle ./
+COPY gradle gradle
+# git 인덱스에 실행 비트가 빠져 있어도 상관없도록 명시적으로 켠다.
+RUN chmod +x gradlew && ./gradlew --no-daemon --version
+
+COPY src src
+# ~/.gradle 캐시 마운트: 이미지에는 남지 않고 호스트의 BuildKit 캐시에만 남아 다음 빌드에서 재사용된다.
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew --no-daemon bootJar -x test
+
+FROM eclipse-temurin:21-jre-alpine AS extract
+WORKDIR /app
+# bootJar 태스크만 실행했으므로 build/libs에는 실행 가능 jar 하나만 있다 (-plain.jar 없음).
+COPY --from=build /workspace/build/libs/*.jar app.jar
+RUN java -Djarmode=tools -jar app.jar extract --layers --destination extracted
+
+# alpine 기반 JRE: 우분투 기반보다 이미지가 절반 이하라 GHCR 푸시/서버 pull이 빠르다.
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+# 업로드 파일은 컨테이너가 교체돼도 남아야 하므로 볼륨으로 뺀다 (application-prod.yml의 FILE_UPLOAD_DIR 기본값과 동일).
+# TZ: JVM 기본 시간대. 로컬 PC(KST)에서 기록되던 시각과 같은 기준을 유지한다. alpine은 tzdata를 따로 넣어야 한다.
+ENV SPRING_PROFILES_ACTIVE=prod \
+    FILE_UPLOAD_DIR=/var/lib/company-cms/uploads \
+    TZ=Asia/Seoul \
+    JAVA_OPTS=""
+
+RUN apk add --no-cache tzdata \
+    && addgroup -S app && adduser -S -G app -h /app -s /sbin/nologin app \
+    && mkdir -p /var/lib/company-cms/uploads \
+    && chown -R app:app /var/lib/company-cms /app
+
+# 변경 빈도가 낮은 레이어부터 복사해야 Docker 레이어 캐시 효과가 난다.
+COPY --from=extract --chown=app:app /app/extracted/dependencies/ ./
+COPY --from=extract --chown=app:app /app/extracted/spring-boot-loader/ ./
+COPY --from=extract --chown=app:app /app/extracted/snapshot-dependencies/ ./
+COPY --from=extract --chown=app:app /app/extracted/application/ ./
+
+USER app
+VOLUME ["/var/lib/company-cms/uploads"]
+EXPOSE 8080
+
+# busybox nc로 포트만 확인한다 (DB를 건드리는 HTTP 요청은 헬스체크마다 쿼리를 날리게 되므로 피한다).
+# Spring Boot는 컨텍스트 초기화가 끝난 뒤에야 8080을 열기 때문에 "포트가 열렸다 = 요청 받을 준비가 됐다"로 봐도 된다.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=60s --retries=5 \
+    CMD nc -z 127.0.0.1 8080 || exit 1
+
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
