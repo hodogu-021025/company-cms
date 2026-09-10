@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
+import { AdminMenu } from "./AdminMenu";
 import companyName from "../image/company_name.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
 import lightModeIcon from "../image/lightmode_logo.webp";
@@ -398,19 +399,8 @@ export function Header() {
       <div className="responsive-hide-mobile" style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {user ? (
           <>
-            {isAdmin(user) && (
-              <Link
-                to="/admin/inquiries"
-                style={{
-                  fontSize: "14px",
-                  color: "var(--color-text-muted)",
-                  textDecoration: "none",
-                  fontWeight: 500,
-                }}
-              >
-                문의 관리
-              </Link>
-            )}
+            {/* 관리자: "관리 ▾" 드롭다운(문의 관리 / 계정 관리) */}
+            {isAdmin(user) && <AdminMenu />}
             <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600 }}>
               {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
             </span>
@@ -648,9 +638,14 @@ export function Header() {
           {user ? (
             <>
               {isAdmin(user) && (
-                <Link to="/admin/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
-                  문의 관리
-                </Link>
+                <>
+                  <Link to="/admin/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
+                    문의 관리
+                  </Link>
+                  <Link to="/admin/users" onClick={closeMobileMenu} style={mobileLinkStyle}>
+                    계정 관리
+                  </Link>
+                </>
               )}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
                 <span style={{ fontSize: "15px", color: "var(--color-text)", fontWeight: 600 }}>

@@ -112,7 +112,7 @@ export function AiChatWidget() {
       {(open || closing) && (
         <div
           role="dialog"
-          aria-label="STAR AI 채팅"
+          aria-label="STAR ChatBot 채팅"
           className={`ai-chat-panel${closing ? " ai-chat-panel--closing" : ""}`}
           // 닫힘 애니메이션이 끝나면 그제야 DOM 에서 뺀다 (reduced-motion 에서도 아주 짧은 애니메이션이 끝나며 발생).
           onAnimationEnd={(e) => {
@@ -148,10 +148,10 @@ export function AiChatWidget() {
           >
             <img src={aiIcon} alt="" width={30} height={30} style={{ display: "block" }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>STAR AI</div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>STAR ChatBot (Demo)</div>
               <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
                 <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", backgroundColor: "#22c55e", marginRight: 5 }} />
-                온라인 · 데모(규칙 기반 답변)
+                온라인
               </div>
             </div>
             <button
@@ -285,8 +285,8 @@ export function AiChatWidget() {
       <button
         type="button"
         onClick={() => (open ? closePanel() : openPanel())}
-        aria-label={open ? "STAR AI 채팅 닫기" : "STAR AI에게 물어보기"}
-        title={open ? "닫기" : "STAR AI에게 물어보기"}
+        aria-label={open ? "STAR ChatBot 채팅 닫기" : "STAR ChatBot에게 물어보기"}
+        title={open ? "닫기" : "STAR ChatBot에게 물어보기"}
         aria-expanded={open}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}

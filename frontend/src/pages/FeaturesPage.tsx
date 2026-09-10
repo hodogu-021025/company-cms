@@ -287,11 +287,11 @@ function ChatMockup() {
   });
   return (
     <div style={{ ...mockupFrame, display: "flex", flexDirection: "column", gap: 10 }}>
-      <Reveal from="right" delay={200} style={bubble(true)}>지난달 이탈률이 가장 높았던 요금제는?</Reveal>
+      <Reveal from="right" delay={200} style={bubble(true)}>지난달 가장 많이 성장한 요금제는?</Reveal>
       <Reveal from="left" delay={500} style={bubble(false)}>
-        Lite 플랜이 <b>7.8%</b>로 가장 높았어요. 주로 가입 2주차에 이탈이 집중돼 있고, 리포트 기능을 한 번도 안 쓴 사용자가 대부분입니다.
+        Pro 플랜이 <b>+23%</b>로 가장 많이 늘었어요. 주로 리포트 기능을 써 본 사용자가 업그레이드했고, 만족도 점수도 평균 4.7점입니다.
       </Reveal>
-      <Reveal from="right" delay={800} style={bubble(true)}>그 사용자들한테 보낼 리포트 초안 만들어줘</Reveal>
+      <Reveal from="right" delay={800} style={bubble(true)}>그 사용자들한테 보낼 감사 메시지 초안 만들어줘</Reveal>
     </div>
   );
 }

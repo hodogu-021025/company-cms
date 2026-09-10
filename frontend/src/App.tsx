@@ -9,6 +9,7 @@ import { ThemeProvider } from "./theme/ThemeProvider";
 import { LogoLoader } from "./components/LogoLoader";
 import { InquiryFloatingButton } from "./components/InquiryFloatingButton";
 import { AiChatWidget } from "./components/AiChatWidget";
+import { CustomCursor } from "./components/CustomCursor";
 // 첫 화면(HomePage)만 메인 번들에 두고 나머지 페이지는 라우트에 처음 진입할 때 내려받는다.
 // 페이지 파일들이 named export라 React.lazy가 요구하는 default export 형태로 감싼다.
 function lazyPage<T extends Record<string, ComponentType<object>>>(
@@ -37,6 +38,7 @@ const InquiryEditPage = lazyPage(() => import("./pages/InquiryEditPage"), "Inqui
 const InquiryDetailPage = lazyPage(() => import("./pages/InquiryDetailPage"), "InquiryDetailPage");
 const InquiryAdminListPage = lazyPage(() => import("./pages/admin/InquiryAdminListPage"), "InquiryAdminListPage");
 const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
+const UserAdminPage = lazyPage(() => import("./pages/admin/UserAdminPage"), "UserAdminPage");
 
 function authed(page: ReactNode) {
   return <RequireAuth>{page}</RequireAuth>;
@@ -45,6 +47,8 @@ function authed(page: ReactNode) {
 function App() {
   return (
     <ThemeProvider>
+      {/* 로고 모양 커스텀 커서 (마우스 기기에서만) */}
+      <CustomCursor />
       <AuthProvider>
         <BrowserRouter>
           {/* 오른쪽 위 고정 버튼들(위: 문의/답변 알림, 아래: STAR AI 채팅): 모든 페이지에서 보인다.
@@ -73,6 +77,14 @@ function App() {
               <Route path="/inquiries/list" element={<InquiryListPage />} />
               <Route path="/inquiries/:id/edit" element={authed(<InquiryEditPage />)} />
               <Route path="/inquiries/:id" element={<InquiryDetailPage />} />
+              <Route
+                path="/admin/users"
+                element={
+                  <RequireAdmin>
+                    <UserAdminPage />
+                  </RequireAdmin>
+                }
+              />
               <Route
                 path="/admin/inquiries"
                 element={
