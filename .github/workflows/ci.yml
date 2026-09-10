@@ -134,6 +134,10 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           # amd64: 로컬 PC·일반 VPS, arm64: Oracle Cloud Always Free의 Ampere A1 VM.
           platforms: linux/amd64,linux/arm64
+          # 프론트엔드 번들에 들어가는 공개 설정값. 저장소 Variables 에 VITE_KAKAO_MAP_KEY 를 두면 카카오맵이 켜진다.
+          # (backend 이미지는 이 ARG 를 선언하지 않아 무시된다.)
+          build-args: |
+            VITE_KAKAO_MAP_KEY=${{ vars.VITE_KAKAO_MAP_KEY }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # GitHub Actions 캐시에 레이어를 저장해 다음 빌드에서 Gradle/npm 의존성 레이어를 재사용한다.
