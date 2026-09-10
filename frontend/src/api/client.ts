@@ -107,7 +107,15 @@ export async function apiJson<T>(path: string, options: RequestInit = {}): Promi
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const response = await apiFetch(path);
   if (!response.ok) {
-    throw new ApiError(`파일을 다운로드하지 못했습니다. (${response.status})`, response.status);
+    // 서버가 이유를 보내주면(권한 없음 / 파일 없음 등) 그대로 보여준다
+    let message = `파일을 다운로드하지 못했습니다. (${response.status})`;
+    try {
+      const body = (await response.json()) as ApiErrorBody;
+      if (body.message) message = body.message;
+    } catch {
+      // 본문이 JSON이 아니면 기본 메시지
+    }
+    throw new ApiError(message, response.status);
   }
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);

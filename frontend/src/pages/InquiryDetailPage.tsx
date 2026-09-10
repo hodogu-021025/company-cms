@@ -72,8 +72,9 @@ export function InquiryDetailPage() {
   async function handleDownload(attachmentId: number, filename: string) {
     try {
       await downloadFile(`/inquiry-attachments/${attachmentId}/download`, filename);
-    } catch {
-      setError("본인이 등록한 문의의 첨부파일만 다운로드할 수 있습니다.");
+    } catch (err) {
+      // 권한 없음(403)과 파일 없음(404)을 구분해서 서버 메시지를 그대로 보여준다
+      setError(err instanceof ApiError ? err.message : "파일을 다운로드하지 못했습니다.");
     }
   }
 
