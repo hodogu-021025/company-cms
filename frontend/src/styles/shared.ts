@@ -1,0 +1,59 @@
+import type { CSSProperties } from "react";
+
+// 페이지마다 복붙돼 있던 공용 스타일. 색은 전부 index.css 의 테마 변수를 쓴다.
+
+// 폼 라벨
+export const labelStyle: CSSProperties = {
+  display: "block",
+  fontSize: 13,
+  fontWeight: 600,
+  color: "var(--color-text-muted)",
+  marginBottom: 6,
+};
+
+// 기본 입력창 (로그인·회원가입·게시글 작성·마이페이지)
+export const inputStyle: CSSProperties = {
+  display: "block",
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "10px 12px",
+  fontSize: 14,
+  color: "var(--color-text)",
+  backgroundColor: "var(--color-bg)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 8,
+  outline: "none",
+  transition: "border-color 0.2s",
+};
+
+// 여백이 넓은 입력창 (문의 등록·수정 폼)
+export const largeInputStyle: CSSProperties = {
+  ...inputStyle,
+  padding: "12px 14px",
+  borderRadius: 10,
+};
+
+// 내용을 담는 패널 카드 (상세·마이페이지)
+export const panelCardStyle: CSSProperties = {
+  padding: 24,
+  backgroundColor: "var(--color-surface)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 12,
+};
+
+// 목록의 항목 카드 (<Link>에 씀)
+export const linkCardStyle: CSSProperties = {
+  display: "block",
+  padding: "18px 20px",
+  backgroundColor: "var(--color-surface)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 12,
+  textDecoration: "none",
+};
+
+// 커서를 올리면 테두리·그림자가 바뀌는 목록 카드 (게시판)
+export const hoverLinkCardStyle: CSSProperties = {
+  ...linkCardStyle,
+  color: "inherit",
+  transition: "border-color 0.2s, box-shadow 0.2s",
+};

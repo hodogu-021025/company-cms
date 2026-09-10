@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { formatBytes } from "../lib/format";
+import { labelStyle as sharedLabelStyle, largeInputStyle } from "../styles/shared";
 
 interface InquiryFormFields {
   inquirerName: string;
@@ -22,27 +24,8 @@ const EMPTY_FORM: InquiryFormFields = {
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
-const labelStyle: CSSProperties = {
-  display: "block",
-  fontSize: 13,
-  fontWeight: 600,
-  color: "var(--color-text-muted)",
-  marginBottom: 8,
-};
-
-const inputStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "12px 14px",
-  fontSize: 14,
-  color: "var(--color-text)",
-  backgroundColor: "var(--color-bg)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 10,
-  outline: "none",
-  transition: "border-color 0.2s",
-};
+const labelStyle: CSSProperties = { ...sharedLabelStyle, marginBottom: 8 };
+const inputStyle = largeInputStyle;
 
 const requiredMark: CSSProperties = { color: "var(--color-danger)", marginLeft: 2 };
 
@@ -54,11 +37,6 @@ const readOnlyInputStyle: CSSProperties = {
   cursor: "not-allowed",
 };
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-}
 
 export function InquiryFormPage() {
   const { user } = useAuth();

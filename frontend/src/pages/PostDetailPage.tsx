@@ -4,6 +4,7 @@ import { ApiError, apiJson, downloadFile } from "../api/client";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { formatBytes } from "../lib/format";
 
 import { LogoLoader } from "../components/LogoLoader";
 const actionButtonStyle: CSSProperties = {
@@ -18,11 +19,6 @@ const actionButtonStyle: CSSProperties = {
   textDecoration: "none",
 };
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-}
 
 export function PostDetailPage() {
   const { id } = useParams<{ id: string }>();

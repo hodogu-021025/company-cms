@@ -1,32 +1,13 @@
-import { useState, type CSSProperties, type FocusEvent, type FormEvent } from "react";
+import { useState, type FocusEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { inputStyle, labelStyle } from "../styles/shared";
 import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
 import logoIcon from "../image/company_logo.webp";
 
-const inputStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  padding: "10px 12px",
-  fontSize: 14,
-  color: "var(--color-text)",
-  backgroundColor: "var(--color-bg)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 8,
-  outline: "none",
-  transition: "border-color 0.2s",
-};
-
-const labelStyle: CSSProperties = {
-  display: "block",
-  fontSize: 13,
-  fontWeight: 600,
-  color: "var(--color-text-muted)",
-  marginBottom: 6,
-};
 
 export function SignupPage() {
   const { login } = useAuth();

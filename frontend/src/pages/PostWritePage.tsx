@@ -1,28 +1,11 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { Category, PostDetailResponse, PostStatus } from "../api/types";
 import { Header } from "../components/Header";
+import { inputStyle, labelStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
-const labelStyle: CSSProperties = {
-  display: "block",
-  fontSize: 13,
-  fontWeight: 600,
-  color: "var(--color-text-muted)",
-  marginBottom: 6,
-};
-
-const inputStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  padding: "10px 12px",
-  fontSize: 14,
-  color: "var(--color-text)",
-  backgroundColor: "var(--color-bg)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 8,
-};
 
 export function PostWritePage() {
   const { id } = useParams<{ id: string }>();

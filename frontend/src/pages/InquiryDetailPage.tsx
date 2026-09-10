@@ -1,33 +1,14 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
-import { isEmployee, type InquiryDetailResponse, type InquiryStatus } from "../api/types";
+import { isEmployee, type InquiryDetailResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
+import { formatBytes } from "../lib/format";
+import { panelCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
-const STATUS_LABEL: Record<InquiryStatus, string> = {
-  PENDING: "대기중",
-  COMPLETED: "완료",
-};
-
-const STATUS_COLOR: Record<InquiryStatus, string> = {
-  PENDING: "var(--color-danger)",
-  COMPLETED: "var(--color-text-muted)",
-};
-
-const cardStyle: CSSProperties = {
-  padding: "24px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-};
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-}
 
 export function InquiryDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -106,11 +87,11 @@ export function InquiryDetailPage() {
         {!inquiry && !error && <LogoLoader />}
 
         {inquiry && (
-          <div style={cardStyle}>
+          <div style={panelCardStyle}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
               <h1 style={{ margin: 0, fontSize: 20, color: "var(--color-text)" }}>{inquiry.subject}</h1>
-              <span style={{ fontSize: 12, fontWeight: 700, color: STATUS_COLOR[inquiry.status] }}>
-                {STATUS_LABEL[inquiry.status]}
+              <span style={{ fontSize: 12, fontWeight: 700, color: INQUIRY_STATUS_COLOR[inquiry.status] }}>
+                {INQUIRY_STATUS_LABEL[inquiry.status]}
               </span>
             </div>
 

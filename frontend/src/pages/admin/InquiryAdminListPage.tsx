@@ -3,18 +3,10 @@ import { Link } from "react-router-dom";
 import { apiJson } from "../../api/client";
 import type { InquiryStatus, InquirySummary } from "../../api/types";
 import { Header } from "../../components/Header";
+import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../../data/inquiryStatus";
 import { InquiryStatusFilter } from "../../components/InquiryStatusFilter";
 
 import { LogoLoader } from "../../components/LogoLoader";
-const STATUS_LABEL: Record<InquiryStatus, string> = {
-  PENDING: "대기중",
-  COMPLETED: "완료",
-};
-
-const STATUS_COLOR: Record<InquiryStatus, string> = {
-  PENDING: "var(--color-danger)",
-  COMPLETED: "var(--color-text-muted)",
-};
 
 const thStyle: CSSProperties = {
   padding: "10px 12px",
@@ -107,8 +99,8 @@ export function InquiryAdminListPage() {
                       </Link>
                     </td>
                     <td style={tdStyle}>
-                      <span style={{ fontWeight: 700, color: STATUS_COLOR[inquiry.status] }}>
-                        {STATUS_LABEL[inquiry.status]}
+                      <span style={{ fontWeight: 700, color: INQUIRY_STATUS_COLOR[inquiry.status] }}>
+                        {INQUIRY_STATUS_LABEL[inquiry.status]}
                       </span>
                     </td>
                     <td style={tdStyle}>{inquiry.assignedUserName ?? "-"}</td>

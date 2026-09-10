@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { InquiryDetailResponse } from "../api/types";
 import { Header } from "../components/Header";
+import { labelStyle as sharedLabelStyle, largeInputStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
 interface InquiryEditFields {
@@ -13,27 +14,8 @@ interface InquiryEditFields {
   message: string;
 }
 
-const labelStyle: CSSProperties = {
-  display: "block",
-  fontSize: 13,
-  fontWeight: 600,
-  color: "var(--color-text-muted)",
-  marginBottom: 8,
-};
-
-const inputStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "12px 14px",
-  fontSize: 14,
-  color: "var(--color-text)",
-  backgroundColor: "var(--color-bg)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 10,
-  outline: "none",
-  transition: "border-color 0.2s",
-};
+const labelStyle: CSSProperties = { ...sharedLabelStyle, marginBottom: 8 };
+const inputStyle = largeInputStyle;
 
 const requiredMark: CSSProperties = { color: "var(--color-danger)", marginLeft: 2 };
 

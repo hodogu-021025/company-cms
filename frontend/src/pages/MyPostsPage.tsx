@@ -1,20 +1,12 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { PostSummary } from "../api/types";
 import { Header } from "../components/Header";
+import { hoverLinkCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
-const cardStyle: CSSProperties = {
-  display: "block",
-  padding: "18px 20px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-  textDecoration: "none",
-  color: "inherit",
-  transition: "border-color 0.2s, box-shadow 0.2s",
-};
+const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
   e.currentTarget.style.borderColor = "var(--color-primary)";

@@ -4,6 +4,7 @@ import { apiJson } from "../api/client";
 import type { Category, PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { hoverLinkCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
 const pillBase: CSSProperties = {
@@ -31,16 +32,7 @@ function pillStyle(active: boolean): CSSProperties {
       };
 }
 
-const cardStyle: CSSProperties = {
-  display: "block",
-  padding: "18px 20px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-  textDecoration: "none",
-  color: "inherit",
-  transition: "border-color 0.2s, box-shadow 0.2s",
-};
+const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
   e.currentTarget.style.borderColor = "var(--color-primary)";

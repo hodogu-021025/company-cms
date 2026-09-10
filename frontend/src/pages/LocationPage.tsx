@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { Header } from "../components/Header";
+import { panelCardStyle } from "../styles/shared";
 import { LocationMap } from "../components/LocationMap";
 
 // 오시는 길에 표시할 정보. 바뀌면 여기만 고친다.
@@ -12,12 +13,7 @@ const OFFICE = {
   hours: "평일 09:00 - 18:00 (주말/공휴일 휴무)",
 };
 
-const cardStyle: CSSProperties = {
-  padding: "24px 28px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-};
+const cardStyle: CSSProperties = { ...panelCardStyle, padding: "24px 28px" };
 
 const linkButtonStyle: CSSProperties = {
   display: "inline-flex",

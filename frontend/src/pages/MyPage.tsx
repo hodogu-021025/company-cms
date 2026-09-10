@@ -4,6 +4,7 @@ import { ApiError, apiJson } from "../api/client";
 import { isAdmin, isEmployee, type CurrentUser } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { inputStyle as sharedInputStyle, panelCardStyle } from "../styles/shared";
 import { LogoLoader } from "../components/LogoLoader";
 import { PasswordInput } from "../components/PasswordInput";
 
@@ -15,12 +16,7 @@ function roleLabel(user: CurrentUser): string {
   return "회원";
 }
 
-const cardStyle: CSSProperties = {
-  padding: "24px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-};
+const cardStyle = panelCardStyle;
 
 const linkCardStyle: CSSProperties = {
   ...cardStyle,
@@ -31,16 +27,7 @@ const linkCardStyle: CSSProperties = {
   transition: "border-color 0.2s, box-shadow 0.2s",
 };
 
-const inputStyle: CSSProperties = {
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "9px 12px",
-  fontSize: 14,
-  borderRadius: 8,
-  border: "1px solid var(--color-border)",
-  backgroundColor: "var(--color-bg)",
-  color: "var(--color-text)",
-};
+const inputStyle = sharedInputStyle;
 
 const primaryButtonStyle: CSSProperties = {
   padding: "8px 16px",

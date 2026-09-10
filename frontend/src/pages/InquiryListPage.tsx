@@ -1,30 +1,14 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
 import type { InquiryStatus, InquirySummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
+import { linkCardStyle } from "../styles/shared";
 import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
 
 import { LogoLoader } from "../components/LogoLoader";
-const STATUS_LABEL: Record<InquiryStatus, string> = {
-  PENDING: "대기중",
-  COMPLETED: "완료",
-};
-
-const STATUS_COLOR: Record<InquiryStatus, string> = {
-  PENDING: "var(--color-danger)",
-  COMPLETED: "var(--color-text-muted)",
-};
-
-const cardStyle: CSSProperties = {
-  display: "block",
-  padding: "18px 20px",
-  backgroundColor: "var(--color-surface)",
-  border: "1px solid var(--color-border)",
-  borderRadius: 12,
-  textDecoration: "none",
-};
 
 export function InquiryListPage() {
   const { loading: authLoading } = useAuth();
@@ -50,7 +34,7 @@ export function InquiryListPage() {
         <div
           className="inquiries-fade-up"
           style={{
-            ...cardStyle,
+            ...linkCardStyle,
             display: "block",
             padding: "30px 24px",
             marginBottom: 32,
@@ -91,14 +75,14 @@ export function InquiryListPage() {
                 <li key={inquiry.id}>
                   <Link
                     to={`/inquiries/${inquiry.id}`}
-                    style={cardStyle}
+                    style={linkCardStyle}
                     onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--color-surface)")}
                   >
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                       <strong style={{ fontSize: 15, color: "var(--color-text)" }}>{inquiry.subject}</strong>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: STATUS_COLOR[inquiry.status] }}>
-                        {STATUS_LABEL[inquiry.status]}
+                      <span style={{ fontSize: 12, fontWeight: 700, color: INQUIRY_STATUS_COLOR[inquiry.status] }}>
+                        {INQUIRY_STATUS_LABEL[inquiry.status]}
                       </span>
                     </div>
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 }}>
