@@ -2,6 +2,7 @@ package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.user.dto.PasswordChangeRequest;
+import com.company.cms.domain.user.dto.ProfileUpdateRequest;
 import com.company.cms.domain.user.dto.SubscribeRequest;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.service.AuthService;
@@ -50,6 +51,14 @@ public class UserController {
         body.put("billingCycle", profile.billingCycle());
         body.put("subscribed", profile.subscribed());
         return ResponseEntity.ok(body);
+    }
+
+    // 마이페이지 "내 정보 수정": 이름·이메일·연락처만. 응답은 프론트가 GET /me 로 다시 읽어 헤더까지 갱신한다.
+    @PutMapping("/me")
+    public ResponseEntity<Void> updateProfile(
+            @Valid @RequestBody ProfileUpdateRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.updateProfile(currentUser.userId(), request.fullName(), request.email(), request.phoneNumber());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/me/subscribe")

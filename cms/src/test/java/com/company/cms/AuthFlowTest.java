@@ -260,21 +260,26 @@ class AuthFlowTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // 자동 잠금은 이메일 인증이 도입될 때까지 보류 상태다. 여러 번 틀려도 잠기지 않고,
+    // 올바른 비밀번호로는 계속 로그인되며 이미 발급된 토큰도 유효해야 한다.
     @Test
-    void 계정이_잠기면_이미_발급된_액세스토큰도_다음_요청부터_즉시_거부된다() throws Exception {
+    void 비밀번호를_여러_번_틀려도_계정은_잠기지_않는다() throws Exception {
         String accessToken = login();
+
+        for (int i = 0; i < 6; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
+                    .andExpect(status().isUnauthorized());
+        }
 
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk());
 
-        for (int i = 0; i < 5; i++) {
-            mockMvc.perform(post("/api/auth/login")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))));
-        }
-
-        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
-                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -288,6 +293,61 @@ class AuthFlowTest {
                                 {"currentPassword": "wrong-current", "newPassword": "newpass1234!"}
                                 """))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 내_정보를_수정하면_me_응답에_반영된다() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName": "바뀐 이름", "email": "auth_test_user_new@example.com", "phoneNumber": "010-1234-5678"}
+                                """))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("바뀐 이름"))
+                .andExpect(jsonPath("$.email").value("auth_test_user_new@example.com"))
+                .andExpect(jsonPath("$.phoneNumber").value("010-1234-5678"));
+    }
+
+    @Test
+    void 다른_사용자가_쓰는_이메일로는_수정할_수_없다() throws Exception {
+        User other = userRepository.save(User.builder()
+                .username("auth_test_other")
+                .passwordHash(passwordEncoder.encode(RAW_PASSWORD))
+                .fullName("다른 사용자")
+                .email("auth_test_other@example.com")
+                .build());
+        try {
+            String accessToken = login();
+
+            mockMvc.perform(put("/api/users/me")
+                            .header("Authorization", "Bearer " + accessToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"fullName": "테스트 사원", "email": "auth_test_other@example.com", "phoneNumber": "010-0000-0000"}
+                                    """))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            userRepository.delete(other);
+        }
+    }
+
+    @Test
+    void 내_정보_수정은_필수값이_비면_400() throws Exception {
+        String accessToken = login();
+
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName": "", "email": "not-an-email", "phoneNumber": ""}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 
     private String login() throws Exception {

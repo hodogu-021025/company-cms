@@ -155,11 +155,10 @@ class UserAdminControllerTest {
 
     @Test
     void 관리자는_잠긴_계정을_잠금해제할_수_있다() throws Exception {
-        for (int i = 0; i < 5; i++) {
-            mockMvc.perform(post("/api/auth/login")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(new LoginRequest(employee.getUsername(), "wrong-password"))));
-        }
+        // 자동 잠금은 보류 중이라, 잠긴 상태는 엔티티의 명시적 lock() 으로 만든다.
+        User locked = userRepository.findById(employee.getId()).orElseThrow();
+        locked.lock();
+        userRepository.save(locked);
 
         // 계정이 잠겨서 올바른 비밀번호로도 로그인 실패
         mockMvc.perform(post("/api/auth/login")

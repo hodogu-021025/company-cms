@@ -17,10 +17,6 @@ import java.util.List;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseTimeEntity {
 
-    // 로그인 실패 시 안내 문구(예: "3/5회 실패")에도 같이 쓰므로, AuthService에서 매직넘버로
-    // 중복해서 5를 박아두지 않도록 여기서 상수로 관리한다.
-    public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "user_id")
@@ -89,11 +85,15 @@ public class User extends BaseTimeEntity {
         this.passwordChangedAt = LocalDateTime.now();
     }
 
+    // 실패 횟수는 기록만 한다. 예전에는 5회 실패 시 LOCKED 로 전환했지만, 잠긴 계정을 사용자가 스스로 풀 방법
+    // (이메일 인증 등)이 아직 없어 자동 잠금은 보류했다. 이메일 인증이 들어오면 여기서 다시 lock() 을 부르면 된다.
     public void increaseFailedLoginAttempts() {
         this.failedLoginAttempts++;
-        if (this.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
-            this.status = UserStatus.LOCKED;
-        }
+    }
+
+    // 관리자 조치나 향후 자동 잠금에서 쓰는 명시적 잠금. 해제는 unlock().
+    public void lock() {
+        this.status = UserStatus.LOCKED;
     }
 
     public void resetFailedLoginAttempts() {
@@ -103,6 +103,13 @@ public class User extends BaseTimeEntity {
     public void recordLoginSuccess() {
         this.failedLoginAttempts = 0;
         this.lastLoginAt = LocalDateTime.now();
+    }
+
+    // 본인이 마이페이지에서 고치는 항목. 이메일 중복 검사는 서비스 계층(UserService.updateProfile)에서 한다.
+    public void updateProfile(String fullName, String email, String phoneNumber) {
+        this.fullName = fullName;
+        this.email = email;
+        this.phoneNumber = phoneNumber;
     }
 
     public void changePassword(String newPasswordHash) {
