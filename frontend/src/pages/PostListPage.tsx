@@ -5,6 +5,7 @@ import type { Category, PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 const pillBase: CSSProperties = {
   padding: "8px 16px",
   fontSize: 14,
@@ -146,7 +147,7 @@ export function PostListPage() {
           ))}
         </nav>
 
-        {loading && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+        {loading && <LogoLoader />}
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 
         {!loading && posts.length === 0 && (

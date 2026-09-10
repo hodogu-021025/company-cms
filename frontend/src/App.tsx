@@ -6,6 +6,9 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { HomePage } from "./pages/HomePage";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
+import { LogoLoader } from "./components/LogoLoader";
+import { InquiryFloatingButton } from "./components/InquiryFloatingButton";
+import { AiChatWidget } from "./components/AiChatWidget";
 // 첫 화면(HomePage)만 메인 번들에 두고 나머지 페이지는 라우트에 처음 진입할 때 내려받는다.
 // 페이지 파일들이 named export라 React.lazy가 요구하는 default export 형태로 감싼다.
 function lazyPage<T extends Record<string, ComponentType<object>>>(
@@ -33,6 +36,7 @@ const InquiryListPage = lazyPage(() => import("./pages/InquiryListPage"), "Inqui
 const InquiryEditPage = lazyPage(() => import("./pages/InquiryEditPage"), "InquiryEditPage");
 const InquiryDetailPage = lazyPage(() => import("./pages/InquiryDetailPage"), "InquiryDetailPage");
 const InquiryAdminListPage = lazyPage(() => import("./pages/admin/InquiryAdminListPage"), "InquiryAdminListPage");
+const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
 
 function authed(page: ReactNode) {
   return <RequireAuth>{page}</RequireAuth>;
@@ -43,11 +47,16 @@ function App() {
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
-          <Suspense fallback={<p style={{ margin: 40, color: "var(--color-text-muted)" }}>불러오는 중...</p>}>
+          {/* 오른쪽 위 고정 버튼들(위: 문의/답변 알림, 아래: STAR AI 채팅): 모든 페이지에서 보인다.
+              마이페이지는 헤더의 사용자 아이콘으로 간다. */}
+          <InquiryFloatingButton />
+          <AiChatWidget />
+          <Suspense fallback={<LogoLoader style={{ padding: "80px 0" }} />}>
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/board" element={<PostListPage />} />
               <Route path="/board/my" element={authed(<MyPostsPage />)} />
+              <Route path="/mypage" element={authed(<MyPage />)} />
               <Route path="/board/new" element={authed(<PostWritePage />)} />
               <Route path="/board/:id" element={<PostDetailPage />} />
               <Route path="/board/:id/edit" element={authed(<PostWritePage />)} />

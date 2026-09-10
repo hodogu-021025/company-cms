@@ -4,6 +4,7 @@ import { ApiError, apiJson } from "../api/client";
 import type { InquiryDetailResponse } from "../api/types";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 interface InquiryEditFields {
   inquirerName: string;
   email: string;
@@ -97,7 +98,7 @@ export function InquiryEditPage() {
         </Link>
 
         {loadError && <p style={{ color: "var(--color-danger)" }}>{loadError}</p>}
-        {!form && !loadError && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+        {!form && !loadError && <LogoLoader />}
 
         {form && (
           <form onSubmit={handleSubmit}>

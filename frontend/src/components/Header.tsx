@@ -38,7 +38,7 @@ const mobileSubLinkStyle: CSSProperties = {
 };
 
 export function Header() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
 
   // 현재 마우스가 올라간 메뉴 추적 (null이 아니면 하단 통합 패널이 열림)
@@ -415,25 +415,28 @@ export function Header() {
               {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
             </span>
             {themeToggleButton}
-            <button
-              type="button"
-              onClick={logout}
+            {/* 로그인 후에는 사용자 아이콘이 마이페이지로 간다. 로그아웃은 마이페이지 안에서 한다. */}
+            <Link
+              to="/mypage"
+              aria-label="마이페이지"
+              title="마이페이지"
               style={{
-                backgroundColor: "var(--color-button-bg)",
-                color: "var(--color-text)",
-                border: "1px solid var(--color-border)",
-                borderRadius: "6px",
-                padding: "6px 12px",
-                fontSize: "14px",
-                fontWeight: 500,
-                cursor: "pointer",
-                transition: "background-color 0.2s",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 32,
+                height: 32,
+                textDecoration: "none",
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg-hover)")}
-              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
             >
-              로그아웃
-            </button>
+              <img
+                src={loginLogo}
+                alt=""
+                width={25}
+                height={25}
+                style={{ filter: theme === "dark" ? "invert(1)" : "none" }}
+              />
+            </Link>
           </>
         ) : (
           <>
@@ -655,26 +658,9 @@ export function Header() {
                 </span>
                 {themeToggleButton}
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  closeMobileMenu();
-                }}
-                style={{
-                  backgroundColor: "var(--color-button-bg)",
-                  color: "var(--color-text)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: "6px",
-                  padding: "10px 12px",
-                  fontSize: "14px",
-                  fontWeight: 500,
-                  cursor: "pointer",
-                  marginTop: 8,
-                }}
-              >
-                로그아웃
-              </button>
+              <Link to="/mypage" onClick={closeMobileMenu} style={mobileLinkStyle}>
+                마이페이지
+              </Link>
             </>
           ) : (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>

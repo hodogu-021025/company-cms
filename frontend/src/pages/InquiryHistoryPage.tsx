@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
 
+import { LogoLoader } from "../components/LogoLoader";
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
   COMPLETED: "완료",
@@ -72,7 +73,7 @@ export function InquiryHistoryPage() {
           <>
             {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
             {inquiries === null && !error && (
-              <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>
+              <LogoLoader />
             )}
 
             {inquiries !== null && inquiries.length === 0 && (

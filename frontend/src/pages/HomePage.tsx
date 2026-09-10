@@ -7,6 +7,7 @@ import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
 import heroVideo from "../image/frontend_background.mp4";
 
+import { LogoLoader } from "../components/LogoLoader";
 const container: CSSProperties = { maxWidth: 1080, margin: "0 auto", padding: "0 24px" };
 
 const KEYWORDS = ["실시간 데이터 분석", "자동 리포트", "자연어 질의응답", "API 연동", "팀 협업", "보안 & 권한 관리", "이상치 감지", "대시보드"];
@@ -218,7 +219,7 @@ export function HomePage() {
             <h2 style={{ margin: 0, fontSize: 24 }}>공지사항</h2>
             <Link to="/notices" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>전체 보기 →</Link>
           </div>
-          {notices === null && <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+          {notices === null && <LogoLoader size={20} style={{ padding: "8px 0", justifyContent: "flex-start" }} />}
           {notices !== null && notices.length === 0 && <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>등록된 공지가 없습니다.</p>}
           {notices !== null && notices.length > 0 && (
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column" }}>

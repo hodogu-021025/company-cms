@@ -4,6 +4,7 @@ import { fetchNotices } from "../api/notices";
 import type { PostSummary } from "../api/types";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 export function NoticesPage() {
   const [posts, setPosts] = useState<PostSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export function NoticesPage() {
         <h1>공지사항</h1>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-        {posts === null && !error && <p>불러오는 중...</p>}
+        {posts === null && !error && <LogoLoader />}
 
         {posts !== null && (
           <ul style={{ listStyle: "none", padding: 0 }}>

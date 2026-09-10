@@ -1,0 +1,323 @@
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import aiIcon from "../image/mypage_icon.png";
+import { OPENING_REPLY, answerQuestion, type BotReply } from "./aiChatKnowledge";
+
+interface Message {
+  id: number;
+  role: "user" | "bot";
+  text: string;
+  links?: BotReply["links"];
+  suggestions?: string[];
+}
+
+let nextId = 1;
+function makeMessage(role: Message["role"], reply: BotReply | string): Message {
+  const body = typeof reply === "string" ? { text: reply } : reply;
+  return { id: nextId++, role, ...body };
+}
+
+const bubbleBase: CSSProperties = {
+  maxWidth: "84%",
+  padding: "10px 14px",
+  borderRadius: 14,
+  fontSize: 13.5,
+  lineHeight: 1.55,
+  whiteSpace: "pre-wrap",
+  wordBreak: "break-word",
+};
+
+// STAR AI 데모 채팅. 오른쪽 위 플로팅 버튼 묶음의 두 번째 칸(문의 버튼 아래, top: 152)에 별 아이콘 버튼이 있고,
+// 누르면 그 아래로 패널이 열려 사이트 안내 질문에 규칙 기반으로 답한다.
+// 대화 내용은 패널을 닫아도 유지된다(컴포넌트가 계속 마운트되어 있고 패널만 숨긴다).
+export function AiChatWidget() {
+  const [open, setOpen] = useState(false);
+  // 닫을 때 바로 언마운트하지 않고 닫힘 애니메이션이 끝날 때까지 패널을 남겨 둔다.
+  const [closing, setClosing] = useState(false);
+  const [messages, setMessages] = useState<Message[]>(() => [makeMessage("bot", OPENING_REPLY)]);
+  const [input, setInput] = useState("");
+  const [thinking, setThinking] = useState(false);
+  const [hover, setHover] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  // 새 메시지가 오면 맨 아래로, 패널을 열면 입력창에 포커스
+  useEffect(() => {
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [messages, thinking, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    inputRef.current?.focus();
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") closePanel();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // closePanel 은 렌더마다 새로 만들어지지만 open 이 바뀔 때만 다시 등록하면 충분하다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // 닫힘 애니메이션 종료 처리. animationend 가 오지 않는 경우(백그라운드 탭 등)를 대비해 타임아웃으로도 마무리한다.
+  function finishClosing() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+  }
+
+  function openPanel() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    setOpen(true);
+  }
+
+  function closePanel() {
+    if (!open) return;
+    setOpen(false);
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(finishClosing, 300); // CSS 애니메이션(0.18s)보다 넉넉하게
+  }
+
+  async function ask(question: string) {
+    const trimmed = question.trim();
+    if (!trimmed || thinking) return;
+    setMessages((prev) => [...prev, makeMessage("user", trimmed)]);
+    setInput("");
+    setThinking(true);
+    try {
+      const reply = await answerQuestion(trimmed);
+      setMessages((prev) => [...prev, makeMessage("bot", reply)]);
+    } finally {
+      setThinking(false);
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void ask(input);
+  }
+
+  const last = messages[messages.length - 1];
+  const suggestions = !thinking && last.role === "bot" ? (last.suggestions ?? []) : [];
+
+  return (
+    <>
+      {(open || closing) && (
+        <div
+          role="dialog"
+          aria-label="STAR AI 채팅"
+          className={`ai-chat-panel${closing ? " ai-chat-panel--closing" : ""}`}
+          // 닫힘 애니메이션이 끝나면 그제야 DOM 에서 뺀다 (reduced-motion 에서도 아주 짧은 애니메이션이 끝나며 발생).
+          onAnimationEnd={(e) => {
+            // 자식(메시지) 애니메이션의 버블링 이벤트는 무시하고 패널 자신의 닫힘 애니메이션만 본다.
+            if (closing && e.target === e.currentTarget) finishClosing();
+          }}
+          style={{
+            position: "fixed",
+            right: 20,
+            top: 220, // 버튼(top 152, 높이 60) 아래 8px
+            zIndex: 96,
+            width: "min(360px, calc(100vw - 32px))",
+            height: "min(560px, calc(100vh - 244px))",
+            display: "flex",
+            flexDirection: "column",
+            overflow: "hidden",
+            borderRadius: 18,
+            backgroundColor: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            boxShadow: "0 24px 56px rgba(0, 0, 0, 0.22)",
+          }}
+        >
+          {/* 헤더 */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "12px 14px",
+              borderBottom: "1px solid var(--color-border)",
+              background: "linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(139, 92, 246, 0.12))",
+            }}
+          >
+            <img src={aiIcon} alt="" width={30} height={30} style={{ display: "block" }} />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>STAR AI</div>
+              <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
+                <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", backgroundColor: "#22c55e", marginRight: 5 }} />
+                온라인 · 데모(규칙 기반 답변)
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={closePanel}
+              aria-label="채팅 닫기"
+              style={{ border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", padding: 4, lineHeight: 1 }}
+            >
+              ✕
+            </button>
+          </div>
+
+          {/* 메시지 목록 */}
+          <div ref={listRef} style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            {messages.map((message) => (
+              <div key={message.id} className="ai-chat-message" style={{ display: "flex", flexDirection: "column", alignItems: message.role === "user" ? "flex-end" : "flex-start", gap: 6 }}>
+                <div
+                  style={{
+                    ...bubbleBase,
+                    color: message.role === "user" ? "var(--color-primary-text)" : "var(--color-text)",
+                    backgroundColor: message.role === "user" ? "var(--color-primary)" : "var(--color-button-bg)",
+                    borderBottomRightRadius: message.role === "user" ? 4 : 14,
+                    borderBottomLeftRadius: message.role === "user" ? 14 : 4,
+                  }}
+                >
+                  {message.text}
+                </div>
+                {message.links && message.links.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    {message.links.map((link) => (
+                      <Link
+                        key={link.to + link.label}
+                        to={link.to}
+                        onClick={closePanel}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          padding: "5px 10px",
+                          borderRadius: 999,
+                          textDecoration: "none",
+                          color: "var(--color-primary)",
+                          border: "1px solid var(--color-primary)",
+                          backgroundColor: "transparent",
+                        }}
+                      >
+                        {link.label} →
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {thinking && (
+              <div className="ai-chat-message" style={{ display: "flex" }}>
+                <div style={{ ...bubbleBase, backgroundColor: "var(--color-button-bg)", display: "flex", gap: 4, alignItems: "center", padding: "12px 14px" }} aria-label="답변 작성 중">
+                  <span className="ai-chat-dot" />
+                  <span className="ai-chat-dot" />
+                  <span className="ai-chat-dot" />
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 후속 질문 칩 */}
+          {suggestions.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, padding: "0 14px 10px" }}>
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() => void ask(suggestion)}
+                  style={{
+                    fontSize: 12,
+                    padding: "6px 10px",
+                    borderRadius: 999,
+                    border: "1px solid var(--color-border)",
+                    backgroundColor: "var(--color-surface)",
+                    color: "var(--color-text)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* 입력 */}
+          <form onSubmit={onSubmit} style={{ display: "flex", gap: 8, padding: "10px 12px", borderTop: "1px solid var(--color-border)" }}>
+            <input
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="궁금한 걸 물어보세요"
+              aria-label="질문 입력"
+              maxLength={300}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: "10px 12px",
+                fontSize: 13.5,
+                borderRadius: 10,
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-bg)",
+                color: "var(--color-text)",
+                outline: "none",
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || thinking}
+              style={{
+                padding: "0 14px",
+                fontSize: 13,
+                fontWeight: 700,
+                borderRadius: 10,
+                border: "none",
+                backgroundColor: "var(--color-primary)",
+                color: "var(--color-primary-text)",
+                cursor: !input.trim() || thinking ? "default" : "pointer",
+                opacity: !input.trim() || thinking ? 0.5 : 1,
+              }}
+            >
+              보내기
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* 열기/닫기 버튼: 오른쪽 위, 문의 버튼 바로 아래 */}
+      <button
+        type="button"
+        onClick={() => (open ? closePanel() : openPanel())}
+        aria-label={open ? "STAR AI 채팅 닫기" : "STAR AI에게 물어보기"}
+        title={open ? "닫기" : "STAR AI에게 물어보기"}
+        aria-expanded={open}
+        onMouseEnter={() => setHover(true)}
+        onMouseLeave={() => setHover(false)}
+        style={{
+          position: "fixed",
+          right: 20,
+          top: 152,
+          zIndex: 96,
+          width: 60,
+          height: 60,
+          borderRadius: "50%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 0,
+          cursor: "pointer",
+          backgroundColor: hover || open ? "var(--color-surface)" : "color-mix(in srgb, var(--color-surface) 60%, transparent)",
+          backdropFilter: "blur(6px)",
+          WebkitBackdropFilter: "blur(6px)",
+          border: "1px solid var(--color-border)",
+          boxShadow: hover ? "0 10px 24px rgba(0, 0, 0, 0.18)" : "0 6px 16px rgba(0, 0, 0, 0.12)",
+          transform: hover ? "scale(1.08)" : "scale(1)",
+          transition: "transform 0.2s, box-shadow 0.2s, background-color 0.2s",
+        }}
+      >
+        {open ? (
+          <span style={{ fontSize: 22, color: "var(--color-text)", lineHeight: 1 }}>✕</span>
+        ) : (
+          <img src={aiIcon} alt="" width={50} height={50} style={{ display: "block" }} draggable={false} />
+        )}
+      </button>
+    </>
+  );
+}

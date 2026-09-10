@@ -5,6 +5,7 @@ import { isEmployee, type InquiryDetailResponse, type InquiryStatus } from "../a
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
   COMPLETED: "완료",
@@ -101,7 +102,7 @@ export function InquiryDetailPage() {
         </Link>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-        {!inquiry && !error && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+        {!inquiry && !error && <LogoLoader />}
 
         {inquiry && (
           <div style={cardStyle}>

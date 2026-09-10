@@ -5,6 +5,7 @@ import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../ap
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 const actionButtonStyle: CSSProperties = {
   padding: "6px 12px",
   fontSize: 13,
@@ -124,7 +125,7 @@ export function PostDetailPage() {
     return (
       <div>
         <Header />
-        <p style={{ margin: 40 }}>불러오는 중...</p>
+        <LogoLoader style={{ padding: "80px 0" }} />
       </div>
     );
   }

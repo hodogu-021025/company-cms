@@ -5,6 +5,7 @@ import type { InquiryStatus, InquirySummary } from "../../api/types";
 import { Header } from "../../components/Header";
 import { InquiryStatusFilter } from "../../components/InquiryStatusFilter";
 
+import { LogoLoader } from "../../components/LogoLoader";
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
   COMPLETED: "완료",
@@ -61,7 +62,7 @@ export function InquiryAdminListPage() {
         </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-        {loading && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+        {loading && <LogoLoader />}
 
         {!loading && inquiries.length === 0 && (
           <div

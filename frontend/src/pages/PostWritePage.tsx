@@ -4,6 +4,7 @@ import { ApiError, apiJson } from "../api/client";
 import type { Category, PostDetailResponse, PostStatus } from "../api/types";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 const labelStyle: CSSProperties = {
   display: "block",
   fontSize: 13,
@@ -91,7 +92,7 @@ export function PostWritePage() {
     return (
       <div>
         <Header />
-        <p style={{ margin: 40 }}>불러오는 중...</p>
+        <LogoLoader style={{ padding: "80px 0" }} />
       </div>
     );
   }

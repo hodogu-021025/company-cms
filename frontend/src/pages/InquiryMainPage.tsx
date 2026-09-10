@@ -8,6 +8,7 @@ import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
 import { useTheme } from "../theme/ThemeContext";
 import companyLogo from "../image/company_logo.webp";
 
+import { LogoLoader } from "../components/LogoLoader";
 const STATUS_LABEL: Record<InquiryStatus, string> = {
   PENDING: "대기중",
   COMPLETED: "완료",
@@ -68,7 +69,7 @@ export function InquiryMainPage() {
             제품을 쓰다 막힌 부분, 오류 제보, 필요한 기능 무엇이든 좋아요.
           </p>
           <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
-            담당자가 확인한 뒤 답변드릴게요.
+            담당자 답변 시 오른쪽 플로팅 버튼에 알람이 떠요.
           </p>
           <Link
             to="/inquiries/new"
@@ -100,7 +101,7 @@ export function InquiryMainPage() {
             </p>
 
             {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-            {myInquiries === null && !error && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+            {myInquiries === null && !error && <LogoLoader />}
 
             {myInquiries !== null && myInquiries.length === 0 && (
               <div

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Link } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
+import featuresTitleImage from "../image/features_title.png";
 
 interface Feature {
   title: string;
@@ -334,7 +335,7 @@ export function FeaturesPage() {
       </div>
 
       {/* 1. 히어로: 배경 오브가 스크롤 속도와 다르게(시차) 움직인다 */}
-      <section style={{ position: "relative", padding: "96px 24px 80px", textAlign: "center", overflow: "hidden" }}>
+      <section style={{ position: "relative", padding: "50px 24px 80px", textAlign: "center", overflow: "hidden" }}>
         <div
           aria-hidden="true"
           style={{
@@ -367,6 +368,16 @@ export function FeaturesPage() {
         />
 
         <div style={{ position: "relative" }}>
+          {/* 제목 위 3D 별 오브젝트. 배경 오브와 같은 float 애니메이션으로 살짝 떠 있는 느낌을 준다. */}
+          <Reveal>
+            <img
+              src={featuresTitleImage}
+              alt=""
+              width={250}
+              height={250}
+              style={{ display: "block", margin: "0 auto 0px", animation: "features-float 7s ease-in-out infinite" }}
+            />
+          </Reveal>
           <Reveal delay={100}>
             <h1 style={{ margin: "0 0 16px", fontSize: "clamp(32px, 5vw, 52px)", lineHeight: 1.15, letterSpacing: -0.5 }}>
               데이터 업무의 모든 단계를

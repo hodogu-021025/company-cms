@@ -4,6 +4,7 @@ import { ApiError, apiJson } from "../api/client";
 import type { PostSummary } from "../api/types";
 import { Header } from "../components/Header";
 
+import { LogoLoader } from "../components/LogoLoader";
 const cardStyle: CSSProperties = {
   display: "block",
   padding: "18px 20px",
@@ -46,7 +47,7 @@ export function MyPostsPage() {
         </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
-        {posts === null && !error && <p style={{ color: "var(--color-text-muted)" }}>불러오는 중...</p>}
+        {posts === null && !error && <LogoLoader />}
 
         {posts !== null && posts.length === 0 && (
           <div
