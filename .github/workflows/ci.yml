@@ -103,6 +103,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # arm64 런타임 단계(apk add 등)를 amd64 러너에서 실행하기 위한 에뮬레이션. Gradle/npm 빌드 단계는
+      # Dockerfile의 --platform=$BUILDPLATFORM 덕에 네이티브로 돌아 느려지지 않는다.
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
@@ -129,6 +132,8 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           push: ${{ github.event_name == 'push' }}
+          # amd64: 로컬 PC·일반 VPS, arm64: Oracle Cloud Always Free의 Ampere A1 VM.
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # GitHub Actions 캐시에 레이어를 저장해 다음 빌드에서 Gradle/npm 의존성 레이어를 재사용한다.

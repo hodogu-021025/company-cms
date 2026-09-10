@@ -7,7 +7,9 @@
 #   1) build   : Node 24로 `npm run build` (tsc -b && vite build) → dist/
 #   2) runtime : nginx가 dist/를 서빙하고 /api/는 backend 컨테이너로 프록시한다.
 
-FROM node:24-alpine AS build
+# --platform=$BUILDPLATFORM: 빌드 결과(dist/)는 정적 파일이라 아키텍처와 무관하므로, arm64 이미지를 만들 때도
+# 빌드는 빌드 머신(amd64)에서 네이티브로 돌린다. 런타임 nginx만 목표 아키텍처를 쓴다.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./

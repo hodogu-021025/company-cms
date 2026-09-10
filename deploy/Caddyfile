@@ -1,0 +1,7 @@
+# Caddy: HTTPS 종료. DOMAIN 환경변수(compose가 .env에서 넘김)의 인증서를 Let's Encrypt에서 자동 발급·갱신한다.
+# 80 포트는 Caddy가 자동으로 443으로 리다이렉트한다.
+# reverse_proxy 는 X-Forwarded-For / X-Forwarded-Proto: https 를 붙여 주고, 뒤의 nginx(deploy/nginx.conf)는
+# 그 값을 그대로 Spring 까지 전달한다.
+{$DOMAIN} {
+    reverse_proxy frontend:80
+}

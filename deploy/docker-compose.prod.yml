@@ -1,0 +1,44 @@
+# 서버(Oracle Cloud VM)용 compose. 루트의 docker-compose.yml(로컬 검증용)과 달리
+#   - build 없이 CI가 GHCR에 올린 이미지를 pull 만 한다 (IMAGE_TAG로 특정 커밋 고정 가능)
+#   - Caddy가 80/443을 받아 Let's Encrypt 인증서를 자동 발급·갱신하고 HTTPS를 종료한 뒤 frontend(nginx)로 넘긴다
+# deploy/scripts/deploy-oracle.sh 가 이 파일 + Caddyfile + 생성한 .env 를 서버의 ~/company-cms/ 에 올린다.
+# 서버에서는 docker-compose.yml 이라는 이름으로 놓이므로 그냥 `docker compose pull && docker compose up -d`.
+
+name: company-cms
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # 발급받은 인증서. 지우면 재발급 → Let's Encrypt 발급 횟수 제한에 걸릴 수 있으니 보존.
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/hodogu-021025/company-cms-frontend:${IMAGE_TAG:-latest}
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  backend:
+    image: ghcr.io/hodogu-021025/company-cms-backend:${IMAGE_TAG:-latest}
+    # .env 에 DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/ADMIN_BOOTSTRAP_PASSWORD,
+    # CORS_ALLOWED_ORIGINS=https://<도메인>, APP_COOKIE_SECURE=true, (RAM 2GB 미만이면) JAVA_OPTS=-Xmx512m
+    env_file: .env
+    volumes:
+      - uploads:/var/lib/company-cms/uploads
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  caddy_data:
+  caddy_config:

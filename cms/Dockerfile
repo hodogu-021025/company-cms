@@ -8,7 +8,10 @@
 #                코드만 바뀌면 의존성 레이어는 캐시가 살아 있어 재빌드·재배포가 빨라진다.
 #   3) runtime : JRE만 든 작은 이미지에서 non-root로 실행.
 
-FROM eclipse-temurin:21-jdk AS build
+# --platform=$BUILDPLATFORM: jar는 CPU 아키텍처와 무관하므로 빌드 단계는 항상 빌드 머신의 아키텍처(CI: amd64)로
+# 실행한다. 이렇게 해야 arm64 이미지를 만들 때(Oracle Ampere VM용) Gradle 빌드가 QEMU 에뮬레이션으로
+# 수십 분씩 걸리지 않는다. 런타임 단계만 목표 아키텍처의 JRE를 쓴다.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 
 # 의존성 해석에 필요한 파일만 먼저 복사해서, 소스가 바뀌어도 Gradle 배포판 다운로드 레이어는 재사용한다.
@@ -22,7 +25,7 @@ COPY src src
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon bootJar -x test
 
-FROM eclipse-temurin:21-jre-alpine AS extract
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jre-alpine AS extract
 WORKDIR /app
 # bootJar 태스크만 실행했으므로 build/libs에는 실행 가능 jar 하나만 있다 (-plain.jar 없음).
 COPY --from=build /workspace/build/libs/*.jar app.jar

@@ -2,3 +2,5 @@
 
 # docker compose 환경변수 (DB 비밀번호, JWT 시크릿 등). 템플릿은 .env.example.
 .env
+# deploy/scripts/deploy-oracle.sh 가 재실행 편의를 위해 남기는 메모 (서버 IP, 도메인, 키 경로. 비밀값 없음)
+deploy/.oracle-wizard.env
