@@ -263,7 +263,7 @@ function TechShowcase({
   const [inViewRef, inView] = useInView<HTMLDivElement>(0.3);
   const [scrollRef, scrollProgress] = useScrollReveal<HTMLOListElement>(0.9, 0.4);
   const lines = techs.map((t) => t.name);
-  const typewriter = useTypewriter(lines, reveal === "type" && inView, 38, 200);
+  const typewriter = useTypewriter(lines, reveal === "type" && inView, 28, 150);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   // ▷ 버튼으로 실행(고정)한 줄. 코드 창이 있으면 그 기술의 코드를 보여주고, 없으면 카드를 가운데에 고정한다.
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
