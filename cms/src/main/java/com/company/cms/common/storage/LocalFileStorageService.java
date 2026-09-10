@@ -2,6 +2,7 @@ package com.company.cms.common.storage;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.stereotype.Service;
@@ -18,7 +19,9 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
+// 로컬 디스크 저장소. file.storage 가 없거나 local 일 때(개발·테스트 기본값) 쓰인다. 공유 저장소는 S3FileStorageService.
 @Service
+@ConditionalOnProperty(prefix = "file", name = "storage", havingValue = "local", matchIfMissing = true)
 public class LocalFileStorageService implements FileStorageService {
 
     private final Path uploadDir;
