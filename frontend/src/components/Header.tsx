@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
@@ -38,6 +38,59 @@ const mobileSubLinkStyle: CSSProperties = {
   padding: "8px 4px 8px 16px",
 };
 
+// 상단 메뉴 정의. 데스크탑 hover 메뉴·하단 메가 패널·모바일 드롭다운이 모두 이 배열에서 그려지므로
+// 메뉴를 추가/변경할 때 여기만 고치면 된다.
+interface NavSubLink {
+  label: string;
+  to: string;
+}
+
+interface NavMenu {
+  key: string;
+  label: string;
+  to: string;
+  panelTitle: string;
+  panelImage: string;
+  panelAlt: string;
+  subLinks: NavSubLink[];
+}
+
+const NAV_MENUS: NavMenu[] = [
+  { key: "features", label: "기능", to: "/features", panelTitle: "기능", panelImage: functionLogo, panelAlt: "기능 소개", subLinks: [{ label: "상세기능", to: "/features" }] },
+  { key: "pricing", label: "구독", to: "/pricing", panelTitle: "구독", panelImage: subscribeLogo, panelAlt: "구독 요금제", subLinks: [{ label: "요금제", to: "/pricing" }] },
+  {
+    key: "about",
+    label: "소개",
+    to: "/about",
+    panelTitle: "소개",
+    panelImage: companyView,
+    panelAlt: "회사 전경",
+    subLinks: [
+      { label: "기술소개", to: "/about" },
+      { label: "오시는길", to: "/about/location" },
+    ],
+  },
+  {
+    key: "inquiries",
+    label: "문의",
+    to: "/inquiries",
+    panelTitle: "문의",
+    panelImage: inquiriesLogo,
+    panelAlt: "문의하기",
+    subLinks: [
+      { label: "문의목록", to: "/inquiries/list" },
+      { label: "My 문의", to: "/inquiries" },
+    ],
+  },
+];
+
+const subLinkStyle: CSSProperties = {
+  textDecoration: "none",
+  color: "var(--color-text)",
+  fontSize: "16px",
+  fontWeight: 500,
+  transition: "color 0.2s",
+};
 export function Header() {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -48,6 +101,7 @@ export function Header() {
   // 패널에 표시할 메뉴. hoveredMenu가 null이 돼도(마우스가 빠져나가도) 바로 비우지 않고
   // 마지막 내용을 유지해서, 닫히는 슬라이드 애니메이션 동안 내용이 먼저 사라지지 않게 한다.
   const [panelContent, setPanelContent] = useState<string | null>(null);
+  const activePanel = NAV_MENUS.find((menu) => menu.key === panelContent);
   function openMenu(menu: string) {
     setHoveredMenu(menu);
     setPanelContent(menu);
@@ -130,265 +184,76 @@ export function Header() {
         style={{ display: "flex", gap: "clamp(24px, 4vw, 60px)", alignItems: "center", height: "100%", justifySelf: "center" }}
       >
 
-        {/* '기능' 메뉴: 아래에 '기능소개' 세부 메뉴가 뜬다 */}
-        <div
-          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => openMenu("features")}
-        >
-          <Link
-            to="/features"
-            style={{
-              textDecoration: "none",
-              color: hoveredMenu === "features" ? "var(--color-primary)" : "var(--color-text)",
-              fontWeight: 600,
-              fontSize: "17px",
-              whiteSpace: "nowrap",
-              transition: "color 0.2s"
-            }}
-          >
-            기능
-          </Link>
-
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "3px",
-              backgroundColor: hoveredMenu === "features" ? "var(--color-primary)" : "transparent",
-              transition: "background-color 0.2s",
-            }}
-          />
-
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: "50%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "16px",
-              paddingTop: "24px",
-              minWidth: "120px",
-              zIndex: 51,
-              opacity: hoveredMenu === "features" ? 1 : 0,
-              transform: hoveredMenu === "features" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: subMenuTransition,
-              pointerEvents: hoveredMenu === "features" ? "auto" : "none",
-            }}
-          >
+        {NAV_MENUS.map((menu) => {
+          const active = hoveredMenu === menu.key;
+          return (
+            <div
+              key={menu.key}
+              style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
+              onMouseEnter={() => openMenu(menu.key)}
+            >
               <Link
-                to="/features"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+                to={menu.to}
+                style={{
+                  textDecoration: "none",
+                  color: active ? "var(--color-primary)" : "var(--color-text)",
+                  fontWeight: 600,
+                  fontSize: "17px",
+                  whiteSpace: "nowrap",
+                  transition: "color 0.2s",
+                }}
               >
-                  상세기능
+                {menu.label}
               </Link>
-          </div>
-        </div>
 
-        {/* '구독' 메뉴: 아래에 '요금제' 세부 메뉴가 뜬다 */}
-        <div
-          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => openMenu("pricing")}
-        >
-          <Link
-            to="/pricing"
-            style={{
-              textDecoration: "none",
-              color: hoveredMenu === "pricing" ? "var(--color-primary)" : "var(--color-text)",
-              fontWeight: 600,
-              fontSize: "17px",
-              whiteSpace: "nowrap",
-              transition: "color 0.2s"
-            }}
-          >
-            구독
-          </Link>
+              {/* 활성 메뉴 표시용 밑줄 */}
+              <div
+                style={{
+                  position: "absolute",
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  height: "3px",
+                  backgroundColor: active ? "var(--color-primary)" : "transparent",
+                  transition: "background-color 0.2s",
+                }}
+              />
 
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "3px",
-              backgroundColor: hoveredMenu === "pricing" ? "var(--color-primary)" : "transparent",
-              transition: "background-color 0.2s",
-            }}
-          />
-
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: "50%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "16px",
-              paddingTop: "24px",
-              minWidth: "120px",
-              zIndex: 51,
-              opacity: hoveredMenu === "pricing" ? 1 : 0,
-              transform: hoveredMenu === "pricing" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: subMenuTransition,
-              pointerEvents: hoveredMenu === "pricing" ? "auto" : "none",
-            }}
-          >
-              <Link
-                to="/pricing"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+              {/* 메뉴 이름 바로 아래에 뜨는 세부 메뉴. 항상 마운트해 두고 opacity/transform만 토글해야
+                  트랜지션이 재생된다 - 조건부 렌더링이면 트랜지션 없이 바로 나타나 버린다. */}
+              <div
+                style={{
+                  position: "absolute",
+                  top: "100%",
+                  left: "50%",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  gap: "16px",
+                  paddingTop: "24px",
+                  minWidth: "120px",
+                  zIndex: 51,
+                  opacity: active ? 1 : 0,
+                  transform: active ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
+                  transition: subMenuTransition,
+                  pointerEvents: active ? "auto" : "none",
+                }}
               >
-                요금제
-              </Link>
-          </div>
-        </div>
-
-        {/* '회사소개' 메뉴*/}
-        <div
-          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => openMenu("about")}
-        >
-          <Link
-            to="/about"
-            style={{
-              textDecoration: "none",
-              color: hoveredMenu === "about" ? "var(--color-primary)" : "var(--color-text)",
-              fontWeight: 600,
-              fontSize: "17px",
-              whiteSpace: "nowrap",
-              transition: "color 0.2s"
-            }}
-          >
-            소개
-          </Link>
-
-          {/* 활성 메뉴 표시용 밑줄 */}
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "3px",
-              backgroundColor: hoveredMenu === "about" ? "var(--color-primary)" : "transparent",
-              transition: "background-color 0.2s",
-            }}
-          />
-
-          {/* 목록 명(회사소개) 바로 아래에 뜨는 세부 메뉴. 메가 패널과 같은 방식(항상 마운트 + opacity/transform 트랜지션)으로
-              애니메이션을 맞춘다 - 조건부 렌더링이면 트랜지션 없이 바로 나타나 버린다. */}
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: "50%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "16px",
-              paddingTop: "24px",
-              minWidth: "120px",
-              zIndex: 51,
-              opacity: hoveredMenu === "about" ? 1 : 0,
-              transform: hoveredMenu === "about" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: subMenuTransition,
-              pointerEvents: hoveredMenu === "about" ? "auto" : "none",
-            }}
-          >
-              <Link
-                to="/about"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                기술소개
-              </Link>
-              <Link
-                to="/about/location"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                오시는길
-              </Link>
-          </div>
-        </div>
-
-        {/* '문의하기' 메뉴 (구 '문의') */}
-        <div
-          style={{ position: "relative", display: "flex", justifyContent: "center", padding: "24px 0" }}
-          onMouseEnter={() => openMenu("inquiries")}
-        >
-          <Link
-            to="/inquiries"
-            style={{
-              textDecoration: "none",
-              color: hoveredMenu === "inquiries" ? "var(--color-primary)" : "var(--color-text)",
-              fontWeight: 600,
-              fontSize: "17px",
-              whiteSpace: "nowrap",
-              transition: "color 0.2s"
-            }}
-          >
-            문의
-          </Link>
-
-          {/* 활성 메뉴 표시용 밑줄 */}
-          <div
-            style={{
-              position: "absolute",
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: "3px",
-              backgroundColor: hoveredMenu === "inquiries" ? "var(--color-primary)" : "transparent",
-              transition: "background-color 0.2s",
-            }}
-          />
-
-          <div
-            style={{
-              position: "absolute",
-              top: "100%",
-              left: "50%",
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: "16px",
-              paddingTop: "24px",
-              minWidth: "120px",
-              zIndex: 51,
-              opacity: hoveredMenu === "inquiries" ? 1 : 0,
-              transform: hoveredMenu === "inquiries" ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-12px)",
-              transition: subMenuTransition,
-              pointerEvents: hoveredMenu === "inquiries" ? "auto" : "none",
-            }}
-          >
-              <Link
-                to="/inquiries/list"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                문의목록
-              </Link>
-              <Link
-                to="/inquiries"
-                style={{ textDecoration: "none", color: "var(--color-text)", fontSize: "16px", fontWeight: 500, transition: "color 0.2s" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
-              >
-                My 문의
-              </Link>
-          </div>
-        </div>
+                {menu.subLinks.map((sub) => (
+                  <Link
+                    key={`${sub.to}-${sub.label}`}
+                    to={sub.to}
+                    style={subLinkStyle}
+                    onMouseEnter={(e) => (e.currentTarget.style.color = "var(--color-primary)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text)")}
+                  >
+                    {sub.label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          );
+        })}
       </nav>
 
       {/* 3. 우측 유저 컨트롤 영역
@@ -544,37 +409,13 @@ export function Header() {
             transition: "color 0.2s"
           }}
         >
-          {panelContent === "features" && "기능"}
-          {panelContent === "pricing" && "구독"}
-          {panelContent === "about" && "소개"}
-          {panelContent === "inquiries" && "문의"}
+          {activePanel?.panelTitle}
         </h3>
 
-        {panelContent === "features" && (
+        {activePanel && (
           <img
-            src={functionLogo}
-            alt="기능 소개"
-            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
-          />
-        )}
-        {panelContent === "pricing" && (
-          <img
-            src={subscribeLogo}
-            alt="구독 요금제"
-            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
-          />
-        )}
-        {panelContent === "about" && (
-          <img
-            src={companyView}
-            alt="회사 전경"
-            style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
-          />
-        )}
-        {panelContent === "inquiries" && (
-          <img
-            src={inquiriesLogo}
-            alt="문의하기"
+            src={activePanel.panelImage}
+            alt={activePanel.panelAlt}
             style={{ width: "240px", height: "300px", borderRadius: "6px", objectFit: "cover" }}
           />
         )}
@@ -602,36 +443,18 @@ export function Header() {
             padding: "8px clamp(16px, 4vw, 200px) 16px",
           }}
         >
-          <Link to="/features" onClick={closeMobileMenu} style={mobileLinkStyle}>
-            기능
-          </Link>
-          <Link to="/features" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            상세기능
-          </Link>
-          <Link to="/pricing" onClick={closeMobileMenu} style={mobileLinkStyle}>
-            구독
-          </Link>
-          <Link to="/pricing" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            요금제
-          </Link>
-          <Link to="/about" onClick={closeMobileMenu} style={mobileLinkStyle}>
-            소개
-          </Link>
-          <Link to="/about" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            기술소개
-          </Link>
-          <Link to="/about/location" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            오시는길
-          </Link>
-          <Link to="/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
-            문의
-          </Link>
-          <Link to="/inquiries/list" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            문의목록
-          </Link>
-          <Link to="/inquiries" onClick={closeMobileMenu} style={mobileSubLinkStyle}>
-            My 문의
-          </Link>
+          {NAV_MENUS.map((menu) => (
+            <Fragment key={menu.key}>
+              <Link to={menu.to} onClick={closeMobileMenu} style={mobileLinkStyle}>
+                {menu.label}
+              </Link>
+              {menu.subLinks.map((sub) => (
+                <Link key={`${sub.to}-${sub.label}`} to={sub.to} onClick={closeMobileMenu} style={mobileSubLinkStyle}>
+                  {sub.label}
+                </Link>
+              ))}
+            </Fragment>
+          ))}
 
           <div style={{ borderTop: "1px solid var(--color-border)", margin: "12px 0" }} />
 
