@@ -5,3 +5,9 @@
 {$DOMAIN} {
     reverse_proxy frontend:80
 }
+
+# www 는 루트 도메인으로 영구 리다이렉트한다 (쿠키·CORS 오리진을 하나로 유지하기 위해). DNS 에 www A 레코드가
+# 있어야 하며, 이 호스트의 인증서도 Caddy 가 자동으로 발급받는다.
+www.{$DOMAIN} {
+    redir https://{$DOMAIN}{uri} permanent
+}

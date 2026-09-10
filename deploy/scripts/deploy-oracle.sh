@@ -203,6 +203,27 @@ REMOTE_DIR="company-cms"                       # 서버의 ~/company-cms
 _ssh() { ssh -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "$SSH_USER@$SERVER_IP" "$@"; }
 _scp() { scp -q -i "$SSH_KEY" -o StrictHostKeyChecking=accept-new "$@"; }
 
+# resolve_ip HOST → 첫 번째 IPv4 (못 찾으면 빈 문자열). WSL 에는 nslookup 이 없을 수 있어(dnsutils 미설치)
+# getent(glibc 내장) → nslookup(Windows/Git Bash) → 없음 순으로 시도한다. 절대 실패로 스크립트를 죽이지 않는다.
+resolve_ip() {
+  local ip=""
+  # 1) DNS over HTTPS: 이 PC 리졸버의 캐시(등록 직전 파킹 IP 등)에 영향받지 않고, curl 은 WSL/Git Bash 모두에 있다.
+  if command -v curl >/dev/null 2>&1; then
+    ip=$(curl -s --max-time 5 -H 'accept: application/dns-json' \
+          "https://cloudflare-dns.com/dns-query?name=$1&type=A" 2>/dev/null \
+        | grep -oE '"data":"[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+"' | head -n1 | grep -oE '[0-9.]+') || true
+  fi
+  # 2) glibc 내장 (WSL/리눅스)
+  if [[ -z "$ip" ]] && command -v getent >/dev/null 2>&1; then
+    ip=$(getent ahostsv4 "$1" 2>/dev/null | awk 'NR==1 {print $1}') || true
+  fi
+  # 3) Windows nslookup (Git Bash). 첫 번째 Address 줄은 DNS 서버 자신의 주소라 건너뛴다.
+  if [[ -z "$ip" ]] && command -v nslookup >/dev/null 2>&1; then
+    ip=$(nslookup "$1" 2>/dev/null | awk '/^Address/ {n++; if (n>1) a=$2} END {print a}') || true
+  fi
+  printf '%s' "$ip"
+}
+
 # local_env KEY → 로컬 .env 의 값 (없으면 빈 문자열)
 local_env() {
   [[ -f "$LOCAL_ENV" ]] || return 0
@@ -220,7 +241,11 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   done
   IMAGE_TAG="${2:-latest}"   # 롤백: --redeploy sha-xxxxxxx
   echo "▸ $SSH_USER@$SERVER_IP 에서 ${IMAGE_TAG} 이미지로 교체합니다..."
-  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose ps"
+  # compose/Caddyfile 이 저장소에서 바뀌었을 수 있으니 매번 다시 올린다 (.env 는 서버 것을 유지).
+  _scp "$DEPLOY_DIR/docker-compose.prod.yml" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/docker-compose.yml"
+  _scp "$DEPLOY_DIR/Caddyfile" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/Caddyfile"
+  # up -d 는 이미지/compose 변경만 반영하므로, Caddyfile(볼륨 마운트) 변경은 reload 로 따로 적용한다.
+  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker compose ps"
   echo "✓ https://$DOMAIN"
   exit 0
 fi
@@ -303,6 +328,8 @@ _ssh 'bash -s' <<'REMOTE'
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 sudo env DEBIAN_FRONTEND=noninteractive apt-get update -qq >/dev/null
+# Ubuntu 'Minimal' 이미지에는 curl 이 없다 (get.docker.com 에 필요). iptables 도 없을 수 있어 같이 확보한다.
+sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates iptables >/dev/null 2>&1
 if ! command -v docker >/dev/null 2>&1; then
   curl -fsSL https://get.docker.com | sudo sh >/dev/null 2>&1
 fi
@@ -344,7 +371,7 @@ write_env DOMAIN "$DOMAIN"
 say "DNS 전파 확인 중 (최대 1분)..."
 resolved=""
 for _ in $(seq 1 12); do
-  resolved=$(nslookup "$DOMAIN" 2>/dev/null | awk '/^Address/ {a=$2} END {print a}')
+  resolved=$(resolve_ip "$DOMAIN")
   [[ "$resolved" == "$SERVER_IP" ]] && break
   sleep 5
 done
