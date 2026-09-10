@@ -4,6 +4,7 @@ import { Link, useLocation } from "react-router-dom";
 const ITEMS = [
   { label: "문의 관리", to: "/admin/inquiries" },
   { label: "계정 관리", to: "/admin/users" },
+  { label: "챗봇 질문", to: "/admin/chat-questions" },
 ];
 
 // 관리자 전용 헤더 드롭다운 "관리 ▾". 클릭이나 호버로 열리고, 바깥 클릭·Esc·항목 선택 시 닫힌다.

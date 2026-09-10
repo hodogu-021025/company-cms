@@ -1,0 +1,34 @@
+package com.company.cms.domain.chat.controller;
+
+import com.company.cms.domain.chat.dto.UnansweredQuestionSummary;
+import com.company.cms.domain.chat.service.ChatQuestionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+// /api/admin/** 은 SecurityConfig 에서 ROLE_ADMIN 만 통과한다.
+@RestController
+@RequestMapping("/api/admin/chat/unanswered")
+@RequiredArgsConstructor
+public class ChatAdminController {
+
+    private final ChatQuestionService chatQuestionService;
+
+    @GetMapping
+    public ResponseEntity<List<UnansweredQuestionSummary>> list() {
+        return ResponseEntity.ok(chatQuestionService.summarize());
+    }
+
+    // 규칙을 추가해 처리한 질문 묶음을 지운다.
+    @DeleteMapping
+    public ResponseEntity<Map<String, Integer>> deleteGroup(@RequestParam("question") String normalizedQuestion) {
+        return ResponseEntity.ok(Map.of("deleted", chatQuestionService.deleteGroup(normalizedQuestion)));
+    }
+}

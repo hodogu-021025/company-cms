@@ -39,6 +39,7 @@ const InquiryDetailPage = lazyPage(() => import("./pages/InquiryDetailPage"), "I
 const InquiryAdminListPage = lazyPage(() => import("./pages/admin/InquiryAdminListPage"), "InquiryAdminListPage");
 const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
 const UserAdminPage = lazyPage(() => import("./pages/admin/UserAdminPage"), "UserAdminPage");
+const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
 
 function authed(page: ReactNode) {
   return <RequireAuth>{page}</RequireAuth>;
@@ -90,6 +91,14 @@ function App() {
                 element={
                   <RequireAdmin>
                     <InquiryAdminListPage />
+                  </RequireAdmin>
+                }
+              />
+              <Route
+                path="/admin/chat-questions"
+                element={
+                  <RequireAdmin>
+                    <ChatQuestionAdminPage />
                   </RequireAdmin>
                 }
               />

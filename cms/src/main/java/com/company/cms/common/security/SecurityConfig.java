@@ -43,6 +43,8 @@ public class SecurityConfig {
                         // 구체적인 경로가 더 일반적인 permitAll 규칙에 먼저 걸려버리지 않도록 순서가 중요하다.
                         .requestMatchers(HttpMethod.GET, "/api/inquiries/my", "/api/inquiries/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/*").permitAll()
+                        // 챗봇 미응답 질문 보고: 비회원도 챗봇을 쓰므로 로그인 없이 허용
+                        .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

@@ -468,6 +468,9 @@ export function Header() {
                   <Link to="/admin/users" onClick={closeMobileMenu} style={mobileLinkStyle}>
                     계정 관리
                   </Link>
+                  <Link to="/admin/chat-questions" onClick={closeMobileMenu} style={mobileLinkStyle}>
+                    챗봇 질문
+                  </Link>
                 </>
               )}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
