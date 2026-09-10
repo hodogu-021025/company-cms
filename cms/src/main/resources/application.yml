@@ -21,6 +21,21 @@ spring:
     url: jdbc:mysql://localhost:3306/company_cms?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # DB(Aiven)가 원격이라 왕복 한 번이 100ms를 넘는다. 기본 설정에서는 트랜잭션마다 쿼리 외에
+      # SET autocommit=0 / SET TRANSACTION READ ONLY / COMMIT / SET autocommit=1 이 각각 한 왕복씩 더 나가
+      # 단순 조회 API 하나가 5왕복(≈0.7초)이 됐다. 아래 설정으로 쿼리+커밋 위주로 줄인다.
+      # 풀의 커넥션을 처음부터 autocommit=false 로 두고(Hibernate 가 매번 끄고 켜지 않게), 그 사실을 Hibernate 에 알린다.
+      auto-commit: false
+      data-source-properties:
+        # 읽기 전용 트랜잭션 힌트를 서버로 보내지 않는다 (SET SESSION TRANSACTION READ ONLY 왕복 제거). 최적화 힌트일 뿐 정합성과 무관.
+        readOnlyPropagatesToServer: false
+        # 드라이버가 세션 상태(autocommit, 격리수준 등)를 기억해 이미 같은 값이면 SET 을 보내지 않는다.
+        useLocalSessionState: true
+        # PreparedStatement 를 클라이언트 쪽에서 캐시해 재파싱 비용을 줄인다.
+        cachePrepStmts: true
+        prepStmtCacheSize: 250
+        prepStmtCacheSqlLimit: 2048
 
   # 스키마는 Flyway 마이그레이션(db/migration/V*.sql)으로만 바꾼다. Hibernate는 엔티티와 실제
   # 테이블이 어긋나면 기동을 막는 검증(validate)만 하고, 더 이상 DDL을 직접 실행하지 않는다.
@@ -39,6 +54,8 @@ spring:
       hibernate:
         format_sql: true
         default_batch_fetch_size: 100
+        # Hikari 가 autocommit=false 로 커넥션을 주므로 Hibernate 가 트랜잭션 시작/끝마다 autocommit 을 토글하지 않게 한다.
+        connection.provider_disables_autocommit: true
 
   # userSecurityState: JwtAuthenticationFilter가 매 요청마다 참조하는 사용자 상태(잠금 여부/비밀번호 변경 시각) 캐시.
   # 비밀번호 변경/계정 잠금해제 시 @CacheEvict로 즉시 무효화하는 것이 주 방어선이고,

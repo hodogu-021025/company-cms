@@ -16,6 +16,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -58,7 +59,16 @@ class AuthFlowTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     private Long userId;
+
+    // 커넥션 풀이 autocommit=false 로 동작하므로(application.yml, 원격 DB 왕복 절감), 트랜잭션 밖에서 실행한
+    // raw JDBC 쓰기는 커밋되지 않고 커넥션 반납 시 롤백된다. 테스트의 직접 UPDATE 는 반드시 트랜잭션으로 감싼다.
+    private void sql(String statement, Object... args) {
+        transactionTemplate.executeWithoutResult(status -> jdbcTemplate.update(statement, args));
+    }
 
     @BeforeEach
     void setUp() {
@@ -191,7 +201,7 @@ class AuthFlowTest {
 
         // changePassword()를 실제로 호출하면 로그인 직후라 grace(2초) 이내라 판정이 애매해지므로,
         // "토큰 발급 이후 비밀번호가 바뀌었다"는 상황을 확실하게 재현하기 위해 시각을 미래로 직접 이동시킨다.
-        jdbcTemplate.update("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
+        sql("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
                 Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)), userId);
 
         mockMvc.perform(post("/api/auth/refresh").cookie(refreshCookie))
@@ -243,7 +253,7 @@ class AuthFlowTest {
         // changePassword()가 캐시를 즉시 evict했으므로, 여기서 캐시는 이미 비어있다.
         // grace(2초) 이내의 오탐을 확실히 피하기 위해 변경 시각을 확실히 미래로 밀어서 검증한다
         // (evict는 이미 끝났으므로 이 직접 갱신이 다음 조회 때 그대로 반영된다).
-        jdbcTemplate.update("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
+        sql("UPDATE users SET password_changed_at = ? WHERE user_id = ?",
                 Timestamp.valueOf(LocalDateTime.now().plusMinutes(10)), userId);
 
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))

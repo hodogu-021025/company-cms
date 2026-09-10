@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDate;
@@ -28,11 +29,19 @@ class StatisticsServiceTest {
     private StatisticsService statisticsService;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    // 커넥션 풀이 autocommit=false 로 동작하므로(application.yml, 원격 DB 왕복 절감), 트랜잭션 밖에서 실행한
+    // raw JDBC 쓰기는 커밋되지 않고 커넥션 반납 시 롤백된다. 테스트의 직접 INSERT/DELETE 는 반드시 트랜잭션으로 감싼다.
+    private void sql(String statement, Object... args) {
+        transactionTemplate.executeWithoutResult(status -> jdbcTemplate.update(statement, args));
+    }
 
     @AfterEach
     void tearDown() {
-        jdbcTemplate.update("DELETE FROM access_logs WHERE request_uri = ?", MARKER_URI);
-        jdbcTemplate.update("DELETE FROM inquiries WHERE email = ?", MARKER_EMAIL);
+        sql("DELETE FROM access_logs WHERE request_uri = ?", MARKER_URI);
+        sql("DELETE FROM inquiries WHERE email = ?", MARKER_EMAIL);
     }
 
     @Test
@@ -87,13 +96,13 @@ class StatisticsServiceTest {
     }
 
     private void insertAccessLog(String ip, LocalDateTime accessedAt) {
-        jdbcTemplate.update(
+        sql(
                 "INSERT INTO access_logs (ip_address, user_agent, request_uri, accessed_at) VALUES (?, ?, ?, ?)",
                 ip, "junit-test-agent", MARKER_URI, accessedAt);
     }
 
     private void insertInquiry(LocalDateTime createdAt) {
-        jdbcTemplate.update(
+        sql(
                 "INSERT INTO inquiries (inquirer_name, email, subject, message, status, created_at, updated_at) " +
                         "VALUES (?, ?, ?, ?, 'PENDING', ?, ?)",
                 "테스트고객", MARKER_EMAIL, "제목", "내용", createdAt, createdAt);
