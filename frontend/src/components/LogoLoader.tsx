@@ -1,4 +1,5 @@
-import type { CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
+import { cursorStore } from "../cursor/cursorStore";
 import companyLogo from "../image/company_logo.webp";
 import { useTheme } from "../theme/ThemeContext";
 
@@ -16,6 +17,11 @@ interface LogoLoaderProps {
 // 원색(검정), 다크는 헤더처럼 반전된 흰색. 흐린 실루엣은 테마의 --color-border. 애니메이션은 index.css 의 .logo-loader.
 export function LogoLoader({ size = 44, label = "불러오는 중", style }: LogoLoaderProps) {
   const { theme } = useTheme();
+  // 로더가 떠 있는 동안 커스텀 커서도 로딩 모양으로 바뀐다 (CustomCursor 가 구독)
+  useEffect(() => {
+    cursorStore.pushLoading();
+    return () => cursorStore.popLoading();
+  }, []);
   const mask = `url(${companyLogo})`;
   const fill = theme === "dark" ? "#ffffff" : "#000000";
   return (

@@ -21,10 +21,3 @@
     display: none !important;
   }
 }
-
-/* 태블릿 이하에서만 숨기고 싶을 때 (필요해지면 사용) */
-@media (max-width: 1023px) {
-  .responsive-hide-tablet-down {
-    display: none !important;
-  }
-}

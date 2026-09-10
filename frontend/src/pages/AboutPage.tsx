@@ -1,588 +1,607 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Header } from "../components/Header";
+import { Reveal } from "../components/Reveal";
+import { BACKEND_FEATURES, type TechStory } from "../components/about/backendFeatures";
+import { FeatureWindow } from "../components/about/FeatureWindow";
+import { ErdDiagram } from "../components/about/ErdDiagram";
+import { Marquee } from "../components/about/Marquee";
+import { PipelineDiagram } from "../components/about/PipelineDiagram";
+import { SectionRail, type RailItem } from "../components/about/SectionRail";
+import { useInView, usePointerFine, useScrollReveal, useTypewriter } from "../components/about/hooks";
+import backendLogo from "../image/backend_logo.webp";
 import springBootLogo from "../image/spring_boot.webp";
 import springDataJpaLogo from "../image/spring_data_jpa.webp";
 import springSecurityLogo from "../image/spring_security.webp";
 import jsonWebTokenLogo from "../image/json_web_token.webp";
 import springCacheLogo from "../image/spring_cache.webp";
 import gradleLogo from "../image/gradle.webp";
-import backendLogo from "../image/backend_logo.webp";
-import frontendBackgroundVideo from "../image/frontend_background.mp4";
-import backendBackgroundVideo from "../image/backend_background.mp4";
+// 원본 파일이 SVG 라 확장자를 .svg 로 맞췄다 (.png 확장자면 브라우저가 PNG 로 해석하려다 깨진다).
+import flywayLogo from "../image/flyway_logo.svg";
 import reactIcon from "../image/react_logo.webp";
 import tsIcon from "../image/ts_logo.webp";
 import reactRouterIcon from "../image/react_router.webp";
 import viteIcon from "../image/vite_logo.webp";
+import vitestIcon from "../image/vitests_logo.png";
 
-interface Tech {
-  name: string;
-  role: string;
-  // 배지로 보여줄 부가 정보(버전 등). 없으면 배지를 안 그린다.
-  detail?: string;
-  // 이모지 아이콘. iconImage가 있으면 대신 이걸 무시하고 이미지를 그린다.
-  icon?: string;
-  // 이모지 대신 실제 로고 이미지를 쓰고 싶은 항목에만 채운다. 있으면 icon(이모지) 대신 이걸 그린다.
-  iconImage?: string;
-  // 이모지 아이콘 박스 배경 틴트 색. 로고 이미지를 쓰는 항목은 굳이 안 넣어도 된다.
-  color?: string;
-  upcoming?: boolean;
-}
+// ---- 내용 (실제 구성 기준) ----------------------------------------------------------------
 
-interface CategorySection {
-  key: string;
-  title: string;
-  subtitle: string;
-  accent: string;
-  techs: Tech[];
-}
+// 카드 설명은 개조식 핵심어만 — 자세한 내용은 ▷ 설명 창(backendFeatures.ts)에 있다.
+const BACKEND_TECHS = [
+  { name: "Spring Boot", role: "REST API · DI · 프로필 분리", logo: springBootLogo },
+  { name: "Spring Data JPA", role: "엔티티 매핑 · fetch join · N+1 방지", logo: springDataJpaLogo },
+  { name: "Spring Security", role: "역할 기반 접근 제어 · 무상태 인증", logo: springSecurityLogo },
+  // JWT 로고는 흰 글자라 흰 카드에서 안 보인다 → 어두운 칩 위에 올린다.
+  { name: "JSON Web Token", role: "액세스 토큰 · HttpOnly 리프레시 쿠키", logo: jsonWebTokenLogo, logoOnDark: true },
+  { name: "Spring Cache", role: "Caffeine · 사용자 상태 캐시", logo: springCacheLogo },
+  { name: "Flyway", role: "스키마 버전 관리 · V1~V3", logo: flywayLogo },
+  { name: "Gradle", role: "빌드 · 테스트 · Java 21 툴체인", logo: gradleLogo },
+] as const;
 
-const sections: CategorySection[] = [
-  {
-    key: "backend",
-    title: "BACKEND",
-    subtitle: "",
-    accent: "linear-gradient(160deg, #0f172a, #1e3a8a)",
-    // BACKEND는 카드 그리드 대신 타이핑 배경/로고로 보여주므로 detail/role/icon/color 같은
-    // 카드용 필드는 필요 없다 - 이름만 BACKEND_TECH_NAMES에서 따로 관리한다.
-    techs: [],
-  },
-  {
-    key: "frontend",
-    title: "FRONTEND",
-    subtitle: "React 기반의 반응형 UI",
-    accent: "linear-gradient(160deg, #0f172a, #1e40af)",
-    techs: [
-      { name: "React", role: "컴포넌트 기반 화면 구성", iconImage: reactIcon },
-      { name: "TypeScript", role: "API 응답 타입 명시로 런타임 오류 감소", iconImage: tsIcon },
-      { name: "React Router", role: "페이지 라우팅과 권한 가드 처리", iconImage: reactRouterIcon },
-      { name: "Vite", role: "개발 서버 HMR과 프로덕션 번들링", iconImage: viteIcon },
-    ],
-  },
-  {
-    key: "database",
-    title: "DATABASE",
-    subtitle: "데이터 저장과 조회",
-    accent: "linear-gradient(160deg, #0f172a, #1d4ed8)",
-    techs: [
-      { name: "MySQL", detail: "RDBMS", role: "게시글·문의·회원 정보를 저장하는 관계형 데이터베이스", icon: "🐬", color: "#4479A1" },
-    ],
-  },
-  {
-    key: "cicd",
-    title: "CI/CD",
-    subtitle: "배포와 실행 환경",
-    accent: "linear-gradient(160deg, #0f172a, #1e40af)",
-    techs: [
-      { name: "Nginx", detail: "리버스 프록시", role: "정적 파일 서빙 + /api 요청 프록시", icon: "🌐", color: "#009639" },
-      { name: "Docker", detail: "예정", role: "컨테이너 기반 배포 예정", icon: "🐳", color: "#2496ED", upcoming: true },
-    ],
-  },
+const FRONTEND_TECHS = [
+  { name: "React 19", role: "컴포넌트 UI · Suspense 지연 로딩", logo: reactIcon },
+  { name: "TypeScript", role: "API 타입 명시 · 컴파일 단계 검증", logo: tsIcon },
+  { name: "React Router 7", role: "라우팅 · 로그인/권한 가드", logo: reactRouterIcon },
+  { name: "Vite 8", role: "HMR · 번들링 · /api 프록시", logo: viteIcon },
+  { name: "Vitest", role: "단위 테스트 · CI 자동 실행", logo: vitestIcon },
 ];
 
-const DASH_PATTERN =
-  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cline x1='0' y1='64' x2='24' y2='40' stroke='white' stroke-width='2' stroke-opacity='0.08' stroke-linecap='round'/%3E%3Cline x1='32' y1='32' x2='56' y2='8' stroke='white' stroke-width='2' stroke-opacity='0.08' stroke-linecap='round'/%3E%3C/svg%3E\")";
+const MIGRATIONS = [
+  { version: "V1", title: "baseline_schema", desc: "회원·게시판·문의·접근 로그 전체 스키마" },
+  { version: "V2", title: "user_subscription_plan", desc: "구독 플랜(FREE/LITE/PRO/SUPER)" },
+  { version: "V3", title: "user_billing_cycle", desc: "월간/연간 결제 주기" },
+];
 
-// 타이핑 효과는 BACKEND 섹션에만 적용한다: 제목에 이어 기술 이름들이 한 줄씩 순서대로 타이핑된다.
-const TYPEWRITER_SECTION_INDEX = 0;
-const FRONTEND_SECTION_INDEX = 1;
-const BACKEND_TECH_NAMES = ["Spring Boot", "Spring Data JPA", "Spring Security", "JSON Web Token", "Spring Cache", "Gradle"];
-const BACKEND_TYPED_LINES = [sections[0].title, ...BACKEND_TECH_NAMES];
-// 각 줄을 다 타이핑하는 데 필요한 스크롤 거리(vh). 줄이 7개라 전체적으로 스크롤 구간이 꽤 길어진다.
-const TYPE_SEGMENT_VH = 45;
-// 마지막 줄이 다 나온 뒤에도 잠시 머무를 수 있도록 남겨두는 여유 구간(vh).
-// 다음 섹션은 화면 중앙 감지선을 지나는 순간 활성화되는데, 그 지점은 이 섹션의 끝(전체 길이)보다
-// 뷰포트 절반 정도 앞서 온다. 그래서 체감 여유 시간을 확보하려면 실제 원하는 여유보다 훨씬 더 큰
-// 값을 잡아야 한다 (대략 "원하는 여유 + 뷰포트 55%").
-const TYPE_TAIL_VH = 130;
-const BACKEND_HEIGHT_VH = BACKEND_TYPED_LINES.length * TYPE_SEGMENT_VH + TYPE_TAIL_VH;
+const RAIL: RailItem[] = [
+  { id: "about-intro", label: "INTRO" },
+  { id: "about-backend", label: "BACKEND" },
+  { id: "about-frontend", label: "FRONTEND" },
+  { id: "about-database", label: "DATABASE" },
+  { id: "about-cicd", label: "CI / CD" },
+];
 
-// BACKEND는 타이핑 애니메이션을 볼 시간이 필요해서 다른 섹션보다 스크롤 구간을 길게 잡는다.
-const SECTION_HEIGHTS_VH = [BACKEND_HEIGHT_VH, 90, 90, 90];
-const SECTION_TOPS_VH = SECTION_HEIGHTS_VH.reduce<number[]>((acc, _height, i) => {
-  acc.push(i === 0 ? 0 : acc[i - 1] + SECTION_HEIGHTS_VH[i - 1]);
-  return acc;
-}, []);
-const TOTAL_HEIGHT_VH = SECTION_HEIGHTS_VH.reduce((sum, h) => sum + h, 0);
+// ---- 공통 스타일 ---------------------------------------------------------------------------
 
-const buttonStyle: CSSProperties = {
-  position: "relative",
-  marginTop: 32,
-  padding: "12px 28px",
-  borderRadius: 999,
-  fontSize: 14,
-  fontWeight: 700,
-  letterSpacing: 0.5,
-  color: "#ffffff",
-  backgroundColor: "rgba(255, 255, 255, 0.12)",
-  border: "1px solid rgba(255, 255, 255, 0.4)",
-  cursor: "pointer",
-  transition: "background-color 0.2s",
-};
+const mono: CSSProperties = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" };
+const container: CSSProperties = { maxWidth: 1100, margin: "0 auto", padding: "0 24px" };
 
-// 스크롤 위치(scrollY)에서 화면 정중앙 감지선이 몇 번째 섹션 안에 있는지 직접 계산한다.
-// 예전엔 IntersectionObserver로 이걸 판단했는데, 섹션 경계에서 스크롤 방향을 빠르게 바꾸면
-// 옵저버의 진입/이탈 이벤트가 비동기로 뒤섞여서 activeIndex가 잘못된 값에 멈춰버리는(화면이
-// 안 바뀌는) 문제가 있었다. scrollY로부터 매번 동기적으로 다시 계산하면 이 레이스가 없어진다.
-function sectionIndexAtScroll(scrollY: number, innerH: number): number {
-  const centerY = scrollY + innerH / 2;
-  for (let i = 0; i < SECTION_TOPS_VH.length; i++) {
-    const bottomPx = ((SECTION_TOPS_VH[i] + SECTION_HEIGHTS_VH[i]) / 100) * innerH;
-    if (centerY < bottomPx) return i;
-  }
-  return SECTION_TOPS_VH.length - 1;
+function Eyebrow({ index, children }: { index: string; children: ReactNode }) {
+  return (
+    <div style={{ ...mono, display: "flex", alignItems: "center", gap: 12, fontSize: 12, letterSpacing: 3, color: "var(--color-text-muted)", marginBottom: 18 }}>
+      <span>{index}</span>
+      <span style={{ width: 40, height: 1, backgroundColor: "var(--color-text)" }} />
+      <span>{children}</span>
+    </div>
+  );
 }
 
-export function AboutPage() {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  // 실제 scrollY. 각 줄의 타이핑 진행도와 활성 섹션 모두 렌더링 시점에 이 값으로부터 계산한다.
-  const [backendScrollY, setBackendScrollY] = useState(0);
+function SectionTitle({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <>
+      <h2 style={{ margin: 0, fontSize: "clamp(34px, 5vw, 60px)", lineHeight: 1.05, letterSpacing: -1.5, fontWeight: 800 }}>{children}</h2>
+      {sub && <p style={{ margin: "16px 0 0", maxWidth: 560, fontSize: 16, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>{sub}</p>}
+    </>
+  );
+}
 
+function Section({ id, children, alt = false }: { id: string; children: ReactNode; alt?: boolean }) {
+  return (
+    <section
+      id={id}
+      style={{
+        padding: "120px 0",
+        borderTop: "1px solid var(--color-border)",
+        backgroundColor: alt ? "var(--color-button-bg)" : "transparent",
+      }}
+    >
+      <div style={container}>{children}</div>
+    </section>
+  );
+}
+
+// 커서를 따라오는 아주 옅은 글로우. 흑백 톤을 해치지 않게 글자색을 6% 만 섞는다.
+function CursorGlow() {
+  const pointerFine = usePointerFine();
+  const [pos, setPos] = useState({ x: -1000, y: -1000 });
   useEffect(() => {
-    function onScroll() {
-      const innerH = window.innerHeight || 800;
-      setActiveIndex(sectionIndexAtScroll(window.scrollY, innerH));
-      setBackendScrollY(window.scrollY);
+    if (!pointerFine) return;
+    let frame = 0;
+    function onMove(e: MouseEvent) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => setPos({ x: e.clientX, y: e.clientY }));
     }
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      cancelAnimationFrame(frame);
+    };
+  }, [pointerFine]);
+  if (!pointerFine) return null;
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 0,
+        pointerEvents: "none",
+        background: `radial-gradient(360px circle at ${pos.x}px ${pos.y}px, color-mix(in srgb, var(--color-text) 6%, transparent), transparent 70%)`,
+        transition: "background 0.08s linear",
+      }}
+    />
+  );
+}
 
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+// 로고 이미지: 기본은 흑백, 호버(카드 호버 포함)하면 원래 색. 로고가 없는 항목은 첫 글자 타일.
+// 높이만 size 로 고정하고 폭은 원본 비율을 따르게 해서, 가로로 긴 로고(Spring Data JPA 처럼 아이콘+글자)는
+// 정사각형에 갇혀 작아지지 않고 옆으로 넓게 보인다. 폭 상한(size×2.5)을 넘으면 그 안에 contain 으로 맞춘다.
+// onDark: 흰색 계열 로고(JWT)는 항상 어두운 칩 위에 그리고, 다크모드에서도 반전하지 않는다(.about-logo--keep).
+function TechLogo({ src, name, size = 56, onDark = false }: { src?: string; name: string; size?: number; onDark?: boolean }) {
+  if (src) {
+    const chipPad = onDark ? Math.round(size * 0.18) : 0;
+    const img = (
+      <img
+        src={src}
+        alt=""
+        className={`about-logo${onDark ? " about-logo--keep" : ""}`}
+        style={{
+          height: size - chipPad * 2,
+          width: "auto",
+          maxWidth: Math.round(size * 2.5) - chipPad * 2,
+          objectFit: "contain",
+          objectPosition: "left center",
+          display: "block",
+        }}
+        draggable={false}
+      />
+    );
+    if (!onDark) return img;
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", height: size, padding: `0 ${chipPad + 6}px`, borderRadius: 12, backgroundColor: "#0f172a" }}>
+        {img}
+      </span>
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        ...mono,
+        width: size,
+        height: size,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 12,
+        border: "1px solid var(--color-text)",
+        fontSize: size * 0.42,
+        fontWeight: 800,
+      }}
+    >
+      {name.slice(0, 1)}
+    </span>
+  );
+}
 
-  // BACKEND_TYPED_LINES[i]의 타이핑 진행도(0~1). i=0은 제목, i=1..은 기술 이름 줄.
-  function typedLineProgress(lineIndex: number) {
-    const innerH = typeof window === "undefined" ? 800 : window.innerHeight;
-    const sectionTopPx = (SECTION_TOPS_VH[TYPEWRITER_SECTION_INDEX] / 100) * innerH;
-    const segmentPx = (TYPE_SEGMENT_VH / 100) * innerH;
-    const segmentStart = sectionTopPx + lineIndex * segmentPx;
-    return Math.min(1, Math.max(0, (backendScrollY - segmentStart) / segmentPx));
+// ---- 섹션들 --------------------------------------------------------------------------------
+
+function IntroSection() {
+  const [ref, inView] = useInView<HTMLDivElement>(0.2);
+  const stats = [
+    { value: "4", label: "레이어" },
+    { value: "20+", label: "기술" },
+    { value: "95", label: "자동 테스트" },
+    { value: "2", label: "CPU 아키텍처" },
+  ];
+  return (
+    <section id="about-intro" style={{ minHeight: "88vh", display: "flex", alignItems: "center", padding: "80px 0 60px" }}>
+      <div ref={ref} style={{ ...container, width: "100%" }}>
+        <Eyebrow index="00">TECH STACK</Eyebrow>
+        <h1 style={{ margin: 0, fontSize: "clamp(40px, 7vw, 92px)", lineHeight: 0.98, letterSpacing: -3, fontWeight: 800, wordBreak: "keep-all" }}>
+          {["이 사이트는", "이렇게", "만들어졌습니다."].map((line, i) => (
+            <span
+              key={line}
+              style={{
+                display: "block",
+                opacity: inView ? 1 : 0,
+                transform: inView ? "translateY(0)" : "translateY(24px)",
+                transition: `opacity 0.7s ${i * 120}ms, transform 0.7s ${i * 120}ms`,
+              }}
+            >
+              {line}
+            </span>
+          ))}
+        </h1>
+        <p style={{ margin: "28px 0 0", maxWidth: 560, fontSize: 17, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all", opacity: inView ? 1 : 0, transition: "opacity 0.8s 400ms" }}>
+          Spring Boot 백엔드와 React 프론트엔드를 Docker 이미지로 묶어 GitHub Actions 가 검증·배포하는 구조입니다.
+          아래로 내리며 각 레이어를 직접 컨트롤 해보세요.
+        </p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 40, marginTop: 56 }}>
+          {stats.map((s, i) => (
+            <div key={s.label} style={{ opacity: inView ? 1 : 0, transform: inView ? "translateY(0)" : "translateY(12px)", transition: `opacity 0.6s ${500 + i * 90}ms, transform 0.6s ${500 + i * 90}ms` }}>
+              <div style={{ fontSize: 36, fontWeight: 800, letterSpacing: -1, lineHeight: 1 }}>{s.value}</div>
+              <div style={{ ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", marginTop: 8 }}>{s.label.toUpperCase()}</div>
+            </div>
+          ))}
+        </div>
+        <div aria-hidden="true" style={{ ...mono, marginTop: 72, fontSize: 11, letterSpacing: 3, color: "var(--color-text-muted)", display: "flex", alignItems: "center", gap: 12 }}>
+          SCROLL
+          <span style={{ display: "inline-block", width: 1, height: 40, backgroundColor: "var(--color-text)", transformOrigin: "top", animation: "about-scroll-line 1.8s ease-in-out infinite" }} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface ShowcaseTech {
+  name: string;
+  role: string;
+  logo?: string;
+  logoOnDark?: boolean;
+}
+
+// BACKEND·FRONTEND 공용 쇼케이스: 왼쪽에 기술 이름 목록, 오른쪽에는 로고 카드가 한 줄로 흐른다.
+// 목록이 나타나는 방식(reveal):
+//   - "type": 화면에 들어오면 한 줄씩 타이핑된다 (BACKEND)
+//   - "scroll": 스크롤 진행도에 따라 문장 전체가 왼쪽에서 오른쪽으로 닦여 나온다 (FRONTEND)
+// 줄이 다 나타나면 그 카드가 나타나고, 목록 항목에 커서를 올리면 카드 줄이 그 카드를 가운데로 데려와 색을 켠다.
+// header 는 전체 진행도(0~1)를 받아 위쪽 제목 영역을 그린다(BACKEND 워드마크 스윕 등).
+function TechShowcase({
+  techs,
+  header,
+  reveal = "type",
+  playButtons = false,
+  code,
+}: {
+  techs: readonly ShowcaseTech[];
+  header?: (progress: number) => ReactNode;
+  reveal?: "type" | "scroll";
+  // 줄 오른쪽에 ▷(실행) 버튼: 호버 시 나타나고, 누르면 초록으로 채워지며 오른쪽에 설명 창이 열린다
+  playButtons?: boolean;
+  // 기술 이름 → 설명 창 내용. 없으면 ▷ 는 카드 고정만 한다
+  code?: Record<string, TechStory>;
+}) {
+  const [inViewRef, inView] = useInView<HTMLDivElement>(0.3);
+  const [scrollRef, scrollProgress] = useScrollReveal<HTMLOListElement>(0.9, 0.4);
+  const lines = techs.map((t) => t.name);
+  const typewriter = useTypewriter(lines, reveal === "type" && inView, 38, 200);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  // ▷ 버튼으로 실행(고정)한 줄. 코드 창이 있으면 그 기술의 코드를 보여주고, 없으면 카드를 가운데에 고정한다.
+  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
+  // 코드 창이 닫히는 중: 역순 애니메이션이 끝날 때까지 창을 남겨 둔다
+  const [closing, setClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  // 창이 열린 상태에서 다른 줄의 ▷ 를 누르면: 지금 창을 먼저 닫고, 닫힘이 끝난 뒤 이 줄을 연다
+  const pendingIndexRef = useRef<number | null>(null);
+  const focusIndex = hoverIndex ?? pinnedIndex;
+
+  function finishClose() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setClosing(false);
+    const next = pendingIndexRef.current;
+    pendingIndexRef.current = null;
+    setPinnedIndex(next);
   }
 
-  // BACKEND 섹션 전체를 스크롤하는 동안의 진행도(0~1). 로고 색상을 여기에 맞춰 서서히 바꾼다.
-  function backendSectionProgress() {
-    const innerH = typeof window === "undefined" || !window.innerHeight ? 800 : window.innerHeight;
-    const sectionTopPx = (SECTION_TOPS_VH[TYPEWRITER_SECTION_INDEX] / 100) * innerH;
-    const sectionHeightPx = (BACKEND_HEIGHT_VH / 100) * innerH;
-    return Math.min(1, Math.max(0, (backendScrollY - sectionTopPx) / sectionHeightPx));
+  function closeCode() {
+    if (pinnedIndex === null || closing) return;
+    setClosing(true);
+    // animationend 가 오지 않는 경우(백그라운드 탭 등)에도 마무리되도록
+    closeTimerRef.current = window.setTimeout(finishClose, 900);
   }
 
-
-  function toggle(key: string) {
-    setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
+  function togglePlay(i: number) {
+    if (pinnedIndex === i && !closing) {
+      pendingIndexRef.current = null;
+      closeCode();
+      return;
+    }
+    if (pinnedIndex !== null) {
+      // 열려 있는(또는 닫히는 중인) 창이 있으면 닫힌 뒤에 열도록 예약만 한다
+      pendingIndexRef.current = i;
+      closeCode();
+      return;
+    }
+    setClosing(false);
+    setPinnedIndex(i);
   }
+
+  // 줄별 진행도 0~1. scroll 모드는 전체 진행도를 줄 수만큼 나눠 순서대로 채운다.
+  const lineProgress = lines.map((_, i) =>
+    reveal === "type" ? (i < typewriter.doneCount ? 1 : 0) : Math.min(1, Math.max(0, scrollProgress * lines.length - i)),
+  );
+  const doneCount = lineProgress.filter((p) => p >= 1).length;
+  const progress = reveal === "type" ? typewriter.progress : scrollProgress;
 
   return (
-    <div>
-      <Header />
+    <div ref={inViewRef}>
+      {header?.(progress)}
 
-      <div style={{ position: "relative", height: `${TOTAL_HEIGHT_VH}vh` }}>
-        <div style={{ position: "sticky", top: 0, height: "100vh", overflow: "hidden" }}>
-          {/* FRONTEND/DATABASE/CI-CD는 같은 배경 영상을 공유한다. 섹션마다 각자 <video>를 따로 두면
-              하나씩 독립적으로 디코딩·재생을 시작해서, 스크롤로 섹션이 바뀔 때 재생 위치가 서로 어긋나
-              뚝뚝 끊기듯 보인다. 영상 엘리먼트 자체는 하나만 두고 활성 구간에서만 보이도록
-              opacity로 전환하면, 실제로는 하나의 영상이 계속 이어서 재생되는 상태를 유지한다. */}
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              zIndex: 0,
-              opacity: activeIndex >= FRONTEND_SECTION_INDEX ? 1 : 0,
-              transition: "opacity 0.9s ease",
-              pointerEvents: "none",
-            }}
-          >
-            <video
-              src={frontendBackgroundVideo}
-              autoPlay
-              loop
-              muted
-              playsInline
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
-              }}
-            />
-          </div>
-
-          {/* 스크롤 유도 문구: 첫 화면에서만 보이고, 스크롤을 시작하면 사라진다 */}
-          <div
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 100,
-              zIndex: 5,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              gap: 6,
-              color: "rgba(255, 255, 255, 0.85)",
-              fontSize: 20,
-              fontWeight: 600,
-              letterSpacing: 0.5,
-              textShadow: "0 1px 8px rgba(0, 0, 0, 0.4)",
-              opacity: backendScrollY < 120 ? 1 : 0,
-              transform: backendScrollY < 120 ? "translateY(0)" : "translateY(12px)",
-              transition: "opacity 0.4s ease, transform 0.4s ease",
-              pointerEvents: "none",
-            }}
-          >
-            <span>스크롤을 내려 기술 스택을 살펴보세요</span>
-            <span style={{ fontSize: 40, lineHeight: 3, animation: "features-bounce 1.6s ease-in-out infinite" }}>↓</span>
-          </div>
-
-          {sections.map((section, index) => {
-            const isActive = activeIndex === index;
-            const isExpanded = !!expanded[section.key];
-            const logoProgress = isActive && index === TYPEWRITER_SECTION_INDEX ? backendSectionProgress() : 0;
+      {/* 왼쪽: 목록 / 오른쪽: 흐르는 카드 줄. 좁은 화면에서는 위아래로 쌓인다(.about-showcase-layout) */}
+      {/* 세로 정렬은 위쪽 기준: 오른쪽이 코드 창으로 길어져도 왼쪽 목록이 움직이지 않는다. 카드 흐름만 alignSelf 로 가운데에 둔다 */}
+      <div className="about-showcase-layout" style={{ display: "grid", gap: 40, alignItems: "start" }}>
+        <ol ref={scrollRef} style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+          {lines.map((line, i) => {
+            const done = i < doneCount;
+            const typing = reveal === "type" && i === typewriter.currentLine && !typewriter.finished;
+            const hovered = hoverIndex === i;
+            const pinned = pinnedIndex === i && !closing;
+            const wipe = lineProgress[i]; // scroll 모드에서 왼쪽→오른쪽으로 드러난 비율
             return (
-              <div
-                key={section.key}
+              <li
+                key={line}
+                onMouseEnter={() => done && setHoverIndex(i)}
+                onMouseLeave={() => setHoverIndex((current) => (current === i ? null : current))}
                 style={{
-                  position: "absolute",
-                  inset: 0,
-                  zIndex: 1,
-                  background: index === TYPEWRITER_SECTION_INDEX ? section.accent : "transparent",
-                  opacity: isActive ? 1 : 0,
-                  transition: "opacity 0.9s ease",
-                  pointerEvents: isActive ? "auto" : "none",
+                  ...mono,
+                  display: "flex",
+                  alignItems: "baseline",
+                  gap: 14,
+                  fontSize: "clamp(20px, 2.6vw, 30px)",
+                  fontWeight: 700,
+                  minHeight: "1.3em",
+                  color: done ? "var(--color-text)" : "var(--color-text-muted)",
+                  cursor: done ? "pointer" : "default",
+                  transform: hovered || pinned ? "translateX(8px)" : "translateX(0)",
+                  transition: "transform 0.25s ease, color 0.25s",
                 }}
               >
-                {index === TYPEWRITER_SECTION_INDEX && (
-                  <>
-                    <video
-                      src={backendBackgroundVideo}
-                      autoPlay
-                      loop
-                      muted
-                      playsInline
-                      onLoadedMetadata={(e) => {
-                        e.currentTarget.playbackRate = 1.2;
-                      }}
-                      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        inset: 0,
-                        background: "linear-gradient(180deg, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.35))",
-                      }}
-                    />
-                  </>
-                )}
-
-                {index === TYPEWRITER_SECTION_INDEX && (
-                  <div
+                <span style={{ fontSize: 12, letterSpacing: 2, color: hovered ? "var(--color-text)" : "var(--color-text-muted)", minWidth: 24, transition: "color 0.25s" }}>{String(i + 1).padStart(2, "0")}</span>
+                {reveal === "type" ? (
+                  <span>
+                    {typewriter.typed[i]}
+                    {typing && <span className="about-type-cursor">|</span>}
+                  </span>
+                ) : (
+                  // 스크롤에 따라 왼쪽에서 오른쪽으로 닦여 나온다 (clip-path 로 오른쪽을 가렸다가 연다)
+                  <span
                     style={{
-                      position: "absolute",
-                      bottom: "20vh",
-                      left: "4vw",
-                      right: "4.5vw",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      gap: "0vw",
-                      pointerEvents: "none",
+                      display: "inline-block",
+                      clipPath: `inset(-0.2em ${(1 - wipe) * 100}% -0.2em 0)`,
+                      transform: `translateX(${(1 - wipe) * -24}px)`,
+                      opacity: 0.25 + wipe * 0.75,
                     }}
                   >
-                    {[
-                      { src: springBootLogo, lineIndex: 1 },
-                      { src: springDataJpaLogo, lineIndex: 2 },
-                      { src: springSecurityLogo, lineIndex: 3 },
-                      { src: jsonWebTokenLogo, lineIndex: 4 },
-                      { src: springCacheLogo, lineIndex: 5 },
-                      // Gradle 로고만 원본 다색 대신 단색(#004956)으로 물들여서 보여준다.
-                      { src: gradleLogo, lineIndex: 6, color: "#004956" },
-                    ].map(({ src, lineIndex, color }) => {
-                      const revealed = isActive && typedLineProgress(lineIndex) >= 1;
-                      const wrapperStyle: CSSProperties = {
-                        width: "clamp(110px, 12vw, 300px)",
-                        maxWidth: "15vw",
-                        height: "auto",
-                        flexShrink: 1,
-                        opacity: revealed ? 1 : 0,
-                        transform: revealed ? "translateX(0)" : "translateX(-40vw)",
-                        transition: "transform 1s ease, opacity 1s ease",
-                      };
-
-                      if (!color) {
-                        return <img key={src} src={src} alt="" style={wrapperStyle} />;
-                      }
-
-                      return (
-                        <span key={src} style={{ ...wrapperStyle, display: "inline-block", position: "relative" }}>
-                          {/* 색을 입힌 마스크로 그리고, 이 img는 투명하게 남겨 두어 원본 비율대로 박스 크기만 잡는다 */}
-                          <img src={src} alt="" style={{ width: "100%", height: "auto", visibility: "hidden" }} />
-                          <span
-                            style={{
-                              position: "absolute",
-                              inset: 0,
-                              backgroundColor: color,
-                              WebkitMaskImage: `url(${src})`,
-                              maskImage: `url(${src})`,
-                              WebkitMaskSize: "contain",
-                              maskSize: "contain",
-                              WebkitMaskRepeat: "no-repeat",
-                              maskRepeat: "no-repeat",
-                              WebkitMaskPosition: "center",
-                              maskPosition: "center",
-                            }}
-                          />
-                        </span>
-                      );
-                    })}
-                  </div>
+                    {line}
+                  </span>
                 )}
-
-                <div style={{ position: "absolute", inset: 0, backgroundImage: DASH_PATTERN, backgroundSize: "64px 64px" }} />
-
-                {index === TYPEWRITER_SECTION_INDEX &&
-                  (() => {
-                    const techLines = BACKEND_TYPED_LINES.slice(1);
-                    const half = Math.ceil(techLines.length / 2);
-                    const columns = [
-                      { lines: techLines.slice(0, half), startIndex: 1, align: "flex-start" as const },
-                      { lines: techLines.slice(half), startIndex: 1 + half, align: "flex-end" as const },
-                    ];
-                    return (
-                      <div
-                        style={{
-                          position: "absolute",
-                          inset: 0,
-                          zIndex: 0,
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "flex-start",
-                          paddingTop: "35vh",
-                          paddingLeft: "4vw",
-                          paddingRight: "4vw",
-                          overflow: "hidden",
-                          pointerEvents: "none",
-                        }}
-                      >
-                        {columns.map((column, columnIndex) => (
-                          <div
-                            key={columnIndex}
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: column.align,
-                              gap: "1.5vh",
-                            }}
-                          >
-                            {column.lines.map((line, lineOffset) => {
-                              const lineIndex = column.startIndex + lineOffset;
-                              const progress = isActive ? typedLineProgress(lineIndex) : 0;
-                              const shown = line.slice(0, Math.round(progress * line.length));
-                              return (
-                                <div
-                                  key={line}
-                                  style={{
-                                    fontSize: "clamp(24px, 5vw, 55px)",
-                                    fontWeight: 800,
-                                    letterSpacing: 1,
-                                    color: "rgba(255, 255, 255, 0.6)",
-                                    minHeight: "1.2em",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  {shown}
-                                  {progress > 0 && progress < 1 && <span className="about-type-cursor">|</span>}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ))}
-                      </div>
-                    );
-                  })()}
-
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    zIndex: 1,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: index === TYPEWRITER_SECTION_INDEX ? "flex-start" : "center",
-                    textAlign: "center",
-                    padding: index === TYPEWRITER_SECTION_INDEX ? "15vh 24px 40px" : "40px 24px",
-                    // overflowY: "auto"를 쓰면 이 안의 콘텐츠(펼친 기술 스택 카드 포함)가 화면 높이를 살짝만
-                    // 넘어도 마우스 휠 스크롤이 이 div에 먼저 먹혀버려서(스크롤 체이닝) 바깥의 커스텀 섹션
-                    // 전환용 페이지 스크롤이 전혀 진행되지 않는다 - 화면이 멈춘 것처럼 보이는 원인이었다.
-                    // 기술 스택 그리드는 이미 자체 maxHeight+overflow:hidden으로 제한돼 있어 여기서 다시
-                    // 스크롤 가능하게 만들 필요가 없다.
-                  }}
-                >
-                  <h2
-                    style={{
-                      fontSize: "clamp(36px, 6vw, 60px)",
-                      fontWeight: 800,
-                      margin: "0 0 16px",
-                      color: "#ffffff",
-                      letterSpacing: 1,
-                      textShadow: "0 4px 24px rgba(0, 0, 0, 0.25)",
-                      minHeight: "1.2em",
+                {playButtons && done && (
+                  <button
+                    type="button"
+                    className={`about-play${pinned ? " is-on" : ""}${hovered || pinned ? " is-visible" : ""}`}
+                    aria-label={pinned ? `${line} 고정 해제` : `${line} 카드 고정`}
+                    aria-pressed={pinned}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      togglePlay(i);
                     }}
                   >
-                    {index === TYPEWRITER_SECTION_INDEX ? (
-                      <span style={{ position: "relative", display: "inline-block", width: "clamp(300px, 100%, 1595px)" }}>
-                        {/* 로고 원본이 가로로 매우 긴 이미지(약 10:1)라 높이가 아니라 너비 기준으로 크기를 잡아야
-                            화면 밖으로 넘치지 않는다. 실제 로고는 마스크로 그리고, 이 img는 투명하게 남겨 두어
-                            로고 원본 비율대로 박스 크기만 잡는다. */}
-                        <img src={backendLogo} alt="Backend" style={{ width: "100%", height: "auto", visibility: "hidden" }} />
-                        <span
-                          style={{
-                            position: "absolute",
-                            inset: 0,
-                            // 왼쪽부터 오른쪽으로 파란색이 채워지는 스윕 효과: 진행도(%) 지점에서 색이 뚝 끊기는
-                            // 하드 스톱 그라디언트를 만들고, 그 지점을 스크롤에 따라 오른쪽으로 밀어낸다.
-                            background: `linear-gradient(to right, #4169E1 ${logoProgress * 120}%, #94a3b8 ${logoProgress * 100}%)`,
-                            WebkitMaskImage: `url(${backendLogo})`,
-                            maskImage: `url(${backendLogo})`,
-                            WebkitMaskSize: "contain",
-                            maskSize: "contain",
-                            WebkitMaskRepeat: "no-repeat",
-                            maskRepeat: "no-repeat",
-                            WebkitMaskPosition: "center",
-                            maskPosition: "center",
-                          }}
-                        />
-                      </span>
-                    ) : (
-                      section.title
-                    )}
-                  </h2>
-                  <p style={{ fontSize: 16, margin: 0, maxWidth: 480, color: "rgba(255, 255, 255, 0.75)", wordBreak: "keep-all" }}>
-                    {section.subtitle}
-                  </p>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M6 4v16l14-8z" />
+                    </svg>
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
 
-                  {index !== TYPEWRITER_SECTION_INDEX && (
-                    <>
-                      <button type="button" style={buttonStyle} onClick={() => toggle(section.key)}>
-                        {isExpanded ? "기술 스택 닫기 ▴" : "기술 스택 보기 ▾"}
-                      </button>
-
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-                          gap: 12,
-                          width: "100%",
-                          maxWidth: 1300,
-                          marginTop: isExpanded ? 35 : 0,
-                          maxHeight: isExpanded ? 480 : 0,
-                          opacity: isExpanded ? 1 : 0,
-                          overflow: "hidden",
-                          transition: "max-height 0.5s ease, opacity 0.4s ease, margin-top 0.5s ease",
-                        }}
-                      >
-                        {section.techs.map((tech) => (
-                          <div
-                            key={tech.name}
-                            style={{
-                              display: "flex",
-                              flexDirection: tech.iconImage ? "column" : "row",
-                              alignItems: "center",
-                              gap: tech.iconImage ? 20 : 20,
-                              padding: tech.iconImage ? "120px 16px" : "14px 16px",
-                              borderRadius: 12,
-                              textAlign: tech.iconImage ? "center" : "left",
-                              backgroundColor: "rgba(255, 255, 255, 0.8)",
-                              border: tech.upcoming ? "1px dashed rgba(255, 255, 255, 0.35)" : "1px solid rgba(255, 255, 255, 0.16)",
-                              opacity: tech.upcoming ? 0.7 : 1,
-                            }}
-                          >
-                            <div
-                              style={{
-                                flexShrink: 0,
-                                width: tech.iconImage ? "clamp(64px, 8vw, 96px)" : 40,
-                                height: tech.iconImage ? "clamp(64px, 8vw, 96px)" : 40,
-                                borderRadius: tech.iconImage ? 16 : 9,
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: 20,
-                                backgroundColor: tech.color ? `${tech.color}33` : "transparent",
-                              }}
-                            >
-                              {tech.iconImage ? (
-                                <img
-                                  src={tech.iconImage}
-                                  alt=""
-                                  style={{ width: "150%", height: "150%", objectFit: "contain" }}
-                                />
-                              ) : (
-                                tech.icon
-                              )}
-                            </div>
-                            <div style={{ minWidth: 0 }}>
-                              <div
-                                style={{
-                                  display: "flex",
-                                  alignItems: "baseline",
-                                  justifyContent: tech.iconImage ? "center" : "flex-start",
-                                  gap: 6,
-                                  flexWrap: "wrap",
-                                }}
-                              >
-
-                                <strong style={{ fontSize: 30, color: tech.iconImage ? "#4169E1" : "#ffffff" }}>{tech.name}</strong>
-                                {tech.detail && (
-                                  <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(255, 255, 255, 0.55)" }}>{tech.detail}</span>
-                                )}
-                                {tech.upcoming && (
-                                  <span
-                                    style={{
-                                      fontSize: 10,
-                                      fontWeight: 700,
-                                      padding: "1px 6px",
-                                      borderRadius: 999,
-                                      border: "1px solid rgba(255, 255, 255, 0.4)",
-                                      color: "rgba(255, 255, 255, 0.8)",
-                                    }}
-                                  >
-                                    예정
-                                  </span>
-                                )}
-                              </div>
-                              <p style={{ margin: "3px 0 0", fontSize: 14, color: "rgba(108, 108, 108, 1)", lineHeight: 1.4, wordBreak: "keep-all" }}>
-                                {tech.role}
-                              </p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
+        {/* ▷ 로 실행한 기술이 있으면 카드 흐름 대신 설명 창을 보여준다 */}
+        {pinnedIndex !== null && code?.[lines[pinnedIndex]] ? (
+          <div style={{ minWidth: 0 }}>
+            {/* key 로 기술을 구분해, 다른 기술로 바뀔 때 새로 마운트되며 열림 애니메이션이 다시 재생된다 */}
+            <FeatureWindow key={lines[pinnedIndex]} title={lines[pinnedIndex]} story={code[lines[pinnedIndex]]} closing={closing} onClose={closeCode} onClosed={finishClose} />
+          </div>
+        ) : (
+        // overflow:hidden 컨테이너라 확대·상승한 카드와 그림자가 잘리지 않도록 위아래 여유를 두고, 음수 마진으로 자리는 그대로 둔다
+        <Marquee speed={55} gap={16} focusIndex={focusIndex} style={{ minWidth: 0, alignSelf: "center", padding: "20px 0 44px", margin: "-20px 0 -44px" }}>
+          {techs.map((tech, i) => {
+            const revealed = i < doneCount;
+            const highlighted = focusIndex === i;
+            return (
+              <div
+                key={tech.name}
+                className={`about-hover-color${highlighted ? " is-highlighted" : ""}`}
+                title={tech.role}
+                style={{
+                  width: 230,
+                  boxSizing: "border-box",
+                  padding: "22px 18px",
+                  borderRadius: 14,
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-surface)",
+                  opacity: revealed ? 1 : 0,
+                  transform: revealed ? (highlighted ? "translateY(-6px) scale(1.04)" : "translateY(0) scale(1)") : "translateY(10px) scale(0.96)",
+                  boxShadow: highlighted ? "0 16px 32px rgba(0, 0, 0, 0.12)" : "none",
+                  transition: "opacity 0.5s, transform 0.35s, border-color 0.25s, box-shadow 0.35s",
+                }}
+              >
+                <TechLogo src={tech.logo} name={tech.name} size={76} onDark={tech.logoOnDark} />
+                <div style={{ marginTop: 14, fontSize: 15, fontWeight: 700 }}>{tech.name}</div>
+                <div style={{ marginTop: 5, fontSize: 12.5, lineHeight: 1.55, color: "var(--color-text-muted)", wordBreak: "keep-all", minHeight: "3.1em" }}>{tech.role}</div>
               </div>
             );
           })}
+        </Marquee>
+        )}
+      </div>
+    </div>
+  );
+}
 
-          <div style={{ position: "absolute", bottom: 40, left: "50%", transform: "translateX(-50%)", display: "flex", gap: 16 }}>
-            {sections.map((section, index) => (
+function BackendSection() {
+  return (
+    <Section id="about-backend">
+      <TechShowcase
+        techs={BACKEND_TECHS}
+        playButtons
+        code={BACKEND_FEATURES}
+        header={(progress) => (
+          <>
+            <Eyebrow index="01">BACKEND</Eyebrow>
+            {/* 백엔드 워드마크: 타이핑 진행도만큼 왼쪽부터 검게 채워진다 */}
+            <div style={{ position: "relative", width: "min(100%, 720px)", marginBottom: 8 }}>
+              <img src={backendLogo} alt="Backend" style={{ width: "100%", height: "auto", visibility: "hidden", display: "block" }} />
               <span
-                key={section.key}
+                aria-hidden="true"
                 style={{
-                  width: activeIndex === index ? 56 : 16,
-                  height: 16,
-                  borderRadius: 999,
-                  backgroundColor: activeIndex === index ? "#ffffff" : "rgba(255, 255, 255, 0.35)",
-                  transition: "width 0.4s ease, background-color 0.4s ease",
+                  position: "absolute",
+                  inset: 0,
+                  background: `linear-gradient(to right, var(--color-text) ${progress * 100}%, var(--color-border) ${progress * 100}%)`,
+                  transition: "background 0.2s linear",
+                  WebkitMaskImage: `url(${backendLogo})`,
+                  maskImage: `url(${backendLogo})`,
+                  WebkitMaskSize: "contain",
+                  maskSize: "contain",
+                  WebkitMaskRepeat: "no-repeat",
+                  maskRepeat: "no-repeat",
+                  WebkitMaskPosition: "left center",
+                  maskPosition: "left center",
                 }}
               />
-            ))}
+            </div>
+            <p style={{ margin: "0 0 48px", maxWidth: 560, fontSize: 16, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
+              Java 21 · Spring Boot 4 기반 REST API. 인증부터 파일 업로드, 문의 워크플로우까지 도메인별로 나눠 구성했습니다.
+            </p>
+          </>
+        )}
+      />
+    </Section>
+  );
+}
+
+function FrontendSection() {
+  return (
+    <Section id="about-frontend" alt>
+      <TechShowcase
+        techs={FRONTEND_TECHS}
+        reveal="scroll"
+        header={() => (
+          <div style={{ marginBottom: 48 }}>
+            <Eyebrow index="02">FRONTEND</Eyebrow>
+            <SectionTitle sub="빌드 시점에 타입을 검사하고, 라우트 단위로 코드를 나눠 첫 화면을 가볍게 유지합니다. 목록에 커서를 올려 보세요.">
+              React 로 그린 화면.
+            </SectionTitle>
           </div>
+        )}
+      />
+    </Section>
+  );
+}
+
+function DatabaseSection() {
+  const [ref, inView] = useInView<HTMLDivElement>(0.4);
+  return (
+    <Section id="about-database">
+      <Reveal>
+        <Eyebrow index="03">DATABASE</Eyebrow>
+        <SectionTitle sub="Aiven 관리형 MySQL 8.4 를 두 작업 PC 와 서버가 함께 씁니다. 스키마 변경은 Flyway 마이그레이션으로만 하고, 엔티티와 어긋나면 기동 자체를 막습니다.">
+          하나의 진실, MySQL.
+        </SectionTitle>
+      </Reveal>
+
+      <div style={{ marginTop: 48 }}>
+        <ErdDiagram />
+      </div>
+
+      {/* 마이그레이션 타임라인 + 운영 메모 */}
+      <div ref={ref} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24, marginTop: 40 }}>
+        <div style={{ padding: "22px 24px", borderRadius: 14, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+          <div style={{ ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", marginBottom: 14 }}>FLYWAY MIGRATIONS</div>
+          <div style={{ position: "relative", height: 2, backgroundColor: "var(--color-border)", marginBottom: 18 }}>
+            <div style={{ position: "absolute", left: 0, top: 0, height: "100%", width: inView ? "100%" : "0%", backgroundColor: "var(--color-text)", transition: "width 1.4s ease" }} />
+          </div>
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
+            {MIGRATIONS.map((m, i) => (
+              <li key={m.version} style={{ display: "flex", gap: 12, alignItems: "baseline", opacity: inView ? 1 : 0, transform: inView ? "translateX(0)" : "translateX(-8px)", transition: `opacity 0.5s ${300 + i * 250}ms, transform 0.5s ${300 + i * 250}ms` }}>
+                <span style={{ ...mono, fontSize: 13, fontWeight: 800, minWidth: 28 }}>{m.version}</span>
+                <span>
+                  <span style={{ ...mono, fontSize: 13 }}>{m.title}</span>
+                  <span style={{ display: "block", fontSize: 12.5, color: "var(--color-text-muted)", marginTop: 2 }}>{m.desc}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <div style={{ padding: "22px 24px", borderRadius: 14, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+          <div style={{ ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", marginBottom: 14 }}>OPERATIONS</div>
+          <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: 13.5, lineHeight: 1.6, color: "var(--color-text-muted)" }}>
+            <li>
+              <b style={{ color: "var(--color-text)" }}>Aiven</b> 관리형 MySQL 8.4 · SSL 필수 · 자동 백업
+            </li>
+            <li>
+              <b style={{ color: "var(--color-text)" }}>HikariCP</b> 튜닝으로 원격 DB 왕복을 요청당 5회 → 2회로 줄여 응답 0.7s → 0.25s
+            </li>
+            <li>
+              <b style={{ color: "var(--color-text)" }}>ddl-auto: validate</b> — Hibernate 는 검증만, DDL 은 Flyway 만 실행
+            </li>
+            <li>
+              첨부파일은 DB 밖 <b style={{ color: "var(--color-text)" }}>볼륨</b>에 두고 경로만 저장, 다운로드는 권한 검사를 거치는 API 로만
+            </li>
+          </ul>
         </div>
       </div>
+    </Section>
+  );
+}
+
+function CicdSection() {
+  return (
+    <Section id="about-cicd" alt>
+      <Reveal>
+        <Eyebrow index="04">CI / CD</Eyebrow>
+        <SectionTitle sub="지금 보고 계신 이 페이지도 같은 경로로 배포됐습니다. 각 단계를 눌러 실제 설정을 확인해 보세요.">
+          푸시하면 배포됩니다.
+        </SectionTitle>
+      </Reveal>
+      <div style={{ marginTop: 48 }}>
+        <PipelineDiagram />
+      </div>
+    </Section>
+  );
+}
+
+// ---- 페이지 --------------------------------------------------------------------------------
+
+export function AboutPage() {
+  const [activeId, setActiveId] = useState(RAIL[0].id);
+  const sectionsRef = useRef<Element[]>([]);
+
+  // 화면 가운데 띠(위아래 45% 를 뺀 영역)에 걸린 섹션을 현재 섹션으로 본다.
+  useEffect(() => {
+    sectionsRef.current = RAIL.map((item) => document.getElementById(item.id)).filter((el): el is HTMLElement => el !== null);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveId(entry.target.id);
+        });
+      },
+      { rootMargin: "-45% 0px -45% 0px", threshold: 0 },
+    );
+    sectionsRef.current.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div style={{ position: "relative", backgroundColor: "var(--color-bg)", color: "var(--color-text)" }}>
+      <Header />
+      <CursorGlow />
+      <SectionRail items={RAIL} activeId={activeId} />
+      <main style={{ position: "relative", zIndex: 1 }}>
+        <IntroSection />
+        <BackendSection />
+        <FrontendSection />
+        <DatabaseSection />
+        <CicdSection />
+        <footer style={{ borderTop: "1px solid var(--color-border)", padding: "40px 0" }}>
+          <div style={{ ...container, ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+            <span>SPRING BOOT · REACT · MYSQL · DOCKER</span>
+            <span>BUILT WITH GITHUB ACTIONS → GHCR → ORACLE CLOUD</span>
+          </div>
+        </footer>
+      </main>
     </div>
   );
 }
