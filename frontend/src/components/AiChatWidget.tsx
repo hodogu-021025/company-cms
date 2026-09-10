@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { reportUnansweredQuestion } from "../api/chat";
+import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.png";
-import { OPENING_REPLY, answerQuestion, type BotReply } from "./aiChatKnowledge";
+import { OPENING_REPLY, answerQuestion, type BotReply, type Topic } from "./aiChatKnowledge";
 
 interface Message {
   id: number;
@@ -38,6 +40,9 @@ export function AiChatWidget() {
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [hover, setHover] = useState(false);
+  const { user } = useAuth();
+  // 직전 답변의 주제. "그건 얼마야?"처럼 주어가 빠진 후속 질문을 같은 주제로 이어 주기 위해 기억한다.
+  const previousTopicRef = useRef<Topic | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -92,7 +97,12 @@ export function AiChatWidget() {
     setInput("");
     setThinking(true);
     try {
-      const reply = await answerQuestion(trimmed);
+      const reply = await answerQuestion(trimmed, { user, previousTopic: previousTopicRef.current });
+      if (reply.topic) previousTopicRef.current = reply.topic;
+      if (reply.unanswered) {
+        // 답하지 못한 질문은 관리자가 규칙을 보강할 수 있도록 서버에 남긴다. 실패해도 대화는 그대로 이어간다.
+        reportUnansweredQuestion(trimmed).catch(() => {});
+      }
       setMessages((prev) => [...prev, makeMessage("bot", reply)]);
     } finally {
       setThinking(false);

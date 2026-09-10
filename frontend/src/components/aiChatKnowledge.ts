@@ -1,23 +1,109 @@
-// STAR AI 데모 챗의 답변 규칙. 지금은 키워드 매칭으로 사이트 내용을 안내하는 "규칙 기반" 봇이고,
+// STAR AI 데모 챗의 답변 규칙. 키워드 매칭으로 사이트 내용을 안내하는 "규칙 기반" 봇이다.
+//  - 동의어 사전으로 표현을 통일한 뒤(플랜/구독 → 요금제 등) 규칙별 키워드 점수를 매긴다.
+//  - 직전 대화 주제를 기억해 "그건 얼마야?" 같은 후속 질문을 같은 주제 안에서 먼저 찾는다.
+//  - 로그인한 사용자에게는 실제 요금제·문의 현황을 답한다.
+//  - 어떤 규칙에도 걸리지 않으면 unanswered 를 표시해 위젯이 서버에 질문을 남기게 한다.
 // 나중에 실제 LLM API 를 붙일 때는 answerQuestion() 만 서버 호출로 바꾸면 위젯 UI 는 그대로 쓸 수 있다.
-import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice } from "../data/plans";
+import { apiJson } from "../api/client";
+import type { CurrentUser, InquirySummary } from "../api/types";
+import { INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
+import { PLANS, YEARLY_DISCOUNT_PERCENT, describeLimits, firstPlanWith, formatPrice, planById, shortPlanName, teamText, type PlanId } from "../data/plans";
 
 export interface ChatLink {
   label: string;
   to: string;
 }
 
+export type Topic =
+  | "greeting"
+  | "features"
+  | "nlq"
+  | "reports"
+  | "limits"
+  | "yearly"
+  | "pricing"
+  | "free"
+  | "signup"
+  | "login"
+  | "myPlan"
+  | "myInquiries"
+  | "inquiry"
+  | "sla"
+  | "attachments"
+  | "cancel"
+  | "tech"
+  | "company"
+  | "location"
+  | "api"
+  | "security"
+  | "team"
+  | "thanks";
+
 export interface BotReply {
   text: string;
   links?: ChatLink[];
   // 답변 아래에 띄울 후속 질문 칩
   suggestions?: string[];
+  // 이 답변의 주제. 다음 질문의 맥락으로 쓰인다.
+  topic?: Topic;
+  // 규칙에 걸리지 않아 준비된 답이 없었음 (위젯이 서버에 질문을 남긴다)
+  unanswered?: boolean;
 }
 
-interface Rule {
-  keywords: string[];
-  reply: BotReply;
+export interface ChatContext {
+  user: CurrentUser | null;
+  previousTopic: Topic | null;
 }
+
+type Keyword = string | { text: string; weight: number };
+
+interface Rule {
+  topic: Topic;
+  keywords: Keyword[];
+  // 이 주제들 뒤에 이어지는 질문이면 가산점을 준다 (예: 요금제 얘기 뒤의 "횟수는?" → 한도)
+  followUpOf?: Topic[];
+  reply: BotReply | ((ctx: ChatContext) => BotReply | Promise<BotReply>);
+}
+
+// 같은 뜻의 표현을 첫 번째(대표) 단어로 바꿔 규칙 키워드를 단순하게 유지한다.
+const SYNONYMS: string[][] = [
+  ["요금제", "플랜", "구독", "plan", "가격표"],
+  ["요금", "가격", "비용", "금액", "price"],
+  ["리포트", "보고서", "레포트", "report"],
+  ["문의", "상담", "고객센터", "질문남기", "컨택"],
+  ["가입", "회원가입", "signup", "회원"],
+  ["무료", "free", "공짜", "체험"],
+  ["기능", "서비스"],
+  ["연간", "연결제", "1년", "일년", "년간", "yearly"],
+  ["팀", "협업", "인원", "멤버", "구성원"],
+  ["첨부", "파일", "업로드", "attachment"],
+  ["답변", "회신", "응답"],
+];
+
+// 소문자·공백 제거 뒤 동의어를 대표어로 치환. 긴 표현부터 바꿔야 "회원가입"이 "회원"에 먼저 잘리지 않는다.
+const REPLACEMENTS = SYNONYMS.flatMap(([canonical, ...aliases]) => aliases.map((alias) => ({ alias: alias.toLowerCase(), canonical }))).sort(
+  (a, b) => b.alias.length - a.alias.length,
+);
+
+export function canonicalize(text: string): string {
+  let result = text.toLowerCase().replace(/\s+/g, "");
+  for (const { alias, canonical } of REPLACEMENTS) result = result.split(alias).join(canonical);
+  return result;
+}
+
+// "더 자세히", "그건?"처럼 주어가 빠진 후속 질문 표현
+const FOLLOW_UP_CUES = ["자세히", "더알려", "더설명", "그건", "그거", "그게", "그건데", "이건", "다시", "무슨말", "뭔말", "예를들", "좀더"];
+
+const NOT_LOGGED_IN = (what: string): BotReply => ({
+  text: `로그인하시면 ${what} 바로 알려드릴 수 있어요.`,
+  links: [
+    { label: "로그인", to: "/login" },
+    { label: "회원가입", to: "/signup" },
+  ],
+  suggestions: ["요금제 알려줘", "무료로 써볼 수 있나요?"],
+});
+
+const BILLING_LABEL = { MONTHLY: "월간", YEARLY: "연간" } as const;
 
 export const OPENING_REPLY: BotReply = {
   text: "안녕하세요! STAR ChatBot입니다. 서비스 기능, 요금제, 가입 방법 등 궁금한 걸 물어보세요.",
@@ -25,21 +111,16 @@ export const OPENING_REPLY: BotReply = {
 };
 
 const FALLBACK_REPLY: BotReply = {
-  text: "그 부분은 제가 아직 답을 준비하지 못했어요. 문의를 남겨주시면 담당자가 확인 후 답변드릴게요.",
+  text: "그 부분은 제가 아직 답을 준비하지 못했어요. 질문은 담당자에게 전달해 둘게요. 급하시면 문의를 남겨주시면 확인 후 답변드립니다.",
   links: [{ label: "문의하기", to: "/inquiries" }],
   suggestions: ["어떤 기능이 있어요?", "요금제 알려줘", "회사 소개해줘"],
+  unanswered: true,
 };
 
 const RULES: Rule[] = [
   {
-    keywords: ["안녕", "하이", "hello", "hi", "반가", "누구", "뭐야", "뭐예요", "너는"],
-    reply: {
-      text: "안녕하세요! 저는 STAR의 안내 도우미예요. 데이터 분석·리포트·질의응답을 AI가 대신하는 구독 서비스를 소개해 드릴게요.",
-      suggestions: ["어떤 기능이 있어요?", "요금제 알려줘", "회사 소개해줘"],
-    },
-  },
-  {
-    keywords: ["기능", "할 수 있", "뭘 해", "뭐 해", "무엇을", "서비스", "제공"],
+    topic: "features",
+    keywords: ["기능", "뭘할수", "뭐할수", "무엇을", "제공", "어떤걸", "할수있는게"],
     reply: {
       text:
         "STAR는 여섯 가지 핵심 기능을 제공해요.\n" +
@@ -54,35 +135,48 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["자연어", "질의", "물어보", "sql", "쿼리"],
+    topic: "nlq",
+    keywords: [{ text: "자연어", weight: 2 }, "질의응답", "말로물어", "sql", "쿼리", "질문하면"],
+    followUpOf: ["features"],
     reply: {
-      text: "복잡한 쿼리를 몰라도 돼요. \"지난달 이탈률이 가장 높았던 요금제는?\"처럼 말로 물어보면 AI가 데이터를 찾아 근거와 함께 답하고, 이어지는 작업(예: 리포트 초안 작성)까지 도와줍니다.",
+      text: '복잡한 쿼리를 몰라도 돼요. "지난달 이탈률이 가장 높았던 요금제는?"처럼 말로 물어보면 AI가 데이터를 찾아 근거와 함께 답하고, 이어지는 작업(예: 리포트 초안 작성)까지 도와줍니다.',
       links: [{ label: "기능 살펴보기", to: "/features" }],
       suggestions: ["요금제별 질의 횟수는?", "리포트는 어떻게 만들어져요?"],
     },
   },
   {
-    keywords: ["리포트", "보고서", "레포트", "자동"],
+    topic: "reports",
+    keywords: ["리포트", "자동으로", "요약"],
+    followUpOf: ["features"],
     reply: {
       text: "팀별·주기별로 필요한 형식을 한 번만 정하면, 매일 아침 AI가 리포트를 작성해 슬랙이나 이메일로 보내드려요. 핵심 인사이트도 자동으로 요약됩니다.",
       suggestions: ["요금제별 리포트 주기는?", "어떤 기능이 있어요?"],
     },
   },
   {
-    keywords: ["횟수", "주기", "몇 번", "몇번", "제한"],
+    topic: "limits",
+    keywords: [
+      { text: "횟수", weight: 2 },
+      { text: "한도", weight: 2 },
+      { text: "제한", weight: 2 },
+      { text: "몇번", weight: 2 },
+      { text: "몇회", weight: 2 },
+      { text: "주기", weight: 1.5 },
+      "얼마나쓸",
+      "몇번까지",
+    ],
+    followUpOf: ["pricing", "nlq", "reports", "free", "myPlan"],
     reply: {
-      text:
-        "플랜별 한도예요.\n" +
-        "• Free — 자연어 질의 월 10회, 리포트 월 1회\n" +
-        "• Lite — 질의 월 100회, 리포트 주 1회\n" +
-        "• PRO — 질의 무제한, 리포트 매일\n" +
-        "• SUPER — PRO 전부 + 팀 인원 무제한, 전담 매니저",
+      // 한도는 data/plans.ts 의 limits 에서 읽어 요금제 페이지와 항상 같은 값을 답한다
+      text: "플랜별 한도예요.\n" + PLANS.map((plan) => `• ${describeLimits(plan)}`).join("\n"),
       links: [{ label: "요금제 비교", to: "/pricing" }],
       suggestions: ["요금제 가격은?", "연간 결제 할인 있어요?"],
     },
   },
   {
-    keywords: ["연간", "할인", "년", "싸게"],
+    topic: "yearly",
+    keywords: ["연간", "할인", "싸게", "저렴"],
+    followUpOf: ["pricing"],
     reply: {
       text: `연간 결제로 바꾸면 모든 유료 플랜이 ${YEARLY_DISCOUNT_PERCENT}% 할인돼요. 요금제 페이지에서 월간/연간을 전환하면 절약 금액을 바로 볼 수 있습니다.`,
       links: [{ label: "요금제 보기", to: "/pricing" }],
@@ -90,21 +184,25 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["요금", "가격", "얼마", "플랜", "비용", "결제", "pro", "lite", "super", "프로", "라이트", "슈퍼"],
+    topic: "pricing",
+    keywords: ["요금", "얼마", "결제", "업그레이드", "pro", "lite", "super", "프로", "라이트", "슈퍼"],
     reply: {
       // 가격은 data/plans.ts 에서 읽어 요금제 페이지와 항상 같은 값을 답한다
       text:
         "월간 기준 요금이에요.\n" +
-        PLANS.map((plan) => `• ${plan.name.replace(" 플랜", "")} — ${formatPrice(plan.price)}${plan.highlighted ? " (가장 인기)" : ""}`).join("\n") +
+        PLANS.map((plan) => `• ${shortPlanName(plan)} — ${formatPrice(plan.price)}${plan.highlighted ? " (가장 인기)" : ""}`).join("\n") +
         `\n연간 결제 시 ${YEARLY_DISCOUNT_PERCENT}% 할인됩니다.`,
       links: [{ label: "요금제 페이지", to: "/pricing" }],
       suggestions: ["무료로 써볼 수 있나요?", "요금제별 질의 횟수는?", "연간 결제 할인 있어요?"],
     },
   },
   {
-    keywords: ["무료", "free", "체험", "공짜", "써볼", "시작"],
+    topic: "free",
+    keywords: ["무료", "써볼", "시작", "카드없이", "신용카드"],
     reply: {
-      text: "네! 회원가입만 하면 Free 플랜으로 바로 시작할 수 있어요. 신용카드 없이 실시간 분석(기본), 자연어 질의 월 10회, 리포트 월 1회를 써볼 수 있습니다.",
+      text: `네! 회원가입만 하면 Free 플랜으로 바로 시작할 수 있어요. 신용카드 없이 실시간 분석(기본), 자연어 질의 ${
+        PLANS[0].limits.queriesPerMonth
+      }회/월, 리포트 ${PLANS[0].limits.reportCadence}를 써볼 수 있습니다.`,
       links: [
         { label: "회원가입", to: "/signup" },
         { label: "요금제 보기", to: "/pricing" },
@@ -113,7 +211,8 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["가입", "회원", "계정", "등록"],
+    topic: "signup",
+    keywords: ["가입", "계정만들", "등록"],
     reply: {
       text: "회원가입 페이지에서 아이디·비밀번호·이름·전화번호·이메일을 입력하면 바로 가입돼요. 가입 후 Free 플랜이 기본으로 적용됩니다.",
       links: [{ label: "회원가입", to: "/signup" }],
@@ -121,7 +220,8 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["로그인", "비밀번호", "아이디", "잠금", "잠겼"],
+    topic: "login",
+    keywords: ["로그인", "비밀번호", "아이디", "잠금", "잠겼", "password"],
     reply: {
       text: "로그인은 오른쪽 위 사용자 아이콘에서 할 수 있어요. 비밀번호를 잊으셨거나 로그인이 계속 안 되면 문의를 남겨주시면 관리자가 도와드립니다.",
       links: [
@@ -132,40 +232,105 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["문의", "상담", "답변", "고객센터", "연락", "질문 남기"],
+    topic: "myPlan",
+    keywords: ["내요금제", "나의요금제", "현재요금제", "지금요금제", "무슨요금제", "어떤요금제", "이용중", "사용중", "쓰고있"],
+    followUpOf: ["pricing", "limits"],
+    reply: ({ user }) => {
+      if (!user) return NOT_LOGGED_IN("현재 이용 중인 요금제를");
+      const plan = planById(user.plan.toLowerCase() as PlanId);
+      const billing = user.subscribed ? ` (${BILLING_LABEL[user.billingCycle]} 결제)` : "";
+      const upgrade = plan.id === "free" ? " 유료 플랜으로 올리면 질의 횟수와 리포트 주기가 늘어나요." : "";
+      return {
+        text: `${user.fullName}님은 현재 ${plan.name}${billing}을 이용 중이에요.\n${describeLimits(plan)}.${upgrade}`,
+        links: [
+          { label: "마이페이지", to: "/mypage" },
+          { label: "요금제 변경", to: "/pricing" },
+        ],
+        suggestions: plan.id === "free" ? ["요금제 가격은?", "요금제별 질의 횟수는?"] : ["연간 결제 할인 있어요?", "내 문의 답변 왔어?"],
+      };
+    },
+  },
+  {
+    topic: "myInquiries",
+    keywords: ["내문의", "나의문의", "답변왔", "답변됐", "답변완료", "답변있", "문의상태", "문의현황", "답변받", "답변달", "확인됐"],
+    followUpOf: ["inquiry", "sla"],
+    reply: async ({ user }) => {
+      if (!user) return NOT_LOGGED_IN("남기신 문의의 답변 여부를");
+      let list: InquirySummary[];
+      try {
+        list = await apiJson<InquirySummary[]>("/inquiries/mine");
+      } catch {
+        return { text: "문의 현황을 불러오지 못했어요. My 문의 페이지에서 직접 확인해 주세요.", links: [{ label: "My 문의", to: "/inquiries/history" }] };
+      }
+      if (list.length === 0) {
+        return {
+          text: `${user.fullName}님이 남기신 문의는 아직 없어요. 궁금한 점은 문의 페이지에서 남겨주세요.`,
+          links: [{ label: "문의하기", to: "/inquiries" }],
+          suggestions: ["문의는 어떻게 해요?", "답변은 얼마나 걸려요?"],
+        };
+      }
+      const completed = list.filter((inquiry) => inquiry.status === "COMPLETED").length;
+      const pending = list.length - completed;
+      const latest = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+      return {
+        text:
+          `${user.fullName}님의 문의는 총 ${list.length}건이고, 답변 완료 ${completed}건 · 대기 중 ${pending}건이에요.\n` +
+          `가장 최근 문의 "${latest.subject}"는 ${INQUIRY_STATUS_LABEL[latest.status]} 상태입니다.`,
+        links: [
+          { label: "My 문의", to: "/inquiries/history" },
+          { label: "최근 문의 보기", to: `/inquiries/${latest.id}` },
+        ],
+        suggestions: pending > 0 ? ["답변은 얼마나 걸려요?"] : ["문의는 어떻게 해요?"],
+      };
+    },
+  },
+  {
+    topic: "inquiry",
+    keywords: ["문의", "연락", "물어볼곳", "담당자"],
     reply: {
       text: "문의 페이지에서 제목과 내용을 남기면 담당 직원이 확인 후 답변해요(파일 첨부 가능, 20MB). 답변이 오면 오른쪽 위 헤드폰 버튼에 빨간 배지로 알려드리고, My 문의에서 확인할 수 있어요.",
       links: [
         { label: "문의하기", to: "/inquiries" },
         { label: "My 문의", to: "/inquiries/history" },
       ],
-      suggestions: ["답변은 얼마나 걸려요?", "첨부파일은 뭐가 되나요?"],
+      suggestions: ["답변은 얼마나 걸려요?", "첨부파일은 뭐가 되나요?", "내 문의 답변 왔어?"],
     },
   },
   {
-    keywords: ["얼마나 걸", "언제", "며칠", "기간"],
+    topic: "sla",
+    keywords: ["얼마나걸", "언제", "며칠", "기간", "소요"],
+    followUpOf: ["inquiry", "myInquiries"],
     reply: {
       text: "보통 영업일 기준 1~2일 안에 답변드려요. 답변이 등록되면 사이트 오른쪽 위 헤드폰 버튼에 배지가 표시됩니다.",
       links: [{ label: "My 문의", to: "/inquiries/history" }],
+      suggestions: ["내 문의 답변 왔어?"],
     },
   },
   {
-    keywords: ["첨부", "파일", "업로드", "용량"],
+    topic: "attachments",
+    keywords: ["첨부", "용량", "확장자", "pdf", "zip", "이미지"],
+    followUpOf: ["inquiry"],
     reply: {
-      text: "문의 작성 시 파일을 여러 개 첨부할 수 있고, 파일당 최대 20MB예요. 이미지·문서·압축 파일 등 일반적인 형식을 지원합니다.",
+      text: "문의 작성 시 파일을 여러 개 첨부할 수 있고, 파일당 최대 20MB예요. PDF·워드·엑셀·이미지(PNG/JPG)·ZIP 형식을 지원합니다.",
       links: [{ label: "문의하기", to: "/inquiries" }],
     },
   },
   {
-    keywords: ["위치", "주소", "오시는", "찾아가", "어디", "지도"],
+    topic: "cancel",
+    keywords: ["해지", "취소", "환불", "탈퇴", "그만"],
+    followUpOf: ["pricing", "myPlan"],
     reply: {
-      text: "오시는 길은 소개 메뉴의 '오시는길' 페이지에서 확인할 수 있어요.",
-      links: [{ label: "오시는길", to: "/about/location" }],
-      suggestions: ["회사 소개해줘", "문의는 어떻게 해요?"],
+      text: "요금제 변경과 구독 해지는 요금제 페이지에서 바로 할 수 있어요. 환불이나 회원 탈퇴는 문의를 남겨주시면 담당자가 처리해 드립니다.",
+      links: [
+        { label: "요금제 페이지", to: "/pricing" },
+        { label: "문의하기", to: "/inquiries" },
+      ],
+      suggestions: ["내 요금제 뭐야?", "문의는 어떻게 해요?"],
     },
   },
   {
-    keywords: ["기술", "스택", "스프링", "spring", "react", "리액트", "도커", "docker", "개발", "만들", "구현", "아키텍처"],
+    topic: "tech",
+    keywords: ["기술", "스택", "스프링", "spring", "react", "리액트", "도커", "docker", "개발", "만든", "구현", "아키텍처", "제작"],
     reply: {
       text:
         "이 사이트는 이렇게 만들어졌어요.\n" +
@@ -178,7 +343,8 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["소개", "회사", "star", "스타", "어떤 회사"],
+    topic: "company",
+    keywords: ["소개", "회사", "star", "스타", "어떤회사"],
     reply: {
       text: "STAR는 데이터 수집부터 분석·리포트·공유까지를 AI가 대신하는 구독형 서비스예요. 1,200개 이상의 기업이 도입했고 고객 만족도 98%, 평균 업무 시간 35% 절감을 기록하고 있습니다.",
       links: [
@@ -189,53 +355,115 @@ const RULES: Rule[] = [
     },
   },
   {
-    keywords: ["api", "연동", "연결", "슬랙", "slack"],
+    topic: "location",
+    keywords: ["위치", "주소", "오시는", "찾아가", "어디", "지도", "오는길"],
+    followUpOf: ["company"],
     reply: {
-      text: "PRO 플랜부터 API 연동을 지원해요. 기존에 쓰던 도구와 연결해 워크플로우를 그대로 이어가고, 리포트는 슬랙·이메일로 바로 받을 수 있습니다.",
+      text: "오시는 길은 소개 메뉴의 '오시는길' 페이지에서 확인할 수 있어요.",
+      links: [{ label: "오시는길", to: "/about/location" }],
+      suggestions: ["회사 소개해줘", "문의는 어떻게 해요?"],
+    },
+  },
+  {
+    topic: "api",
+    keywords: ["api", "연동", "연결", "슬랙", "slack", "웹훅", "통합"],
+    followUpOf: ["features"],
+    reply: {
+      text: `${shortPlanName(firstPlanWith((limits) => limits.api) ?? PLANS[2])} 플랜부터 API 연동을 지원해요. 기존에 쓰던 도구와 연결해 워크플로우를 그대로 이어가고, 리포트는 슬랙·이메일로 바로 받을 수 있습니다.`,
       links: [{ label: "요금제 보기", to: "/pricing" }],
     },
   },
   {
-    keywords: ["보안", "권한", "안전", "개인정보"],
+    topic: "security",
+    keywords: ["보안", "권한", "안전", "개인정보", "암호화"],
+    followUpOf: ["features"],
     reply: {
-      text: "역할별로 접근 권한을 세밀하게 나눌 수 있어 민감한 데이터도 안심하고 다룰 수 있어요. 세부 권한 관리는 SUPER 플랜에 포함됩니다.",
+      text: `역할별로 접근 권한을 세밀하게 나눌 수 있어 민감한 데이터도 안심하고 다룰 수 있어요. 세부 권한 관리는 ${shortPlanName(
+        firstPlanWith((limits) => limits.permissionControl) ?? PLANS[3],
+      )} 플랜에 포함됩니다.`,
       links: [{ label: "요금제 보기", to: "/pricing" }],
     },
   },
   {
-    keywords: ["팀", "협업", "인원", "명"],
+    topic: "team",
+    keywords: ["팀", "몇명", "명까지", "같이쓰"],
+    followUpOf: ["features", "pricing"],
     reply: {
-      text: "PRO 플랜은 최대 5명, SUPER 플랜은 인원 무제한으로 팀원과 분석 결과·리포트를 실시간으로 공유하고 함께 검토할 수 있어요.",
+      text: PLANS.filter((plan) => plan.limits.teamSize !== 1)
+        .map((plan) => `${shortPlanName(plan)} 플랜은 ${teamText(plan)}`)
+        .join(", ")
+        .concat("으로 팀원과 분석 결과·리포트를 실시간으로 공유하고 함께 검토할 수 있어요."),
       links: [{ label: "요금제 보기", to: "/pricing" }],
     },
   },
   {
+    topic: "thanks",
     keywords: ["고마", "감사", "땡큐", "thank"],
     reply: {
       text: "도움이 됐다니 기뻐요! 더 궁금한 게 있으면 언제든 물어보세요.",
       suggestions: ["요금제 알려줘", "문의는 어떻게 해요?"],
     },
   },
+  {
+    topic: "greeting",
+    keywords: ["안녕", "하이", "hello", "반가", "누구세요", "누구야", "누구니", "너는뭐", "넌뭐"],
+    reply: ({ user }) => ({
+      text: `${user ? `안녕하세요, ${user.fullName}님!` : "안녕하세요!"} 저는 STAR의 안내 도우미예요. 데이터 분석·리포트·질의응답을 AI가 대신하는 구독 서비스를 소개해 드릴게요.`,
+      suggestions: user ? ["내 요금제 뭐야?", "내 문의 답변 왔어?", "어떤 기능이 있어요?"] : ["어떤 기능이 있어요?", "요금제 알려줘", "회사 소개해줘"],
+    }),
+  },
 ];
 
-function normalize(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, "");
+const RULE_BY_TOPIC = new Map(RULES.map((rule) => [rule.topic, rule]));
+
+function keywordWeight(keyword: Keyword): number {
+  if (typeof keyword !== "string") return keyword.weight;
+  // 긴 표현일수록 우연히 걸릴 확률이 낮으므로 더 믿는다
+  return keyword.length >= 4 ? 2 : 1;
 }
 
-// 질문에 가장 잘 맞는 규칙을 고른다: 키워드가 많이 걸린 규칙 우선, 같으면 먼저 정의된 규칙.
-export function findReply(question: string): BotReply {
-  const q = normalize(question);
-  let best: { rule: Rule; hits: number } | null = null;
-  for (const rule of RULES) {
-    const hits = rule.keywords.filter((keyword) => q.includes(normalize(keyword))).length;
-    if (hits > 0 && (best === null || hits > best.hits)) best = { rule, hits };
+function keywordText(keyword: Keyword): string {
+  return canonicalize(typeof keyword === "string" ? keyword : keyword.text);
+}
+
+function score(rule: Rule, question: string, previousTopic: Topic | null): number {
+  let total = 0;
+  for (const keyword of rule.keywords) {
+    if (question.includes(keywordText(keyword))) total += keywordWeight(keyword);
   }
-  return best ? best.rule.reply : FALLBACK_REPLY;
+  if (total === 0) return 0;
+  if (previousTopic && rule.followUpOf?.includes(previousTopic)) total += 1;
+  // 같은 주제를 이어가는 질문은 동점일 때 우선
+  if (previousTopic === rule.topic) total += 0.5;
+  return total;
+}
+
+// 질문에 가장 잘 맞는 규칙의 주제를 고른다. 점수가 같으면 먼저 정의된 규칙.
+// 아무 규칙에도 걸리지 않아도 "더 자세히"처럼 이어지는 표현이면 직전 주제를 다시 쓴다.
+export function matchTopic(question: string, ctx: ChatContext): Topic | null {
+  const q = canonicalize(question);
+  let best: { topic: Topic; score: number } | null = null;
+  for (const rule of RULES) {
+    const s = score(rule, q, ctx.previousTopic);
+    if (s > 0 && (best === null || s > best.score)) best = { topic: rule.topic, score: s };
+  }
+  if (best) return best.topic;
+  if (ctx.previousTopic && FOLLOW_UP_CUES.some((cue) => q.includes(canonicalize(cue)))) return ctx.previousTopic;
+  return null;
+}
+
+export async function findReply(question: string, ctx: ChatContext): Promise<BotReply> {
+  const topic = matchTopic(question, ctx);
+  if (!topic) return FALLBACK_REPLY;
+  const rule = RULE_BY_TOPIC.get(topic)!;
+  const reply = typeof rule.reply === "function" ? await rule.reply(ctx) : rule.reply;
+  return { ...reply, topic };
 }
 
 // 실제 AI 처럼 잠깐 "생각하는" 시간을 둔다. LLM 연동 시 이 함수만 fetch 로 교체한다.
-export function answerQuestion(question: string): Promise<BotReply> {
-  const reply = findReply(question);
-  const delay = 500 + Math.min(900, reply.text.length * 6);
-  return new Promise((resolve) => setTimeout(() => resolve(reply), delay));
+export async function answerQuestion(question: string, ctx: ChatContext): Promise<BotReply> {
+  const [reply] = await Promise.all([findReply(question, ctx), new Promise((resolve) => setTimeout(resolve, 500))]);
+  const extra = Math.min(700, reply.text.length * 5);
+  if (extra > 0) await new Promise((resolve) => setTimeout(resolve, extra));
+  return reply;
 }

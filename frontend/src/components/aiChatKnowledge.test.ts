@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CurrentUser, InquirySummary } from "../api/types";
+import { OPENING_REPLY, canonicalize, findReply, matchTopic, type ChatContext, type Topic } from "./aiChatKnowledge";
+
+vi.mock("../api/client", () => ({ apiJson: vi.fn() }));
+import { apiJson } from "../api/client";
+
+const anonymous: ChatContext = { user: null, previousTopic: null };
+
+const member: CurrentUser = {
+  userId: 7,
+  username: "hong",
+  fullName: "홍길동",
+  email: "hong@example.com",
+  phoneNumber: null,
+  roles: ["ROLE_MEMBER"],
+  plan: "PRO",
+  billingCycle: "YEARLY",
+  subscribed: true,
+};
+
+describe("canonicalize", () => {
+  it("소문자·공백 제거 후 동의어를 대표어로 바꾼다", () => {
+    expect(canonicalize("PRO 플랜 가격이 얼마야?")).toBe("pro요금제요금이얼마야?");
+    expect(canonicalize("회원가입은 어떻게")).toBe("가입은어떻게");
+  });
+});
+
+describe("matchTopic", () => {
+  const cases: [string, Topic][] = [
+    ["어떤 기능이 있어요?", "features"],
+    ["자연어 질의응답이 뭐예요?", "nlq"],
+    ["리포트는 어떻게 만들어져요?", "reports"],
+    ["요금제별 질의 횟수는?", "limits"],
+    ["요금제별 리포트 주기는?", "limits"],
+    ["연간 결제 할인 있어요?", "yearly"],
+    ["요금제 알려줘", "pricing"],
+    ["플랜 가격은?", "pricing"],
+    ["무료로 써볼 수 있나요?", "free"],
+    ["가입은 어떻게 해요?", "signup"],
+    ["로그인이 안 돼요", "login"],
+    ["문의는 어떻게 해요?", "inquiry"],
+    ["답변은 얼마나 걸려요?", "sla"],
+    ["첨부파일은 뭐가 되나요?", "attachments"],
+    ["회사 소개해줘", "company"],
+    ["기술 스택이 뭐야?", "tech"],
+    ["사무실 어디에요?", "location"],
+    ["슬랙 연동 되나요?", "api"],
+    ["환불 가능해요?", "cancel"],
+    ["몇 명까지 같이 쓸 수 있어요?", "team"],
+    ["내 요금제 뭐야?", "myPlan"],
+    ["지금 무슨 플랜 쓰고 있어?", "myPlan"],
+    ["내 문의 답변 왔어?", "myInquiries"],
+    ["안녕", "greeting"],
+    ["고마워", "thanks"],
+  ];
+  it.each(cases)("%s → %s", (question, topic) => {
+    expect(matchTopic(question, anonymous)).toBe(topic);
+  });
+
+  it("모르는 질문은 null", () => {
+    expect(matchTopic("오늘 날씨 어때?", anonymous)).toBeNull();
+  });
+
+  it("직전 주제가 있으면 이어지는 질문을 그 주제 안에서 찾는다", () => {
+    expect(matchTopic("횟수는?", { user: null, previousTopic: "pricing" })).toBe("limits");
+    expect(matchTopic("더 자세히 알려줘", { user: null, previousTopic: "reports" })).toBe("reports");
+    expect(matchTopic("더 자세히 알려줘", anonymous)).toBeNull();
+  });
+
+  it("규칙에 실린 후속 질문 칩은 전부 어떤 규칙에든 걸린다", async () => {
+    vi.mocked(apiJson).mockResolvedValue([]);
+    const seen = new Set<string>();
+    const queue = [...(OPENING_REPLY.suggestions ?? [])];
+    while (queue.length > 0) {
+      const question = queue.shift()!;
+      if (seen.has(question)) continue;
+      seen.add(question);
+      const topic = matchTopic(question, anonymous);
+      expect(topic, question).not.toBeNull();
+      const reply = await findReply(question, { user: member, previousTopic: null });
+      queue.push(...(reply.suggestions ?? []));
+    }
+    expect(seen.size).toBeGreaterThan(10);
+  });
+});
+
+describe("findReply", () => {
+  beforeEach(() => vi.mocked(apiJson).mockReset());
+
+  it("모르는 질문은 unanswered 로 표시한다", async () => {
+    const reply = await findReply("오늘 날씨 어때?", anonymous);
+    expect(reply.unanswered).toBe(true);
+    expect(reply.topic).toBeUndefined();
+  });
+
+  it("비로그인 사용자가 내 요금제를 물으면 로그인을 안내한다", async () => {
+    const reply = await findReply("내 요금제 뭐야?", anonymous);
+    expect(reply.text).toContain("로그인");
+    expect(reply.links?.map((l) => l.to)).toContain("/login");
+  });
+
+  it("로그인 사용자에게는 실제 요금제와 한도를 답한다", async () => {
+    const reply = await findReply("내 요금제 뭐야?", { user: member, previousTopic: null });
+    expect(reply.text).toContain("홍길동님은 현재 PRO 플랜 (연간 결제)");
+    expect(reply.text).toContain("질의 무제한");
+    expect(reply.topic).toBe("myPlan");
+  });
+
+  it("내 문의 현황은 서버에서 읽어 답한다", async () => {
+    const list: InquirySummary[] = [
+      { id: 1, inquirerName: "홍길동", subject: "첫 문의", status: "COMPLETED", assignedUserId: null, assignedUserName: null, createdAt: "2026-09-01T10:00:00" },
+      { id: 2, inquirerName: "홍길동", subject: "두 번째 문의", status: "PENDING", assignedUserId: null, assignedUserName: null, createdAt: "2026-09-05T10:00:00" },
+    ];
+    vi.mocked(apiJson).mockResolvedValueOnce(list);
+    const reply = await findReply("내 문의 답변 왔어?", { user: member, previousTopic: null });
+    expect(apiJson).toHaveBeenCalledWith("/inquiries/mine");
+    expect(reply.text).toContain("총 2건");
+    expect(reply.text).toContain("답변 완료 1건 · 대기 중 1건");
+    expect(reply.text).toContain('"두 번째 문의"는 대기중');
+    expect(reply.links?.map((l) => l.to)).toContain("/inquiries/2");
+  });
+
+  it("문의 조회에 실패하면 My 문의 페이지로 안내한다", async () => {
+    vi.mocked(apiJson).mockRejectedValueOnce(new Error("network"));
+    const reply = await findReply("답변 왔어요?", { user: member, previousTopic: null });
+    expect(reply.text).toContain("불러오지 못했어요");
+  });
+});
