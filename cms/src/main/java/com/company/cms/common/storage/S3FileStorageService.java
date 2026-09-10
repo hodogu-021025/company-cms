@@ -6,7 +6,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -64,7 +63,7 @@ public class S3FileStorageService implements FileStorageService {
 
     @Override
     public String store(MultipartFile file) {
-        String extension = extractExtension(file.getOriginalFilename());
+        String extension = AttachmentPolicy.extensionOf(file.getOriginalFilename());
         String key = UUID.randomUUID() + (extension.isEmpty() ? "" : "." + extension);
 
         try (InputStream in = file.getInputStream()) {
@@ -110,12 +109,5 @@ public class S3FileStorageService implements FileStorageService {
 
     private static String keyOf(String storedUrl) {
         return storedUrl.substring(storedUrl.lastIndexOf('/') + 1);
-    }
-
-    private static String extractExtension(String originalFilename) {
-        String filename = StringUtils.cleanPath(originalFilename == null ? "" : originalFilename);
-        int dotIndex = filename.lastIndexOf('.');
-        String extension = dotIndex == -1 ? "" : filename.substring(dotIndex + 1);
-        return extension.replaceAll("[^a-zA-Z0-9]", "").toLowerCase();
     }
 }

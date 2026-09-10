@@ -1,5 +1,6 @@
 package com.company.cms.domain.post.service;
 
+import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.domain.post.dto.AttachmentDownload;
 import com.company.cms.domain.post.entity.Post;
@@ -15,14 +16,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Set;
 
+
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PostAttachmentService {
-
-    private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
-    private static final Set<String> ALLOWED_EXTENSIONS =
-            Set.of("pdf", "docx", "xlsx", "zip", "png", "jpg", "jpeg");
 
     private final PostAttachmentRepository postAttachmentRepository;
     private final PostRepository postRepository;
@@ -33,14 +31,7 @@ public class PostAttachmentService {
         if (file.isEmpty()) {
             throw new IllegalArgumentException("빈 파일은 업로드할 수 없습니다.");
         }
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException("파일 크기는 20MB를 초과할 수 없습니다.");
-        }
-
-        String extension = extractExtension(file.getOriginalFilename());
-        if (!ALLOWED_EXTENSIONS.contains(extension)) {
-            throw new IllegalArgumentException("허용되지 않는 파일 확장자입니다: " + extension);
-        }
+        AttachmentPolicy.validate(file);
 
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
@@ -90,13 +81,5 @@ public class PostAttachmentService {
         if (!post.getAuthor().getId().equals(requesterId)) {
             throw new AccessDeniedException("본인이 작성한 게시글의 첨부파일만 관리할 수 있습니다.");
         }
-    }
-
-    private String extractExtension(String originalFilename) {
-        if (originalFilename == null) {
-            return "";
-        }
-        int dotIndex = originalFilename.lastIndexOf('.');
-        return dotIndex == -1 ? "" : originalFilename.substring(dotIndex + 1).toLowerCase();
     }
 }

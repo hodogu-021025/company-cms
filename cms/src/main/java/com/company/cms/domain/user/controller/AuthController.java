@@ -38,6 +38,11 @@ public class AuthController {
     @Value("${app.cookie-secure:true}")
     private boolean cookieSecure;
 
+    // 쿠키 수명은 리프레시 토큰 만료와 같은 설정값에서 가져온다. 따로 박아두면 한쪽만 바꿨을 때
+    // 토큰은 살아 있는데 쿠키가 먼저 사라지거나(또는 그 반대) 하는 어긋남이 생긴다.
+    @Value("${jwt.refresh-token-expiration}")
+    private long refreshTokenExpirationMs;
+
     @PostMapping("/signup")
     public ResponseEntity<Map<String, Long>> signup(@Valid @RequestBody SignupRequest request) {
         Long userId = userService.signup(request.username(), request.password(), request.fullName(), request.phoneNumber(), request.email());
@@ -92,7 +97,7 @@ public class AuthController {
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .path("/")
-                .maxAge(Duration.ofDays(7))
+                .maxAge(Duration.ofMillis(refreshTokenExpirationMs))
                 .sameSite("Strict")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());

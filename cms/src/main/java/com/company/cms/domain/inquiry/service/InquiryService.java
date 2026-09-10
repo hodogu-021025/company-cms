@@ -1,5 +1,6 @@
 package com.company.cms.domain.inquiry.service;
 
+import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.inquiry.entity.Inquiry;
@@ -19,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 @Service
@@ -28,9 +28,6 @@ import java.util.regex.Pattern;
 public class InquiryService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w.+-]+@[\\w-]+\\.[A-Za-z]{2,}$");
-    private static final long MAX_FILE_SIZE = 20L * 1024 * 1024;
-    private static final Set<String> ALLOWED_EXTENSIONS =
-            Set.of("pdf", "docx", "xlsx", "zip", "png", "jpg", "jpeg");
 
     private final InquiryRepository inquiryRepository;
     private final InquiryAttachmentRepository inquiryAttachmentRepository;
@@ -71,14 +68,7 @@ public class InquiryService {
     }
 
     private InquiryAttachment buildAttachment(Inquiry inquiry, MultipartFile file) {
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException("파일 크기는 20MB를 초과할 수 없습니다.");
-        }
-
-        String extension = extractExtension(file.getOriginalFilename());
-        if (!ALLOWED_EXTENSIONS.contains(extension)) {
-            throw new IllegalArgumentException("허용되지 않는 파일 확장자입니다: " + extension);
-        }
+        AttachmentPolicy.validate(file);
 
         String storedUrl = fileStorageService.store(file);
 
@@ -89,14 +79,6 @@ public class InquiryService {
                 .fileSize(file.getSize())
                 .contentType(file.getContentType())
                 .build();
-    }
-
-    private String extractExtension(String originalFilename) {
-        if (originalFilename == null) {
-            return "";
-        }
-        int dotIndex = originalFilename.lastIndexOf('.');
-        return dotIndex == -1 ? "" : originalFilename.substring(dotIndex + 1).toLowerCase();
     }
 
     public Inquiry getInquiry(Long inquiryId) {
