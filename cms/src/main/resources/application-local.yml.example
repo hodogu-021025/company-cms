@@ -1,10 +1,14 @@
 spring:
   datasource:
-    username: cms_app
+    # 기본값(application.yml)은 localhost MySQL이다. 여러 기기에서 같은 데이터를 쓰려면 아래 url을
+    # 공유 DB(Aiven 등) 주소로 덮어쓴다. Aiven은 SSL이 필수라 sslMode=REQUIRED가 있어야 하고,
+    # 포트는 3306이 아닌 서비스별 포트를 쓴다. 로컬 MySQL만 쓸 거면 url 줄은 지워도 된다.
+    url: jdbc:mysql://REPLACE_HOST.aivencloud.com:REPLACE_PORT/company_cms?sslMode=REQUIRED&characterEncoding=UTF-8&serverTimezone=Asia/Seoul
+    username: avnadmin
     password: "REPLACE_WITH_THIS_MACHINE_DB_PASSWORD"
 
 jwt:
-  # ���� ���� ���� ��ũ��. ���� ���� �� �ݵ�� ��ü�� ��.
+  # ���� ���� ���� ��ũ��. ���� ���� �� �ݵ�� ��ü�� ��.
   secret: "REPLACE_WITH_A_LOCAL_DEV_SECRET"
 
 admin:

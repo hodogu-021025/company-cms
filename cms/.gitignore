@@ -38,6 +38,10 @@ out/
 
 ### App-specific ###
 src/main/resources/application-local.yml
+src/main/resources/application-local.yml.bak
 uploads/
 # bootRun을 백그라운드로 띄울 때 남기는 로그
 *.log
+# scripts/setup-aiven-db.sh 가 남기는 파일: 접속 정보 메모리와 개인정보가 든 DB 덤프
+.aiven-wizard.env
+.aiven-migration-*.sql
