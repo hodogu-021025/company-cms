@@ -162,28 +162,37 @@ const mockupFrame: CSSProperties = {
   boxShadow: "0 24px 48px rgba(0, 0, 0, 0.08)",
 };
 
-// 스크롤 위치(0~1)를 상단 진행 바와 배경 오브 시차(parallax)에 쓴다.
-function useScrollProgress() {
-  const [progress, setProgress] = useState(0);
-  const [scrollY, setScrollY] = useState(0);
+// 상단 진행 바 너비와 배경 오브 시차(parallax)를 스크롤마다 갱신한다. React state 대신 ref로 style을
+// 직접 써서 페이지 전체가 리렌더되지 않게 한다. 오브는 float 애니메이션이 transform을 차지하므로
+// 시차 이동은 오브를 감싼 래퍼(orb*Ref)에 준다 - 같은 요소에 두면 애니메이션이 인라인 transform을 덮어쓴다.
+function useScrollEffects() {
+  const barRef = useRef<HTMLDivElement>(null);
+  const orb1Ref = useRef<HTMLDivElement>(null);
+  const orb2Ref = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     let frame = 0;
-    function onScroll() {
+    const apply = () => {
+      const y = window.scrollY;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, y / max) : 0;
+      if (barRef.current) barRef.current.style.width = `${progress * 100}%`;
+      if (orb1Ref.current) orb1Ref.current.style.transform = `translateY(${y * 0.25}px)`;
+      if (orb2Ref.current) orb2Ref.current.style.transform = `translateY(${y * -0.15}px)`;
+    };
+    const onScroll = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        setScrollY(window.scrollY);
-        setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
-      });
-    }
+      frame = requestAnimationFrame(apply);
+    };
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
+    apply();
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
   }, []);
-  return { progress, scrollY };
+
+  return { barRef, orb1Ref, orb2Ref };
 }
 
 // 화면에 들어오는 순간부터 0에서 목표 숫자까지 올라간다.
@@ -321,7 +330,7 @@ const HIGHLIGHTS: Highlight[] = [
 ];
 
 export function FeaturesPage() {
-  const { progress, scrollY } = useScrollProgress();
+  const { barRef, orb1Ref, orb2Ref } = useScrollEffects();
 
   return (
     // 루트에 overflow를 걸면 안 된다: 조상에 overflow가 있으면 아래 sticky 섹션(진행 바, 가로 쇼케이스)이
@@ -331,41 +340,33 @@ export function FeaturesPage() {
 
       {/* 스크롤 진행 바: 헤더 바로 아래 고정 */}
       <div style={{ position: "sticky", top: 0, zIndex: 90, height: 3, backgroundColor: "transparent" }}>
-        <div style={{ height: "100%", width: `${progress * 100}%`, backgroundColor: "var(--color-primary)", transition: "width 0.1s linear" }} />
+        <div ref={barRef} style={{ height: "100%", width: 0, backgroundColor: "var(--color-primary)", transition: "width 0.1s linear" }} />
       </div>
 
       {/* 1. 히어로: 배경 오브가 스크롤 속도와 다르게(시차) 움직인다 */}
       <section style={{ position: "relative", padding: "50px 24px 80px", textAlign: "center", overflow: "hidden" }}>
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: -120,
-            left: "12%",
-            width: 360,
-            height: 360,
-            borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(59,130,246,0.35), rgba(59,130,246,0) 70%)",
-            transform: `translateY(${scrollY * 0.25}px)`,
-            animation: "features-float 9s ease-in-out infinite",
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            top: 40,
-            right: "8%",
-            width: 300,
-            height: 300,
-            borderRadius: "50%",
-            background: "radial-gradient(circle, rgba(139,92,246,0.3), rgba(139,92,246,0) 70%)",
-            transform: `translateY(${scrollY * -0.15}px)`,
-            animation: "features-float 11s ease-in-out infinite reverse",
-            pointerEvents: "none",
-          }}
-        />
+        <div ref={orb1Ref} aria-hidden="true" style={{ position: "absolute", top: -120, left: "12%", pointerEvents: "none", willChange: "transform" }}>
+          <div
+            style={{
+              width: 360,
+              height: 360,
+              borderRadius: "50%",
+              background: "radial-gradient(circle, rgba(59,130,246,0.35), rgba(59,130,246,0) 70%)",
+              animation: "features-float 9s ease-in-out infinite",
+            }}
+          />
+        </div>
+        <div ref={orb2Ref} aria-hidden="true" style={{ position: "absolute", top: 40, right: "8%", pointerEvents: "none", willChange: "transform" }}>
+          <div
+            style={{
+              width: 300,
+              height: 300,
+              borderRadius: "50%",
+              background: "radial-gradient(circle, rgba(139,92,246,0.3), rgba(139,92,246,0) 70%)",
+              animation: "features-float 11s ease-in-out infinite reverse",
+            }}
+          />
+        </div>
 
         <div style={{ position: "relative" }}>
           {/* 제목 위 3D 별 오브젝트. 배경 오브와 같은 float 애니메이션으로 살짝 떠 있는 느낌을 준다. */}

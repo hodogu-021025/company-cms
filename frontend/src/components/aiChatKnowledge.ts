@@ -1,5 +1,6 @@
 // STAR AI 데모 챗의 답변 규칙. 지금은 키워드 매칭으로 사이트 내용을 안내하는 "규칙 기반" 봇이고,
 // 나중에 실제 LLM API 를 붙일 때는 answerQuestion() 만 서버 호출로 바꾸면 위젯 UI 는 그대로 쓸 수 있다.
+import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice } from "../data/plans";
 
 export interface ChatLink {
   label: string;
@@ -83,7 +84,7 @@ const RULES: Rule[] = [
   {
     keywords: ["연간", "할인", "년", "싸게"],
     reply: {
-      text: "연간 결제로 바꾸면 모든 유료 플랜이 15% 할인돼요. 요금제 페이지에서 월간/연간을 전환하면 절약 금액을 바로 볼 수 있습니다.",
+      text: `연간 결제로 바꾸면 모든 유료 플랜이 ${YEARLY_DISCOUNT_PERCENT}% 할인돼요. 요금제 페이지에서 월간/연간을 전환하면 절약 금액을 바로 볼 수 있습니다.`,
       links: [{ label: "요금제 보기", to: "/pricing" }],
       suggestions: ["요금제 가격은?", "무료로 써볼 수 있나요?"],
     },
@@ -91,13 +92,11 @@ const RULES: Rule[] = [
   {
     keywords: ["요금", "가격", "얼마", "플랜", "비용", "결제", "pro", "lite", "super", "프로", "라이트", "슈퍼"],
     reply: {
+      // 가격은 data/plans.ts 에서 읽어 요금제 페이지와 항상 같은 값을 답한다
       text:
         "월간 기준 요금이에요.\n" +
-        "• Free — 무료\n" +
-        "• Lite — 9,900원\n" +
-        "• PRO — 29,900원 (가장 인기)\n" +
-        "• SUPER — 149,000원\n" +
-        "연간 결제 시 15% 할인됩니다.",
+        PLANS.map((plan) => `• ${plan.name.replace(" 플랜", "")} — ${formatPrice(plan.price)}${plan.highlighted ? " (가장 인기)" : ""}`).join("\n") +
+        `\n연간 결제 시 ${YEARLY_DISCOUNT_PERCENT}% 할인됩니다.`,
       links: [{ label: "요금제 페이지", to: "/pricing" }],
       suggestions: ["무료로 써볼 수 있나요?", "요금제별 질의 횟수는?", "연간 결제 할인 있어요?"],
     },

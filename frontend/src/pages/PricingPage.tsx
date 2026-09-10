@@ -4,49 +4,7 @@ import { apiJson } from "../api/client";
 import { isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
-
-type PlanId = "free" | "lite" | "pro" | "super";
-
-interface Plan {
-  id: PlanId;
-  name: string;
-  price: number;
-  tagline: string;
-  features: string[];
-  highlighted?: boolean;
-}
-
-const PLANS: Plan[] = [
-  {
-    id: "free",
-    name: "Free 플랜",
-    price: 0,
-    tagline: "가볍게 시작해보는 무료 플랜",
-    features: ["실시간 데이터 분석 (기본)", "자연어 질의응답 월 10회", "자동 리포트 월 1회", "커뮤니티 지원"],
-  },
-  {
-    id: "lite",
-    name: "Lite 플랜",
-    price: 9900,
-    tagline: "개인 사용자를 위한 합리적인 선택",
-    features: ["실시간 데이터 분석", "자연어 질의응답 월 100회", "자동 리포트 주 1회", "이메일 지원"],
-  },
-  {
-    id: "pro",
-    name: "PRO 플랜",
-    price: 29900,
-    tagline: "팀과 함께 쓰는 가장 인기 있는 플랜",
-    features: ["실시간 데이터 분석", "자연어 질의응답 무제한", "맞춤형 자동 리포트 매일", "API 연동", "팀 협업 (최대 5명)"],
-    highlighted: true,
-  },
-  {
-    id: "super",
-    name: "SUPER 플랜",
-    price: 149000,
-    tagline: "조직 전체를 위한 최상위 플랜",
-    features: ["PRO 플랜의 모든 기능", "팀 인원 무제한", "보안 & 권한 관리", "전담 매니저 지원", "99.9% 가동률 SLA"],
-  },
-];
+import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, type Billing, type Plan, type PlanId } from "../data/plans";
 
 const buttonBase: CSSProperties = {
   display: "block",
@@ -81,12 +39,6 @@ const disabledButton: CSSProperties = {
   cursor: "default",
 };
 
-function formatPrice(price: number) {
-  return price === 0 ? "무료" : `${price.toLocaleString("ko-KR")}원`;
-}
-
-type Billing = "monthly" | "yearly";
-const YEARLY_DISCOUNT = 0.15;
 // 연간 전환 타임라인: 줄 긋기(STRIKE) → 원래 가격 축소·회색 전환(LIFT) → 할인가 카운트업(COUNT_UP)
 const STRIKE_MS = 350;
 const LIFT_MS = 300;
@@ -111,12 +63,6 @@ function CountUpPrice({ target, delay }: { target: number; delay: number }) {
   }, [target, delay]);
 
   return <>{value.toLocaleString("ko-KR")}원</>;
-}
-
-// 연간 결제 시 월 환산가. 15% 할인 뒤 100원 단위로 반올림해 보기 좋은 금액으로 맞춘다.
-function monthlyPriceFor(plan: Plan, billing: Billing) {
-  if (billing === "monthly" || plan.price === 0) return plan.price;
-  return Math.round((plan.price * (1 - YEARLY_DISCOUNT)) / 100) * 100;
 }
 
 // 두 버튼은 같은 너비로 두고, 뒤에 깔린 파란 pill(아래 thumb) 하나가 좌우로 미끄러지며 선택을 표시한다.
@@ -265,7 +211,7 @@ export function PricingPage() {
                 backgroundColor: billing === "yearly" ? "var(--color-primary-text)" : "var(--color-primary)",
               }}
             >
-              15% 할인
+              {YEARLY_DISCOUNT_PERCENT}% 할인
             </span>
           </button>
         </div>
@@ -390,7 +336,7 @@ export function PricingPage() {
                         연 {formatPrice((plan.price - monthlyPriceFor(plan, billing)) * 12)} 절약
                       </span>
                     ) : (
-                      "연간 결제 시 15% 할인"
+                      `연간 결제 시 ${YEARLY_DISCOUNT_PERCENT}% 할인`
                     )
                   )}
                 </div>

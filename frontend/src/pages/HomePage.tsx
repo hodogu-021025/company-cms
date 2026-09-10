@@ -1,11 +1,15 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { fetchNotices } from "../api/notices";
 import type { PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
+import { YEARLY_DISCOUNT_PERCENT, formatPrice, planById } from "../data/plans";
 import heroVideo from "../image/frontend_background.mp4";
+
+// 메인 페이지 티저에 내세울 플랜
+const FEATURED_PLAN = planById("pro");
 
 import { LogoLoader } from "../components/LogoLoader";
 const container: CSSProperties = { maxWidth: 1080, margin: "0 auto", padding: "0 24px" };
@@ -65,26 +69,44 @@ const ghostButton: CSSProperties = {
   transition: "background-color 0.2s ease",
 };
 
-function useScrollY() {
-  const [scrollY, setScrollY] = useState(0);
+// 히어로 시차(parallax) 효과. 스크롤마다 React state를 바꾸면 페이지 전체가 다시 그려지므로,
+// 영향받는 세 요소의 style만 ref로 직접 써서 리렌더 없이 프레임마다 갱신한다.
+function useHeroParallax() {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const copyRef = useRef<HTMLDivElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     let frame = 0;
+    const apply = () => {
+      const y = window.scrollY;
+      const shift = Math.min(y * 0.35, 200);
+      const fade = String(Math.max(0, 1 - y / 520));
+      if (videoRef.current) videoRef.current.style.transform = `translateY(${y * 0.15}px) scale(1.08)`;
+      if (copyRef.current) {
+        copyRef.current.style.transform = `translateY(${shift}px)`;
+        copyRef.current.style.opacity = fade;
+      }
+      if (hintRef.current) hintRef.current.style.opacity = fade;
+    };
     const onScroll = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setScrollY(window.scrollY));
+      frame = requestAnimationFrame(apply);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    apply();
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
   }, []);
-  return scrollY;
+
+  return { videoRef, copyRef, hintRef };
 }
 
 export function HomePage() {
   const { user } = useAuth();
-  const scrollY = useScrollY();
+  const { videoRef, copyRef, hintRef } = useHeroParallax();
   const [notices, setNotices] = useState<PostSummary[] | null>(null);
 
   useEffect(() => {
@@ -97,20 +119,16 @@ export function HomePage() {
     };
   }, []);
 
-  // 히어로 글자는 스크롤보다 느리게 올라가며 서서히 사라진다(시차 효과)
-  const heroShift = Math.min(scrollY * 0.35, 200);
-  const heroFade = Math.max(0, 1 - scrollY / 520);
-
   return (
     <div>
       <Header />
 
       {/* 1. 히어로 */}
       <section style={{ position: "relative", minHeight: "calc(100vh - 75px)", display: "flex", alignItems: "center", overflow: "hidden", color: "#fff" }}>
-        <video src={heroVideo} autoPlay loop muted playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: `translateY(${scrollY * 0.15}px) scale(1.08)` }} />
+        <video ref={videoRef} src={heroVideo} autoPlay loop muted playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.08)", willChange: "transform" }} />
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.72) 0%, rgba(15,23,42,0.55) 60%, var(--color-bg) 100%)" }} />
 
-        <div style={{ ...container, position: "relative", width: "100%", padding: "80px 24px 120px", transform: `translateY(${heroShift}px)`, opacity: heroFade }}>
+        <div ref={copyRef} style={{ ...container, position: "relative", width: "100%", padding: "80px 24px 120px", willChange: "transform, opacity" }}>
           <Reveal>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 700, letterSpacing: 1, backgroundColor: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.2)", marginBottom: 24 }}>
               <span style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: "#4ade80", boxShadow: "0 0 0 4px rgba(74,222,128,0.25)" }} />
@@ -151,7 +169,7 @@ export function HomePage() {
           </Reveal>
         </div>
 
-        <div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 24, textAlign: "center", fontSize: 22, color: "rgba(255,255,255,0.7)", animation: "features-bounce 1.6s ease-in-out infinite", opacity: heroFade }}>
+        <div ref={hintRef} aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 24, textAlign: "center", fontSize: 22, color: "rgba(255,255,255,0.7)", animation: "features-bounce 1.6s ease-in-out infinite" }}>
           ↓
         </div>
       </section>
@@ -242,11 +260,13 @@ export function HomePage() {
 
         <Reveal delay={150}>
           <div style={{ position: "relative", overflow: "hidden", padding: "32px 28px", borderRadius: 24, color: "#fff", background: "linear-gradient(160deg, #1d4ed8, #7c3aed 70%, #0f172a)" }}>
-            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, opacity: 0.8, marginBottom: 10 }}>PRO 플랜</div>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, opacity: 0.8, marginBottom: 10 }}>{FEATURED_PLAN.name}</div>
             <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>
-              29,900원<span style={{ fontSize: 14, fontWeight: 500, opacity: 0.8 }}> / 월</span>
+              {formatPrice(FEATURED_PLAN.price)}<span style={{ fontSize: 14, fontWeight: 500, opacity: 0.8 }}> / 월</span>
             </div>
-            <p style={{ margin: "12px 0 20px", fontSize: 14, opacity: 0.9, lineHeight: 1.6 }}>질의응답 무제한, 매일 자동 리포트, API 연동, 팀 협업까지. 연간 결제 시 15% 할인.</p>
+            <p style={{ margin: "12px 0 20px", fontSize: 14, opacity: 0.9, lineHeight: 1.6 }}>
+              {FEATURED_PLAN.features.slice(1).join(", ")}까지. 연간 결제 시 {YEARLY_DISCOUNT_PERCENT}% 할인.
+            </p>
             <Link to="/pricing" style={{ display: "inline-block", padding: "12px 22px", fontSize: 14, fontWeight: 700, color: "#1d4ed8", backgroundColor: "#fff", borderRadius: 999, textDecoration: "none" }}>
               플랜 비교하기
             </Link>
