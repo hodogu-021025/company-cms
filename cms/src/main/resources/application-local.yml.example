@@ -8,9 +8,13 @@ spring:
     password: "REPLACE_WITH_THIS_MACHINE_DB_PASSWORD"
 
 jwt:
-  # ���� ���� ���� ��ũ��. ���� ���� �� �ݵ�� ��ü�� ��.
+  # 로컬 개발용 시크릿(32바이트 이상). 다른 PC·서버(.env)와 같은 값을 써야 토큰이 서로 호환된다.
   secret: "REPLACE_WITH_A_LOCAL_DEV_SECRET"
 
 admin:
   bootstrap:
     password: "REPLACE_WITH_A_LOCAL_ADMIN_PASSWORD"
+
+app:
+  # refreshToken 쿠키의 Secure 플래그. 휴대폰 등에서 사설 IP(http://192.168.x.x)로 붙는 로컬 테스트는 false.
+  cookie-secure: false
