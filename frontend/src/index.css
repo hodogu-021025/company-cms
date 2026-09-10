@@ -250,18 +250,38 @@ body {
   }
 }
 
-/* 커스텀 커서(CustomCursor): 정밀 포인터 기기에서 기본 커서를 숨기고 로고 모양 커서를 마우스에 붙인다.
-   입력창 위에서는 기본 커서(I빔)를 그대로 쓴다. */
+/* 로고 모양 커서(CustomCursor). 평소에는 CSS cursor: url()로 OS가 직접 그린다 — DOM 요소로 마우스를 따라가게
+   하면 항상 1~2프레임 늦게 끌려오지만, 네이티브 커서는 지연이 없다. 이미지는 public/cursors/ 의 PNG
+   (라이트 검정 / 다크 흰색, 기본 24px / 링크·버튼 위 34px), hotspot은 로고 중앙.
+   로딩 애니메이션(차오르는 로고)만은 정적 이미지로 표현할 수 없어, 그동안만 기본 커서를 숨기고 DOM 커서를 띄운다. */
 @media (hover: hover) and (pointer: fine) {
   html.has-custom-cursor,
   html.has-custom-cursor * {
-    cursor: none !important;
+    cursor: url("/cursors/logo-light.png") 12 12, auto !important;
   }
+  html.has-custom-cursor :is(a, button, [role="button"], label, summary, [tabindex]:not([tabindex="-1"])),
+  html.has-custom-cursor :is(a, button, [role="button"], label, summary, [tabindex]:not([tabindex="-1"])) * {
+    cursor: url("/cursors/logo-light-active.png") 17 17, pointer !important;
+  }
+  html[data-theme="dark"].has-custom-cursor,
+  html[data-theme="dark"].has-custom-cursor * {
+    cursor: url("/cursors/logo-dark.png") 12 12, auto !important;
+  }
+  html[data-theme="dark"].has-custom-cursor :is(a, button, [role="button"], label, summary, [tabindex]:not([tabindex="-1"])),
+  html[data-theme="dark"].has-custom-cursor :is(a, button, [role="button"], label, summary, [tabindex]:not([tabindex="-1"])) * {
+    cursor: url("/cursors/logo-dark-active.png") 17 17, pointer !important;
+  }
+  /* 입력창 위에서는 기본 커서(I빔)를 그대로 쓴다 */
   html.has-custom-cursor input,
   html.has-custom-cursor textarea,
   html.has-custom-cursor select,
   html.has-custom-cursor [contenteditable="true"] {
     cursor: auto !important;
+  }
+  /* 로딩 중: 기본 커서를 숨기고 아래 .site-cursor(DOM)가 마우스를 따라간다 */
+  html.has-loading-cursor,
+  html.has-loading-cursor * {
+    cursor: none !important;
   }
 }
 .site-cursor-root {
@@ -292,14 +312,6 @@ body {
 }
 :root[data-theme="dark"] .site-cursor {
   --cursor-color: #ffffff;
-}
-/* 링크·버튼 위: 살짝 커진다 */
-.site-cursor.is-active {
-  transform: translate(-50%, -50%) scale(1.4);
-}
-/* 입력창 위, 창 밖: 숨김 */
-.site-cursor.is-hidden {
-  opacity: 0;
 }
 /* 로딩 중: .logo-loader 스타일(실루엣 + 차오르는 ::after)을 그대로 빌려 쓴다. 실루엣 색만 커서용으로 옅게 */
 .site-cursor.is-loading {
