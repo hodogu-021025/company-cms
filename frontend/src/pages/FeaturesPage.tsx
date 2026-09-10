@@ -401,7 +401,8 @@ export function FeaturesPage() {
       <AutoScrollFeatures />
 
       {/* 3. 핵심 기능 자세히: 글과 목업이 좌우에서 번갈아 들어온다 */}
-      <section style={{ backgroundColor: "var(--color-button-bg)", padding: "96px 0" }}>
+      {/* 좌우에서 들어오는 Reveal이 나타나기 전에는 48px 바깥에 있어 모바일에서 가로 스크롤이 생기므로 섹션이 잘라낸다 */}
+      <section style={{ backgroundColor: "var(--color-button-bg)", padding: "96px 0", overflow: "hidden" }}>
         <div style={{ ...sectionStyle, display: "flex", flexDirection: "column", gap: 112 }}>
           {HIGHLIGHTS.map((item, i) => {
             const flip = i % 2 === 1;
