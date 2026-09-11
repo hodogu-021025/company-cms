@@ -2,6 +2,7 @@ package com.company.cms.domain.inquiry.service;
 
 import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
+import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.inquiry.entity.Inquiry;
 import com.company.cms.domain.inquiry.entity.InquiryAnswer;
@@ -52,7 +53,7 @@ public class InquiryService {
         Inquiry inquiry = Inquiry.builder()
                 .inquirerName(inquirerName)
                 .email(email)
-                .phone(phone)
+                .phone(PhoneNumberFormatter.normalize(phone))
                 .subject(subject)
                 .message(message)
                 .submittedByUser(submittedByUser)
@@ -143,7 +144,8 @@ public class InquiryService {
                 .orElseThrow(() -> new EntityNotFoundException("문의를 찾을 수 없습니다."));
         assertOwner(inquiry, requesterId);
 
-        inquiry.update(inquirerName, email, phone, subject, message);
+        // 연락처는 회원 전화번호와 같은 규칙("010-1234-5678")으로 저장한다
+        inquiry.update(inquirerName, email, PhoneNumberFormatter.normalize(phone), subject, message);
     }
 
     @Transactional

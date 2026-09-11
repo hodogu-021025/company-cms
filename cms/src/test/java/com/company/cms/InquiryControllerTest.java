@@ -234,6 +234,25 @@ class InquiryControllerTest {
                 .andExpect(jsonPath("$.size").value(50));
     }
 
+    @Test
+    void 문의_연락처는_하이픈이_들어간_표준_형식으로_저장된다() throws Exception {
+        String memberToken = login(member.getUsername());
+        String json = """
+                {"inquirerName": "고객", "email": "customer@example.com", "phone": "010 1234 5678", "subject": "제목", "message": "내용"}
+                """;
+        MvcResult created = mockMvc.perform(multipart("/api/inquiries")
+                        .file(new MockMultipartFile("request", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)))
+                        .header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long id = ((Number) objectMapper.readTree(created.getResponse().getContentAsString()).get("inquiryId").numberValue()).longValue();
+        createdInquiryIds.add(id);
+
+        mockMvc.perform(get("/api/inquiries/" + id).header("Authorization", "Bearer " + memberToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phone").value("010-1234-5678"));
+    }
+
     private MockMultipartFile requestPart(String inquirerName, String email) {
         String json = """
                 {"inquirerName": "%s", "email": "%s", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
