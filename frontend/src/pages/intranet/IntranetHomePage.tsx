@@ -44,7 +44,7 @@ export function IntranetHomePage() {
           {posts === null ? <LogoLoader /> : <PostRows posts={posts} emptyText="등록된 게시글이 없습니다." showCategory />}
         </Section>
 
-        <Section title="일정" moreTo="/intranet/schedule">
+        <Section title="이번주 일정" moreTo="/intranet/schedule">
           <WeekSchedule />
         </Section>
       </div>
