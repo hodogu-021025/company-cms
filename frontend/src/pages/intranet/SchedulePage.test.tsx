@@ -1,0 +1,160 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Schedule } from "../../api/schedules";
+
+vi.mock("../../components/Header", () => ({ Header: () => null }));
+// LogoLoader 는 ThemeProvider 가 필요해 테스트에서는 비워 둔다
+vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => null }));
+vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
+
+const api = vi.hoisted(() => ({
+  fetchSchedules: vi.fn(),
+  createSchedule: vi.fn(),
+  updateSchedule: vi.fn(),
+  deleteSchedule: vi.fn(),
+}));
+vi.mock("../../api/schedules", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/schedules")>();
+  return { ...actual, ...api };
+});
+
+import { SchedulePage } from "./SchedulePage";
+
+const existing: Schedule = {
+  id: 7,
+  date: "",
+  startHour: 13,
+  endHour: 15,
+  type: "TEAM",
+  title: "고객 미팅",
+  description: null,
+  // 다른 사람(id 2)의 팀 일정 — 그래서 시간표 블록에 작성자 이름이 붙는다 (관리자처럼 editable 은 true 로 둔다)
+  ownerId: 2,
+  ownerName: "김직원",
+  editable: true,
+};
+
+describe("SchedulePage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    const today = new Date();
+    existing.date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    api.fetchSchedules.mockResolvedValue([existing]);
+    api.createSchedule.mockResolvedValue({ ...existing, id: 8, title: "새 회의", startHour: 9, endHour: 10 });
+  });
+
+  it("이번 달 달력을 그리고 기간으로 일정을 불러온다", async () => {
+    render(<SchedulePage />);
+    const now = new Date();
+    expect(screen.getByRole("heading", { name: `${now.getFullYear()}년 ${now.getMonth() + 1}월` })).toBeInTheDocument();
+    await waitFor(() => expect(api.fetchSchedules).toHaveBeenCalledTimes(1));
+    const [from, to] = api.fetchSchedules.mock.calls[0];
+    expect(from <= existing.date && existing.date <= to).toBe(true);
+    // 달력 칸에 일정 칩이 보인다
+    expect(await screen.findByText(/13시 고객 미팅/)).toBeInTheDocument();
+  });
+
+  it("날짜를 누르면 24개 시간 슬롯이 펼쳐지고, 두 번 눌러 범위를 잡은 뒤 폼에서 종류를 정해 저장한다", async () => {
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+
+    // 오늘 날짜 칸 클릭 → 편집기 (상단에 종류 드롭다운은 없다)
+    const todayCell = screen.getByText(/13시 고객 미팅/).closest("button")!;
+    await userEvent.click(todayCell);
+    expect(screen.queryByLabelText("종류")).toBeNull();
+    expect(screen.getAllByRole("button", { name: /시에 일정 추가/ })).toHaveLength(24);
+
+    // 9시(시작) → 11시(마지막) 두 번 클릭 → 폼이 09:00~12:00 으로 열리고, 폼의 종류 선택으로 개인일정을 고른다
+    await userEvent.click(screen.getByRole("button", { name: "9시에 일정 추가" }));
+    expect(screen.getByText(/09:00 시작 · 마지막 시간을 누르세요/)).toBeInTheDocument();
+    expect(screen.queryByText("새 일정")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "11시까지 선택" }));
+    const form = screen.getByText("새 일정").closest("form")!;
+    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("9");
+    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("12");
+    const typeSelect = within(form).getByLabelText("일정 종류") as HTMLSelectElement;
+    expect([...typeSelect.options].map((o) => o.textContent)).toEqual(["개인일정", "팀일정", "회사일정"]);
+    await userEvent.selectOptions(typeSelect, "PERSONAL");
+
+    await userEvent.type(within(form).getByPlaceholderText("일정 제목"), "새 회의");
+    await userEvent.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(api.createSchedule).toHaveBeenCalledTimes(1));
+    expect(api.createSchedule.mock.calls[0][0]).toMatchObject({ date: existing.date, startHour: 9, endHour: 12, type: "PERSONAL", title: "새 회의" });
+    // 저장 후 목록을 다시 불러온다
+    await waitFor(() => expect(api.fetchSchedules).toHaveBeenCalledTimes(2));
+  });
+
+  it("종료를 시작보다 앞에 눌러도 범위가 뒤집혀 잡히고, 같은 칸을 두 번 누르면 1시간이다", async () => {
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    await userEvent.click(screen.getByText(/13시 고객 미팅/).closest("button")!);
+
+    await userEvent.click(screen.getByRole("button", { name: "16시에 일정 추가" }));
+    await userEvent.click(screen.getByRole("button", { name: "14시까지 선택" }));
+    let form = screen.getByText("새 일정").closest("form")!;
+    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("14");
+    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("17");
+    await userEvent.click(within(form).getByRole("button", { name: "취소" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "8시에 일정 추가" }));
+    await userEvent.click(screen.getByRole("button", { name: "8시까지 선택" }));
+    form = screen.getByText("새 일정").closest("form")!;
+    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("8");
+    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("9");
+  });
+
+  it("이미 일정이 있는 시간대도 왼쪽 시간 칸을 눌러 새 일정을 겹쳐 넣을 수 있다", async () => {
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    await userEvent.click(screen.getByText(/13시 고객 미팅/).closest("button")!);
+
+    // 13~15시는 기존 일정 블록이 덮고 있지만 시간 칸(13:00, 14:00)은 눌린다
+    await userEvent.click(screen.getByRole("button", { name: "13시 시간 칸에서 일정 추가" }));
+    await userEvent.click(screen.getByRole("button", { name: "14시까지 선택 (시간 칸)" }));
+    const form = screen.getByText("새 일정").closest("form")!;
+    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("13");
+    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("15");
+  });
+
+  it("내가 등록한 일정에는 작성자 이름을 붙이지 않는다", async () => {
+    api.fetchSchedules.mockResolvedValue([{ ...existing, ownerId: 1, ownerName: "나" }]);
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    await userEvent.click(screen.getByText(/13시 고객 미팅/).closest("button")!);
+    // 날짜 칸("13시 고객 미팅")이 아니라 시간표 블록(제목으로 시작)만 고른다
+    const block = screen.getByRole("button", { name: /^고객 미팅/ });
+    expect(block).toHaveAccessibleName(expect.not.stringContaining("나"));
+    await userEvent.click(block);
+    expect(screen.queryByText(/작성:/)).toBeNull();
+  });
+
+  it("열린 날짜를 다시 누르면 닫힘 애니메이션 뒤에 편집기가 사라진다", async () => {
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    const cell = screen.getByText(/13시 고객 미팅/).closest("button")!;
+    await userEvent.click(cell);
+    const editor = screen.getByRole("button", { name: "9시에 일정 추가" }).closest(".schedule-editor")!;
+    expect(editor).not.toHaveClass("is-closing");
+
+    await userEvent.click(cell);
+    // 바로 사라지지 않고 닫히는 중으로 남아 있다가, 애니메이션이 끝나면 없어진다
+    expect(editor).toHaveClass("is-closing");
+    fireEvent.animationEnd(editor, { animationName: "schedule-editor-out" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "9시에 일정 추가" })).toBeNull());
+  });
+
+  it("기존 일정을 누르면 수정 폼이 열리고 삭제할 수 있다", async () => {
+    api.deleteSchedule.mockResolvedValue(undefined);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    await userEvent.click(screen.getByText(/13시 고객 미팅/).closest("button")!);
+
+    await userEvent.click(screen.getByRole("button", { name: /고객 미팅.*김직원/ }));
+    expect(screen.getByText("일정 수정")).toBeInTheDocument();
+    expect(screen.getByText("작성: 김직원")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(api.deleteSchedule).toHaveBeenCalledWith(7));
+  });
+});

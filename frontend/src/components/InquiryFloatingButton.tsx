@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { isIntranetPath } from "../data/navMenus";
 import { apiJson } from "../api/client";
 import type { InquirySummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -67,7 +68,8 @@ export function InquiryFloatingButton() {
   }, [loading, user, pathname]);
 
   // 문의 메인 자신에서는 굳이 보여줄 필요가 없다.
-  if (pathname === "/inquiries") return null;
+  // 문의 메인에서는 중복이라, 인트라넷(직원 업무 화면)에서는 고객용 버튼이라 숨긴다
+  if (pathname === "/inquiries" || isIntranetPath(pathname)) return null;
 
   const count = user ? unseen.length : 0;
   const target = count > 0 ? "/inquiries/history" : "/inquiries";

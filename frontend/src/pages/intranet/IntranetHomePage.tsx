@@ -1,0 +1,215 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { fetchBoardPosts, fetchNotices } from "../../api/notices";
+import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
+import { useAuth } from "../../auth/AuthContext";
+import type { PostSummary } from "../../api/types";
+import { Header } from "../../components/Header";
+import { LogoLoader } from "../../components/LogoLoader";
+import { panelCardStyle } from "../../styles/shared";
+
+// 인트라넷 메인: 위에서부터 공지사항 → 최근 게시글 → 이번 주 일정. 각 칸은 해당 메뉴로 가는 "더 보기"를 둔다.
+const PREVIEW_COUNT = 5;
+
+export function IntranetHomePage() {
+  const [notices, setNotices] = useState<PostSummary[] | null>(null);
+  const [posts, setPosts] = useState<PostSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([fetchNotices(PREVIEW_COUNT), fetchBoardPosts(PREVIEW_COUNT)])
+      .then(([noticeList, postList]) => {
+        if (cancelled) return;
+        setNotices(noticeList);
+        setPosts(postList);
+      })
+      .catch(() => !cancelled && setError("인트라넷 정보를 불러오지 못했습니다."));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div>
+      <Header />
+      <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 24 }}>
+        {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+
+        <Section title="공지사항" moreTo="/intranet/notices">
+          {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
+        </Section>
+
+        <Section title="게시글" moreTo="/board">
+          {posts === null ? <LogoLoader /> : <PostRows posts={posts} emptyText="등록된 게시글이 없습니다." showCategory />}
+        </Section>
+
+        <Section title="일정" moreTo="/intranet/schedule">
+          <WeekSchedule />
+        </Section>
+      </div>
+    </div>
+  );
+}
+
+function Section({ title, moreTo, children }: { title: string; moreTo: string; children: ReactNode }) {
+  return (
+    <section style={{ ...panelCardStyle, padding: "22px 24px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+        <h2 style={{ margin: 0, fontSize: 18, color: "var(--color-text)" }}>{title}</h2>
+        <Link to={moreTo} style={{ fontSize: 13, color: "var(--color-primary)", textDecoration: "none", fontWeight: 600 }}>
+          더 보기 ›
+        </Link>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function PostRows({ posts, emptyText, showCategory = false }: { posts: PostSummary[]; emptyText: string; showCategory?: boolean }) {
+  if (posts.length === 0) {
+    return <p style={emptyStyle}>{emptyText}</p>;
+  }
+  return (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {posts.map((post) => (
+        <li key={post.id} style={{ borderTop: "1px solid var(--color-border)" }}>
+          <Link to={`/board/${post.id}`} className="intranet-row" style={rowStyle}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+              {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
+              {showCategory && <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>[{post.categoryName}]</span>}
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
+            </span>
+            <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
+              {post.authorName} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "-"}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// 이번 주(월~일) 일정. 날짜 칸마다 일정 제목을 최대 2개 보여주고, 누르면 일정 페이지로 간다.
+function WeekSchedule() {
+  const { user } = useAuth();
+  const myUserId = user?.userId ?? null;
+  const today = new Date();
+  const monday = new Date(today);
+  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    return d;
+  });
+  const labels = ["월", "화", "수", "목", "금", "토", "일"];
+  const from = toDateKey(days[0]);
+  const to = toDateKey(days[6]);
+  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSchedules(from, to)
+      .then((list) => !cancelled && setSchedules(list))
+      .catch(() => !cancelled && setSchedules([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [from, to]);
+
+  const todayKey = toDateKey(today);
+  const todayItems = (schedules ?? []).filter((s) => s.date === todayKey);
+
+  return (
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 6 }}>
+        {days.map((d, i) => {
+          const key = toDateKey(d);
+          const isToday = key === todayKey;
+          const items = (schedules ?? []).filter((s) => s.date === key);
+          return (
+            <Link
+              key={key}
+              to="/intranet/schedule"
+              style={{
+                padding: "10px 6px",
+                borderRadius: 8,
+                textAlign: "center",
+                textDecoration: "none",
+                border: `1px solid ${isToday ? "var(--color-primary)" : "var(--color-border)"}`,
+                backgroundColor: isToday ? "rgba(37, 99, 235, 0.08)" : "transparent",
+                minWidth: 0,
+              }}
+            >
+              <div style={{ fontSize: 11, color: i >= 5 ? "var(--color-danger)" : "var(--color-text-muted)" }}>{labels[i]}</div>
+              <div style={{ fontSize: 15, fontWeight: isToday ? 800 : 600, color: "var(--color-text)" }}>{d.getDate()}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
+                {items.slice(0, 2).map((s) => (
+                  <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: SCHEDULE_TYPE_COLOR[s.type], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {s.title}
+                  </span>
+                ))}
+                {items.length > 2 && <span style={{ fontSize: 10, color: "var(--color-text-muted)" }}>+{items.length - 2}</span>}
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+      {/* 오늘 일정이 있으면 아래에 시간·종류·제목·내용을 풀어서 보여준다 */}
+      {schedules !== null && (todayItems.length > 0 ? (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text)", marginBottom: 6 }}>오늘 일정 {todayItems.length}건</div>
+          <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+            {todayItems.map((s) => (
+              <li key={s.id}>
+                <Link
+                  to="/intranet/schedule"
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 10,
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    borderLeft: `3px solid ${SCHEDULE_TYPE_COLOR[s.type]}`,
+                    backgroundColor: `color-mix(in srgb, ${SCHEDULE_TYPE_COLOR[s.type]} 10%, var(--color-surface))`,
+                    textDecoration: "none",
+                    color: "var(--color-text)",
+                  }}
+                >
+                  {/* 왼쪽: 시간, 그 아래 일정 종류 */}
+                  <span style={{ flexShrink: 0, minWidth: 92, display: "flex", flexDirection: "column", gap: 2 }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{formatHourRange(s.startHour, s.endHour)}</span>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: SCHEDULE_TYPE_COLOR[s.type] }}>{SCHEDULE_TYPE_LABEL[s.type]}</span>
+                  </span>
+                  <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.title}</span>
+                    {s.description && <span style={{ fontSize: 12, color: "var(--color-text-muted)", whiteSpace: "pre-wrap" }}>{s.description}</span>}
+                    {ownerLabel(s, myUserId) && <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{ownerLabel(s, myUserId)}</span>}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p style={{ ...emptyStyle, marginTop: 12 }}>{schedules.length === 0 ? "이번 주에 등록된 일정이 없습니다." : "오늘은 등록된 일정이 없습니다."}</p>
+      ))}
+    </div>
+  );
+}
+
+const rowStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  padding: "10px 4px",
+  fontSize: 14,
+  textDecoration: "none",
+};
+
+const emptyStyle: CSSProperties = {
+  margin: 0,
+  padding: "14px 0",
+  fontSize: 13,
+  color: "var(--color-text-muted)",
+};

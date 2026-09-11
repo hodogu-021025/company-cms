@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { isIntranetPath } from "../data/navMenus";
 import { ApiError, apiJson } from "../api/client";
 import { isAdmin, isEmployee, type CurrentUser } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -61,7 +62,7 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 // 계정 정보 카드: 보기 모드와 수정 모드(이름·이메일·연락처)를 오간다. 저장하면 refreshUser 로 헤더 이름까지 갱신된다.
-function ProfileCard({ user, onSaved }: { user: CurrentUser; onSaved: () => Promise<void> }) {
+function ProfileCard({ user, onSaved, showPlan = true }: { user: CurrentUser; showPlan?: boolean; onSaved: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber ?? "" });
   const [saving, setSaving] = useState(false);
@@ -97,7 +98,9 @@ function ProfileCard({ user, onSaved }: { user: CurrentUser; onSaved: () => Prom
     ["이메일", user.email],
     ["연락처", user.phoneNumber ?? "-"],
     ["구분", roleLabel(user)],
-    ["요금제", `${PLAN_LABELS[user.plan]}${user.subscribed ? ` (${user.billingCycle === "YEARLY" ? "연간" : "월간"} 구독 중)` : ""}`],
+    ...(showPlan
+      ? [["요금제", `${PLAN_LABELS[user.plan]}${user.subscribed ? ` (${user.billingCycle === "YEARLY" ? "연간" : "월간"} 구독 중)` : ""}`] as [string, string]]
+      : []),
   ];
 
   return (
@@ -229,6 +232,9 @@ function PasswordCard({ onChanged }: { onChanged: () => Promise<void> }) {
 export function MyPage() {
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
+  // 인트라넷(/intranet/mypage)에서 열면 고객용 항목(My 문의·요금제)은 보여주지 않는다
+  const { pathname } = useLocation();
+  const intranet = isIntranetPath(pathname);
 
   async function handleLogout() {
     await logout();
@@ -251,27 +257,6 @@ export function MyPage() {
             <h1 style={{ margin: 0 }}>마이페이지</h1>
           {user && (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, marginTop: 12 }}>
-            {isEmployee(user) && (
-              // 직원·관리자만 보이는 사내 게시판(인트라넷) 바로가기. 로그아웃 왼쪽, 파란 테두리로 구분한다.
-              <Link
-                to="/board"
-                style={{
-                  padding: "8px 16px",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  borderRadius: 8,
-                  border: "1px solid var(--color-primary)",
-                  backgroundColor: "transparent",
-                  color: "var(--color-primary)",
-                  textDecoration: "none",
-                  transition: "background-color 0.2s",
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "rgba(37, 99, 235, 0.08)")}
-                onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
-              >
-                인트라넷 접속
-              </Link>
-            )}
             {/* 제목 줄 맨 오른쪽의 로그아웃. 속은 비우고 테두리·글자만 붉게, hover 시 연하게 채워진다. */}
             <button
               type="button"
@@ -302,9 +287,10 @@ export function MyPage() {
 
         {user && (
           <>
-            <ProfileCard user={user} onSaved={refreshUser} />
+            <ProfileCard user={user} onSaved={refreshUser} showPlan={!intranet} />
             <PasswordCard onChanged={handlePasswordChanged} />
 
+            {!intranet && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
               <Link to="/inquiries" style={linkCardStyle} onMouseEnter={hoverCard} onMouseLeave={unhoverCard}>
                 <div style={{ fontWeight: 700, marginBottom: 4 }}>My 문의</div>
@@ -315,6 +301,7 @@ export function MyPage() {
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>구독 변경 및 플랜 비교</div>
               </Link>
             </div>
+            )}
           </>
         )}
       </div>

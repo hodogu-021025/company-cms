@@ -1,13 +1,16 @@
 import type { CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { COMPANY, COMPANY_FULL_ADDRESS } from "../data/company";
-import { NAV_MENUS } from "../data/navMenus";
+import { NAV_MENUS, isIntranetPath } from "../data/navMenus";
 import companyLogo from "../image/company_logo.webp";
 
 // 모든 페이지 맨 아래에 붙는 공통 푸터. 메뉴 열은 헤더와 같은 NAV_MENUS 에서 만들어 두 곳이 어긋나지 않는다.
 // 회사 정보는 data/company.ts 하나를 오시는 길 페이지와 공유한다.
 export function Footer() {
   const year = new Date().getFullYear();
+  const { pathname } = useLocation();
+  // 인트라넷 화면에는 공개 사이트 안내(메뉴·데모 문구)가 어울리지 않으므로 푸터를 그리지 않는다
+  if (isIntranetPath(pathname)) return null;
   return (
     <footer className="site-footer">
       <div style={container}>

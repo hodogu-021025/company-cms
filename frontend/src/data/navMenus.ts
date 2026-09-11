@@ -1,5 +1,6 @@
 import companyView from "../image/company_view-thumb.webp";
 import inquiriesLogo from "../image/inquiries_logo.webp";
+import careersLogo from "../image/careers_logo.webp";
 import functionLogo from "../image/function_logo.webp";
 import subscribeLogo from "../image/subscribe_logo.webp";
 
@@ -52,8 +53,7 @@ export const NAV_MENUS: NavMenu[] = [
     label: "채용",
     to: "/careers",
     panelTitle: "채용",
-    // 채용 전용 그림이 아직 없어 문의와 같은 그림을 쓴다
-    panelImage: inquiriesLogo,
+    panelImage: careersLogo,
     panelAlt: "채용 안내",
     subLinks: [
       { label: "채용정보", to: "/careers" },
@@ -61,3 +61,30 @@ export const NAV_MENUS: NavMenu[] = [
     ],
   },
 ];
+
+// 인트라넷(직원 전용) 상단 메뉴. /intranet 아래(및 사내 게시판 /board)에 있을 때 헤더가 공개 메뉴 대신 이것을 그린다.
+// 인트라넷 확장 패널은 그림을 그리지 않으므로(Header 참고) panelImage 는 형식만 맞춘 값이다.
+export const INTRANET_MENUS: NavMenu[] = [
+  { key: "in-notices", label: "공지", to: "/intranet/notices", panelTitle: "공지", panelImage: companyView, panelAlt: "사내 공지", subLinks: [{ label: "공지사항", to: "/intranet/notices" }] },
+  {
+    key: "in-board",
+    label: "게시판",
+    to: "/board",
+    panelTitle: "게시판",
+    panelImage: functionLogo,
+    panelAlt: "사내 게시판",
+    subLinks: [
+      { label: "전체 글", to: "/board" },
+      { label: "내 글", to: "/board/my" },
+      { label: "글 작성", to: "/board/new" },
+    ],
+  },
+  { key: "in-schedule", label: "일정", to: "/intranet/schedule", panelTitle: "일정", panelImage: subscribeLogo, panelAlt: "일정 관리", subLinks: [{ label: "일정표", to: "/intranet/schedule" }] },
+  { key: "in-attendance", label: "근태", to: "/intranet/attendance", panelTitle: "근태", panelImage: careersLogo, panelAlt: "근태 관리", subLinks: [{ label: "출퇴근 기록", to: "/intranet/attendance" }] },
+  { key: "in-approval", label: "결재", to: "/intranet/approval", panelTitle: "결재", panelImage: inquiriesLogo, panelAlt: "전자 결재", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
+];
+
+// 인트라넷 화면인지(헤더·푸터가 모드를 바꾸는 기준). 사내 게시판(/board)은 인트라넷의 일부다.
+export function isIntranetPath(pathname: string): boolean {
+  return pathname === "/intranet" || pathname.startsWith("/intranet/") || pathname === "/board" || pathname.startsWith("/board/");
+}

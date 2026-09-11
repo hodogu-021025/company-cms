@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation } from "react-router-dom";
+import { isIntranetPath } from "../data/navMenus";
 import { cursorStore } from "../cursor/cursorStore";
 import companyLogo from "../image/company_logo.webp";
 
@@ -9,12 +11,15 @@ import companyLogo from "../image/company_logo.webp";
 //    그동안만 기본 커서를 숨기고 이 컴포넌트의 DOM 커서가 마우스를 따라간다.
 export function CustomCursor() {
   const ref = useRef<HTMLDivElement>(null);
-  const [enabled, setEnabled] = useState(false);
+  const [pointerFine, setPointerFine] = useState(false);
   const { loading } = useSyncExternalStore(cursorStore.subscribe, cursorStore.getSnapshot);
+  // 인트라넷(업무 화면)에서는 로고 커서 없이 기본 커서를 쓴다
+  const { pathname } = useLocation();
+  const enabled = pointerFine && !isIntranetPath(pathname);
 
   useEffect(() => {
     const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const update = () => setEnabled(mq.matches);
+    const update = () => setPointerFine(mq.matches);
     update();
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);

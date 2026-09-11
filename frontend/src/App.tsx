@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
 import { RequireAuth } from "./auth/RequireAuth";
+import { RequireEmployee } from "./auth/RequireEmployee";
 import { HomePage } from "./pages/HomePage";
 import { ThemeProvider } from "./theme/ThemeProvider";
 
@@ -11,6 +12,8 @@ import { InquiryFloatingButton } from "./components/InquiryFloatingButton";
 import { AiChatWidget } from "./components/AiChatWidget";
 import { CustomCursor } from "./components/CustomCursor";
 import { Footer } from "./components/Footer";
+import { TodayScheduleCard } from "./components/intranet/TodayScheduleCard";
+import { IntranetChatButton } from "./components/intranet/IntranetChatButton";
 // 첫 화면(HomePage)만 메인 번들에 두고 나머지 페이지는 라우트에 처음 진입할 때 내려받는다.
 // 페이지 파일들이 named export라 React.lazy가 요구하는 default export 형태로 감싼다.
 function lazyPage<T extends Record<string, ComponentType<object>>>(
@@ -42,35 +45,49 @@ const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
 const UserAdminPage = lazyPage(() => import("./pages/admin/UserAdminPage"), "UserAdminPage");
 const CareersPage = lazyPage(() => import("./pages/CareersPage"), "CareersPage");
 const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "CareerApplyPage");
+// props 를 받는 페이지라 lazyPage(프롭 없는 컴포넌트 전용) 대신 직접 감싼다
+const IntranetHomePage = lazyPage(() => import("./pages/intranet/IntranetHomePage"), "IntranetHomePage");
+const SchedulePage = lazyPage(() => import("./pages/intranet/SchedulePage"), "SchedulePage");
+const IntranetPlaceholderPage = lazy(() => import("./pages/intranet/IntranetPlaceholderPage").then((m) => ({ default: m.IntranetPlaceholderPage })));
 const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
 
 function authed(page: ReactNode) {
   return <RequireAuth>{page}</RequireAuth>;
 }
 
+// 인트라넷(직원 전용) 화면
+function intranet(page: ReactNode) {
+  return <RequireEmployee>{page}</RequireEmployee>;
+}
+
 function App() {
   return (
     <ThemeProvider>
-      {/* 로고 모양 커스텀 커서 (마우스 기기에서만) */}
-      <CustomCursor />
       <AuthProvider>
         <BrowserRouter>
+          {/* 로고 모양 커스텀 커서 (마우스 기기에서만, 인트라넷 제외) — 경로를 봐야 해서 라우터 안에 둔다 */}
+          <CustomCursor />
           {/* 오른쪽 위 고정 버튼들(위: 문의/답변 알림, 아래: STAR AI 채팅): 모든 페이지에서 보인다.
               마이페이지는 헤더의 사용자 아이콘으로 간다. */}
           <InquiryFloatingButton />
           <AiChatWidget />
+          {/* 인트라넷 화면 왼쪽에 고정되는 오늘 할 일 카드 (직원·관리자, 넓은 화면) */}
+          <TodayScheduleCard />
+          {/* 인트라넷 오른쪽 위 사내 채팅 버튼 */}
+          <IntranetChatButton />
           {/* 내용이 짧은 페이지에서도 푸터가 화면 바닥에 붙도록 본문을 flex: 1 로 늘린다 */}
           <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
           <div style={{ flex: 1 }}>
           <Suspense fallback={<LogoLoader style={{ padding: "80px 0" }} />}>
             <Routes>
               <Route path="/" element={<HomePage />} />
-              <Route path="/board" element={<PostListPage />} />
-              <Route path="/board/my" element={authed(<MyPostsPage />)} />
+              {/* 사내 게시판은 직원·관리자 전용. 공개 공지사항 상세는 /notices/:id 로 본다 */}
+              <Route path="/board" element={intranet(<PostListPage />)} />
+              <Route path="/board/my" element={intranet(<MyPostsPage />)} />
               <Route path="/mypage" element={authed(<MyPage />)} />
-              <Route path="/board/new" element={authed(<PostWritePage />)} />
-              <Route path="/board/:id" element={<PostDetailPage />} />
-              <Route path="/board/:id/edit" element={authed(<PostWritePage />)} />
+              <Route path="/board/new" element={intranet(<PostWritePage />)} />
+              <Route path="/board/:id" element={intranet(<PostDetailPage />)} />
+              <Route path="/board/:id/edit" element={intranet(<PostWritePage />)} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/about" element={<AboutPage />} />
@@ -78,8 +95,17 @@ function App() {
               <Route path="/features" element={<FeaturesPage />} />
               <Route path="/pricing" element={<PricingPage />} />
               <Route path="/notices" element={<NoticesPage />} />
+              <Route path="/notices/:id" element={<PostDetailPage />} />
               <Route path="/careers" element={<CareersPage />} />
               <Route path="/careers/apply" element={<CareerApplyPage />} />
+              {/* 인트라넷: 헤더가 공지·게시판·일정·근태·결재 메뉴로 바뀐다 (data/navMenus.ts INTRANET_MENUS). 게시판은 기존 /board */}
+              <Route path="/intranet" element={intranet(<IntranetHomePage />)} />
+              {/* 인트라넷 안에서 연 마이페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
+              <Route path="/intranet/mypage" element={intranet(<MyPage />)} />
+              <Route path="/intranet/notices" element={intranet(<NoticesPage />)} />
+              <Route path="/intranet/schedule" element={intranet(<SchedulePage />)} />
+              <Route path="/intranet/attendance" element={intranet(<IntranetPlaceholderPage title="근태" description="출퇴근 기록과 휴가 신청·잔여 일수를 확인하는 화면입니다." />)} />
+              <Route path="/intranet/approval" element={intranet(<IntranetPlaceholderPage title="결재" description="기안 작성과 결재 진행 상황을 확인하는 전자 결재 화면입니다." />)} />
               <Route path="/inquiries" element={<InquiryMainPage />} />
               <Route path="/inquiries/new" element={authed(<InquiryFormPage />)} />
               <Route path="/inquiries/history" element={<InquiryHistoryPage />} />

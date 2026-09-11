@@ -775,3 +775,181 @@ body {
 .site-footer-link:focus-visible {
   color: var(--color-primary);
 }
+
+/* 헤더 "인트라넷 접속": 화면 전체를 흐리게 덮고 가운데에 로고 로딩(LogoLoader)을 1초 보여준 뒤 인트라넷으로 이동한다 */
+.intranet-connecting {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: color-mix(in srgb, var(--color-bg) 55%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: intranet-connecting-in 0.25s ease both;
+}
+@keyframes intranet-connecting-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intranet-connecting {
+    animation: none;
+  }
+}
+
+/* 헤더의 "인트라넷 종료" 버튼: 기본이 붉은 테두리·글자, 커서를 올리면 연한 붉은 배경 */
+.intranet-exit {
+  transition: background-color 0.15s ease;
+}
+.intranet-exit:hover,
+.intranet-exit:focus-visible {
+  background-color: rgba(220, 38, 38, 0.08) !important;
+}
+/* 헤더의 "인트라넷 접속" 버튼: 커서를 올리면 연한 파란 배경 */
+.intranet-enter {
+  transition: background-color 0.15s ease;
+}
+.intranet-enter:hover:not(:disabled),
+.intranet-enter:focus-visible {
+  background-color: rgba(37, 99, 235, 0.08) !important;
+}
+
+/* 인트라넷 메인의 글 목록 줄: 커서를 올리면 제목이 파랗게 */
+.intranet-row:hover span span:last-child {
+  color: var(--color-primary) !important;
+}
+
+/* 속이 빈 파란 테두리 버튼(글 작성·공지 작성): 커서를 올리면 연한 파란 배경 */
+.outline-primary-button {
+  transition: background-color 0.15s ease;
+}
+.outline-primary-button:hover,
+.outline-primary-button:focus-visible {
+  background-color: rgba(37, 99, 235, 0.08) !important;
+}
+
+/* 인트라넷 일정 달력: 날짜 칸과 시간 슬롯에 커서를 올리면 연하게 표시 */
+.schedule-day {
+  transition: background-color 0.15s ease;
+}
+.schedule-day:hover:not(.is-selected) {
+  background-color: var(--color-button-bg) !important;
+}
+.schedule-slot:not(.is-picking):hover {
+  background-color: rgba(37, 99, 235, 0.06) !important;
+}
+/* 선택 중인 칸의 색은 인라인(일정 종류 색)으로 정하므로 hover 색이 덮지 않게 한다 */
+.schedule-slot.is-picking:hover {
+  filter: brightness(0.95);
+}
+/* 확장 시간표는 위에서 아래로 펼쳐진다 */
+.schedule-editor {
+  animation: schedule-editor-in 0.2s ease both;
+  transform-origin: top center;
+}
+@keyframes schedule-editor-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+.schedule-editor.is-closing {
+  animation: schedule-editor-out 0.2s ease both;
+}
+@keyframes schedule-editor-out {
+  from {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+  to {
+    opacity: 0;
+    transform: scaleY(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .schedule-editor,
+  .schedule-editor.is-closing {
+    animation: none;
+  }
+}
+
+/* 인트라넷 "오늘 할 일" 카드: 왼쪽 여백에 고정. 본문(최대 1080px)과 겹치지 않는 넓은 화면에서만 보인다 */
+.today-card {
+  display: none;
+  position: fixed;
+  /* 헤더(73px) + 인트라넷 메인의 위 여백(32px) = 공지사항 카드의 상단과 같은 높이 */
+  top: 105px;
+  left: 20px;
+  width: 272px;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: none;
+  z-index: 5;
+  animation: today-card-in 0.25s ease both;
+  transition: box-shadow 0.2s ease;
+}
+/* 그림자는 커서를 올렸을 때만 */
+.today-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+}
+@media (min-width: 1560px) {
+  .today-card {
+    display: block;
+  }
+}
+@keyframes today-card-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-card {
+    animation: none;
+  }
+}
+.today-card-item {
+  transition: background-color 0.15s ease;
+}
+.today-card-item:hover {
+  background-color: var(--color-button-bg) !important;
+}
+
+/* 인트라넷 사내 채팅 패널: 버튼 아래에서 살짝 내려오며 나타난다 */
+.intranet-chat-panel {
+  animation: intranet-chat-in 0.2s ease both;
+  transform-origin: top right;
+}
+@keyframes intranet-chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intranet-chat-panel {
+    animation: none;
+  }
+}

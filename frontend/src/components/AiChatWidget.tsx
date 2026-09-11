@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { isIntranetPath } from "../data/navMenus";
 import { fetchChatRules, reportUnansweredQuestion } from "../api/chat";
 import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.png";
@@ -41,6 +42,7 @@ export function AiChatWidget() {
   const [thinking, setThinking] = useState(false);
   const [hover, setHover] = useState(false);
   const { user } = useAuth();
+  const { pathname } = useLocation();
   // 직전 답변의 주제. "그건 얼마야?"처럼 주어가 빠진 후속 질문을 같은 주제로 이어 주기 위해 기억한다.
   const previousTopicRef = useRef<Topic | null>(null);
   // 관리자 등록 규칙은 패널을 처음 열 때 한 번만 받는다 (채팅을 안 여는 방문자에게는 요청을 보내지 않는다)
@@ -126,6 +128,9 @@ export function AiChatWidget() {
 
   const last = messages[messages.length - 1];
   const suggestions = !thinking && last.role === "bot" ? (last.suggestions ?? []) : [];
+
+  // 인트라넷(직원 업무 화면)에서는 고객용 데모 챗봇을 띄우지 않는다. 훅은 위에서 모두 호출된 뒤라 조건부 반환이 안전하다.
+  if (isIntranetPath(pathname)) return null;
 
   return (
     <>

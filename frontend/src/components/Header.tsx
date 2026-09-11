@@ -1,9 +1,11 @@
-import { Fragment, useState, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
-import { NAV_MENUS } from "../data/navMenus";
+import { LogoLoader } from "./LogoLoader";
+import { INTRANET_MENUS, NAV_MENUS, isIntranetPath } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
+import intranetTitle from "../image/intranet_title.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
 import lightModeIcon from "../image/lightmode_logo.webp";
 import loginLogo from "../image/login_logo.webp";
@@ -43,9 +45,35 @@ const subLinkStyle: CSSProperties = {
   fontWeight: 500,
   transition: "color 0.2s",
 };
+// "인트라넷 접속"을 누르고 실제 이동까지 화면을 흐리게 덮어 두는 시간
+const INTRANET_CONNECT_MS = 1000;
+
 export function Header() {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  // 인트라넷(/intranet, /board) 안에서는 공개 메뉴 대신 공지·게시판·일정·근태·결재를 그린다
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const intranet = isIntranetPath(pathname);
+  const menus = intranet ? INTRANET_MENUS : NAV_MENUS;
+  // 인트라넷 종료: 확인을 받은 뒤 회사 홈페이지로 돌아간다
+  function exitIntranet() {
+    if (window.confirm("인트라넷을 종료하시겠습니까?")) navigate("/");
+  }
+  // 인트라넷 접속(공개 사이트에서 직원·관리자에게만): 화면 전체를 흐리게 덮고 로고 로딩을 1초 보여준 뒤 이동한다
+  const [connecting, setConnecting] = useState(false);
+  const connectTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (connectTimerRef.current !== null) window.clearTimeout(connectTimerRef.current);
+  }, []);
+  function connectIntranet() {
+    if (connecting) return;
+    setConnecting(true);
+    connectTimerRef.current = window.setTimeout(() => {
+      setConnecting(false);
+      navigate("/intranet");
+    }, INTRANET_CONNECT_MS);
+  }
 
   // 현재 마우스가 올라간 메뉴 추적 (null이 아니면 하단 통합 패널이 열림)
   const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
@@ -53,7 +81,7 @@ export function Header() {
   // 패널에 표시할 메뉴. hoveredMenu가 null이 돼도(마우스가 빠져나가도) 바로 비우지 않고
   // 마지막 내용을 유지해서, 닫히는 슬라이드 애니메이션 동안 내용이 먼저 사라지지 않게 한다.
   const [panelContent, setPanelContent] = useState<string | null>(null);
-  const activePanel = NAV_MENUS.find((menu) => menu.key === panelContent);
+  const activePanel = menus.find((menu) => menu.key === panelContent);
   function openMenu(menu: string) {
     setHoveredMenu(menu);
     setPanelContent(menu);
@@ -120,7 +148,10 @@ export function Header() {
       onMouseLeave={() => setHoveredMenu(null)}
     >
       {/* 1. 좌측 로고 영역 */}
-      <Link to="/" style={{ display: "flex", alignItems: "center", gap: "8px", textDecoration: "none", justifySelf: "start", minWidth: 0 }}>
+      {/* 인트라넷에서는 로고가 인트라넷 메인으로 가고, 회사명 옆에 INTRANET 표시와 종료 버튼을 붙인다.
+          버튼은 링크 안에 넣을 수 없어(중첩 인터랙티브 요소) 바깥 div 로 나란히 둔다. */}
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", justifySelf: "start", minWidth: 0 }}>
+      <Link to={intranet ? "/intranet" : "/"} style={{ display: "flex", alignItems: "center", gap: "8px", textDecoration: "none", minWidth: 0 }}>
         <img src={companyLogo} alt="" height={40} style={{ filter: theme === "dark" ? "invert(1)" : "none" }} />
         <img
           src={companyName}
@@ -128,7 +159,62 @@ export function Header() {
           height={20}
           style={{ marginBottom: "1px", filter: theme === "dark" ? "invert(1)" : "none" }}
         />
+        {intranet && (
+          <img
+            src={intranetTitle}
+            alt="INTRANET"
+            height={16}
+            style={{ marginLeft: "5px", marginTop: "5px", filter: theme === "dark" ? "invert(1)" : "none" }}
+          />
+        )}
       </Link>
+      {!intranet && isEmployee(user) && (
+        <button
+          type="button"
+          onClick={connectIntranet}
+          disabled={connecting}
+          className="intranet-enter"
+          style={{
+            padding: "4px 10px",
+            fontSize: 12,
+            fontWeight: 600,
+            borderRadius: 6,
+            border: "1px solid var(--color-primary)",
+            backgroundColor: "transparent",
+            color: "var(--color-primary)",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          인트라넷 접속
+        </button>
+      )}
+      {connecting && (
+        <div className="intranet-connecting">
+          <LogoLoader size={72} label="인트라넷 접속 중" style={{ padding: 0 }} />
+        </div>
+      )}
+      {intranet && (
+        <button
+          type="button"
+          onClick={exitIntranet}
+          className="intranet-exit"
+          style={{
+            padding: "4px 10px",
+            fontSize: 12,
+            fontWeight: 600,
+            borderRadius: 6,
+            border: "1px solid var(--color-danger)",
+            backgroundColor: "transparent",
+            color: "var(--color-danger)",
+            cursor: "pointer",
+            whiteSpace: "nowrap",
+          }}
+        >
+          인트라넷 종료
+        </button>
+      )}
+      </div>
 
       {/* 2. 중앙 네비게이션 바 (GNB) - 호버로 여닫는 메가메뉴라 터치 기기에서는 못 써서 모바일에서 숨긴다 */}
       <nav
@@ -136,7 +222,7 @@ export function Header() {
         style={{ display: "flex", gap: "clamp(24px, 4vw, 60px)", alignItems: "center", height: "100%", justifySelf: "center" }}
       >
 
-        {NAV_MENUS.map((menu) => {
+        {menus.map((menu) => {
           const active = hoveredMenu === menu.key;
           return (
             <div
@@ -224,7 +310,7 @@ export function Header() {
             {themeToggleButton}
             {/* 로그인 후에는 사용자 아이콘이 마이페이지로 간다. 로그아웃은 마이페이지 안에서 한다. */}
             <Link
-              to="/mypage"
+              to={intranet ? "/intranet/mypage" : "/mypage"}
               aria-label="마이페이지"
               title="마이페이지"
               style={{
@@ -347,6 +433,8 @@ export function Header() {
           alignItems: "flex-start",
           gap: "16px",
           padding: "24px clamp(16px, 4vw, 200px)", // 헤더의 좌우 여백과 맞춰 소제목이 로고 라인에 정렬되도록 설정
+          // 인트라넷은 그림이 없어 패널이 낮아지므로, 메뉴 아래 세부 링크(최대 3줄)가 패널 밖으로 삐져나오지 않게 높이를 확보한다
+          minHeight: intranet ? "184px" : undefined,
           transform: hoveredMenu ? "translateY(0)" : "translateY(calc(-100% - 20px))",
           transition: "transform 0.5s ease",
           pointerEvents: hoveredMenu ? "auto" : "none",
@@ -364,7 +452,8 @@ export function Header() {
           {activePanel?.panelTitle}
         </h3>
 
-        {activePanel && (
+        {/* 인트라넷에서는 그림 없이 제목만 둔다 */}
+        {activePanel && !intranet && (
           <img
             src={activePanel.panelImage}
             alt={activePanel.panelAlt}
@@ -395,7 +484,7 @@ export function Header() {
             padding: "8px clamp(16px, 4vw, 200px) 16px",
           }}
         >
-          {NAV_MENUS.map((menu) => (
+          {menus.map((menu) => (
             <Fragment key={menu.key}>
               <Link to={menu.to} onClick={closeMobileMenu} style={mobileLinkStyle}>
                 {menu.label}
@@ -431,7 +520,7 @@ export function Header() {
                 </span>
                 {themeToggleButton}
               </div>
-              <Link to="/mypage" onClick={closeMobileMenu} style={mobileLinkStyle}>
+              <Link to={intranet ? "/intranet/mypage" : "/mypage"} onClick={closeMobileMenu} style={mobileLinkStyle}>
                 마이페이지
               </Link>
             </>
