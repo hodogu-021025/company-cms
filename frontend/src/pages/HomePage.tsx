@@ -276,16 +276,6 @@ export function HomePage() {
       </section>
 
       {/* 6. 푸터 */}
-      <footer style={{ borderTop: "1px solid var(--color-border)", padding: "32px 0", fontSize: 13, color: "var(--color-text-muted)" }}>
-        <div style={{ ...container, display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
-          <span>© {new Date().getFullYear()} STAR. All rights reserved.</span>
-          <div style={{ display: "flex", gap: 20 }}>
-            <Link to="/about" style={{ color: "inherit", textDecoration: "none" }}>소개</Link>
-            <Link to="/about/location" style={{ color: "inherit", textDecoration: "none" }}>오시는길</Link>
-            <Link to="/inquiries" style={{ color: "inherit", textDecoration: "none" }}>문의</Link>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

@@ -2,16 +2,10 @@ import { useState, type CSSProperties } from "react";
 import { Header } from "../components/Header";
 import { panelCardStyle } from "../styles/shared";
 import { LocationMap } from "../components/LocationMap";
+import { COMPANY } from "../data/company";
 
-// 오시는 길에 표시할 정보. 바뀌면 여기만 고친다.
-const OFFICE = {
-  name: "STAR",
-  address: "서울 강남구 테헤란로70길 12",
-  detail: "9층 쌍용교육센터",
-  phone: "010-7527-3383",
-  email: "tony1424@naver.com",
-  hours: "평일 09:00 - 18:00 (주말/공휴일 휴무)",
-};
+// 오시는 길에 표시할 정보는 data/company.ts 의 COMPANY 하나를 푸터와 공유한다.
+const OFFICE = COMPANY;
 
 const cardStyle: CSSProperties = { ...panelCardStyle, padding: "24px 28px" };
 

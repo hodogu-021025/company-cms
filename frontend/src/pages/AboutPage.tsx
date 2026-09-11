@@ -598,12 +598,13 @@ export function AboutPage() {
         <FrontendSection />
         <DatabaseSection />
         <CicdSection />
-        <footer style={{ borderTop: "1px solid var(--color-border)", padding: "40px 0" }}>
+        {/* 기술 스트립. 페이지 공통 푸터는 App 에서 붙는다 */}
+        <div style={{ borderTop: "1px solid var(--color-border)", padding: "40px 0" }}>
           <div style={{ ...container, ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
             <span>SPRING BOOT · REACT · MYSQL · DOCKER</span>
             <span>BUILT WITH GITHUB ACTIONS → GHCR → ORACLE CLOUD</span>
           </div>
-        </footer>
+        </div>
       </main>
     </div>
   );

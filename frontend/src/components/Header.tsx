@@ -2,13 +2,10 @@ import { Fragment, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
+import { NAV_MENUS } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
 import lightModeIcon from "../image/lightmode_logo.webp";
-import companyView from "../image/company_view-thumb.webp";
-import inquiriesLogo from "../image/inquiries_logo.webp";
-import functionLogo from "../image/function_logo.webp";
-import subscribeLogo from "../image/subscribe_logo.webp";
 import loginLogo from "../image/login_logo.webp";
 import { isAdmin, isEmployee, isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -38,51 +35,6 @@ const mobileSubLinkStyle: CSSProperties = {
   padding: "8px 4px 8px 16px",
 };
 
-// 상단 메뉴 정의. 데스크탑 hover 메뉴·하단 메가 패널·모바일 드롭다운이 모두 이 배열에서 그려지므로
-// 메뉴를 추가/변경할 때 여기만 고치면 된다.
-interface NavSubLink {
-  label: string;
-  to: string;
-}
-
-interface NavMenu {
-  key: string;
-  label: string;
-  to: string;
-  panelTitle: string;
-  panelImage: string;
-  panelAlt: string;
-  subLinks: NavSubLink[];
-}
-
-const NAV_MENUS: NavMenu[] = [
-  { key: "features", label: "기능", to: "/features", panelTitle: "기능", panelImage: functionLogo, panelAlt: "기능 소개", subLinks: [{ label: "상세기능", to: "/features" }] },
-  { key: "pricing", label: "구독", to: "/pricing", panelTitle: "구독", panelImage: subscribeLogo, panelAlt: "구독 요금제", subLinks: [{ label: "요금제", to: "/pricing" }] },
-  {
-    key: "about",
-    label: "소개",
-    to: "/about",
-    panelTitle: "소개",
-    panelImage: companyView,
-    panelAlt: "회사 전경",
-    subLinks: [
-      { label: "기술소개", to: "/about" },
-      { label: "오시는길", to: "/about/location" },
-    ],
-  },
-  {
-    key: "inquiries",
-    label: "문의",
-    to: "/inquiries",
-    panelTitle: "문의",
-    panelImage: inquiriesLogo,
-    panelAlt: "문의하기",
-    subLinks: [
-      { label: "문의목록", to: "/inquiries/list" },
-      { label: "My 문의", to: "/inquiries" },
-    ],
-  },
-];
 
 const subLinkStyle: CSSProperties = {
   textDecoration: "none",
