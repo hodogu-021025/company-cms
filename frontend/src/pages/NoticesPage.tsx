@@ -1,11 +1,17 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { isIntranetPath } from "../data/navMenus";
 import { fetchNotices } from "../api/notices";
-import type { PostSummary } from "../api/types";
+import { isEmployee, type PostSummary } from "../api/types";
+import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 
 import { LogoLoader } from "../components/LogoLoader";
 export function NoticesPage() {
+  const { user } = useAuth();
+  // 같은 화면을 공개 사이트(/notices)와 인트라넷(/intranet/notices)이 함께 쓴다. 상세 링크만 다르다.
+  const { pathname } = useLocation();
+  const detailBase = isIntranetPath(pathname) ? "/board" : "/notices";
   const [posts, setPosts] = useState<PostSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,7 +25,29 @@ export function NoticesPage() {
     <div>
       <Header />
       <div style={{ maxWidth: 720, margin: "40px auto" }}>
-        <h1>공지사항</h1>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <h1>공지사항</h1>
+          {/* 공지는 여기서만 쓴다. 글쓰기 화면이 카테고리를 공지사항으로 고정한 채 열린다 */}
+          {isEmployee(user) && (
+            <Link
+              to="/board/new?category=notice"
+              className="outline-primary-button"
+              style={{
+                padding: "10px 20px",
+                fontSize: 14,
+                fontWeight: 600,
+                color: "var(--color-primary)",
+                backgroundColor: "transparent",
+                border: "1px solid var(--color-primary)",
+                borderRadius: 8,
+                textDecoration: "none",
+                whiteSpace: "nowrap",
+              }}
+            >
+              공지 작성
+            </Link>
+          )}
+        </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
         {posts === null && !error && <LogoLoader />}
@@ -28,7 +56,7 @@ export function NoticesPage() {
           <ul style={{ listStyle: "none", padding: 0 }}>
             {posts.map((post) => (
               <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
-                <Link to={`/board/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+                <Link to={`${detailBase}/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
                   <strong>
                     {post.pinned ? "📌 " : ""}
                     {post.title}

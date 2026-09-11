@@ -243,7 +243,7 @@ export function HomePage() {
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column" }}>
               {notices.map((notice) => (
                 <li key={notice.id} style={{ borderTop: "1px solid var(--color-border)" }}>
-                  <Link to={`/board/${notice.id}`} className="home-notice" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "16px 4px", textDecoration: "none", color: "inherit" }}>
+                  <Link to={`/notices/${notice.id}`} className="home-notice" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "16px 4px", textDecoration: "none", color: "inherit" }}>
                     <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                       {notice.pinned && <span style={{ flexShrink: 0, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, color: "var(--color-primary)", backgroundColor: "rgba(37,99,235,0.12)" }}>고정</span>}
                       <span style={{ fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{notice.title}</span>

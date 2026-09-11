@@ -1,37 +1,13 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
-import type { Category, PostSummary } from "../api/types";
+import type { PostSummary } from "../api/types";
+import { BOARD_CATEGORY_SLUG, fetchCategoryIdBySlug } from "../api/notices";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { hoverLinkCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
-const pillBase: CSSProperties = {
-  padding: "8px 16px",
-  fontSize: 14,
-  fontWeight: 600,
-  borderRadius: 999,
-  border: "1px solid var(--color-border)",
-  cursor: "pointer",
-  transition: "background-color 0.2s, color 0.2s, border-color 0.2s",
-};
-
-function pillStyle(active: boolean): CSSProperties {
-  return active
-    ? {
-        ...pillBase,
-        backgroundColor: "var(--color-primary)",
-        color: "var(--color-primary-text)",
-        borderColor: "var(--color-primary)",
-      }
-    : {
-        ...pillBase,
-        backgroundColor: "var(--color-surface)",
-        color: "var(--color-text)",
-      };
-}
-
 const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
@@ -45,8 +21,9 @@ function unhoverCard(e: MouseEvent<HTMLElement>) {
 
 export function PostListPage() {
   const { loading: authLoading, user } = useAuth();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoryId, setCategoryId] = useState<number | null>(null);
+  // 게시판 카테고리(slug=employee-board)의 글만 보여준다. 공지는 공지사항 목록에서 따로 본다.
+  // undefined = 아직 조회 전, null = 카테고리를 못 찾음(권한이 없어 목록에 안 내려온 경우 → 빈 목록)
+  const [categoryId, setCategoryId] = useState<number | null | undefined>(undefined);
   // 어떤 조건(카테고리·로그인 사용자)으로 받아온 결과인지 key를 함께 저장해, 현재 조건과 key가
   // 다르면 로딩 중으로 본다. 별도 loading state를 effect 안에서 동기적으로 갱신하지 않아도 되고,
   // 조건을 빠르게 바꿨을 때 늦게 도착한 이전 응답이 새 결과를 덮어쓰는 것도 cancelled로 막는다.
@@ -57,14 +34,13 @@ export function PostListPage() {
     // authLoading이 끝나기 전(=로그인 복원용 refresh 완료 전)에 조회하면
     // 아직 액세스 토큰이 없는 상태로 요청이 나가 권한별 카테고리/게시글이 덜 보인다.
     if (authLoading) return;
-    apiJson<Category[]>("/categories").then(setCategories).catch(() => setCategories([]));
+    fetchCategoryIdBySlug(BOARD_CATEGORY_SLUG).then(setCategoryId).catch(() => setCategoryId(null));
   }, [authLoading, user]);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || categoryId === undefined || categoryId === null) return;
     let cancelled = false;
-    const query = categoryId ? `?categoryId=${categoryId}` : "";
-    apiJson<PostSummary[]>(`/posts${query}`)
+    apiJson<PostSummary[]>(`/posts?categoryId=${categoryId}`)
       .then((posts) => !cancelled && setResult({ key, posts, error: null }))
       .catch(() => !cancelled && setResult({ key, posts: [], error: "게시글 목록을 불러오지 못했습니다." }));
     return () => {
@@ -72,8 +48,8 @@ export function PostListPage() {
     };
   }, [categoryId, authLoading, key]);
 
-  const loading = authLoading || result?.key !== key;
-  const posts = result?.posts ?? [];
+  const loading = authLoading || categoryId === undefined || (categoryId !== null && result?.key !== key);
+  const posts = categoryId === null ? [] : result?.posts ?? [];
   const error = loading ? null : result?.error;
 
   return (
@@ -81,12 +57,7 @@ export function PostListPage() {
       <Header />
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 24 }}>
-          <div>
-            <h1 style={{ margin: "0 0 4px" }}>게시판</h1>
-            <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>
-              강의 소식과 수강생들의 게시글을 확인하세요.
-            </p>
-          </div>
+          <h1 style={{ margin: 0 }}>게시판</h1>
           {user && (
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <Link
@@ -106,38 +77,24 @@ export function PostListPage() {
               </Link>
               <Link
                 to="/board/new"
+                className="outline-primary-button"
                 style={{
                   padding: "10px 20px",
                   fontSize: 14,
                   fontWeight: 600,
-                  color: "var(--color-primary-text)",
-                  backgroundColor: "var(--color-primary)",
+                  color: "var(--color-primary)",
+                  backgroundColor: "transparent",
+                  border: "1px solid var(--color-primary)",
                   borderRadius: 8,
                   textDecoration: "none",
                   whiteSpace: "nowrap",
                 }}
               >
-                글쓰기
+                글 작성
               </Link>
             </div>
           )}
         </div>
-
-        <nav style={{ display: "flex", gap: 8, marginBottom: 24 }}>
-          <button type="button" onClick={() => setCategoryId(null)} style={pillStyle(categoryId === null)}>
-            전체
-          </button>
-          {categories.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => setCategoryId(category.id)}
-              style={pillStyle(categoryId === category.id)}
-            >
-              {category.name}
-            </button>
-          ))}
-        </nav>
 
         {loading && <LogoLoader />}
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
@@ -175,9 +132,6 @@ export function PostListPage() {
                       고정
                     </span>
                   )}
-                  <span style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)" }}>
-                    {post.categoryName}
-                  </span>
                 </div>
                 <strong style={{ fontSize: 16 }}>{post.title}</strong>
                 {post.summary && (

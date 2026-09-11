@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
-import type { Category, PostDetailResponse, PostStatus } from "../api/types";
+import type { AttachmentResponse, Category, PostDetailResponse, PostStatus } from "../api/types";
+import { formatBytes } from "../lib/format";
+import { BOARD_CATEGORY_SLUG } from "../api/notices";
 import { Header } from "../components/Header";
 import { inputStyle, labelStyle } from "../styles/shared";
 
@@ -11,6 +13,10 @@ export function PostWritePage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // 공지사항 목록의 "공지 작성"으로 들어오면 ?category=notice 가 붙고, 카테고리를 공지사항으로 고정한다.
+  // 게시판의 일반 글쓰기에서는 공지 카테고리를 고를 수 없다 (공지는 공지사항 목록에서만 쓴다).
+  const [searchParams] = useSearchParams();
+  const lockedSlug = searchParams.get("category");
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState("");
@@ -21,10 +27,23 @@ export function PostWritePage() {
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 첨부파일은 글이 이미 있는 수정 화면에서만 올리고 지운다 (새 글은 등록 뒤 수정에서 첨부)
+  const [attachments, setAttachments] = useState<AttachmentResponse[]>([]);
+  const [uploading, setUploading] = useState(false);
 
+  // 카테고리는 화면에서 고르지 않는다. 공지사항의 "공지 작성"(?category=notice)이면 공지, 아니면 게시판(employee-board) 카테고리에 쓴다.
   useEffect(() => {
-    apiJson<Category[]>("/categories").then(setCategories).catch(() => setCategories([]));
-  }, []);
+    apiJson<Category[]>("/categories")
+      .then((list) => {
+        setCategories(list);
+        const wantedSlug = lockedSlug ?? BOARD_CATEGORY_SLUG;
+        const picked = list.find((category) => category.slug === wantedSlug) ?? list[0];
+        if (picked) setCategoryId(String(picked.id));
+      })
+      .catch(() => setCategories([]));
+  }, [lockedSlug]);
+
+  const lockedCategory = lockedSlug ? categories.find((category) => category.slug === lockedSlug) ?? null : null;
 
   useEffect(() => {
     if (!isEdit) return;
@@ -35,10 +54,47 @@ export function PostWritePage() {
         setSummary(post.summary ?? "");
         setCategoryId(String(post.categoryId));
         setStatus(post.status);
+        setAttachments(post.attachments);
       })
       .catch(() => setError("게시글을 불러오지 못했습니다."))
       .finally(() => setLoading(false));
   }, [id, isEdit]);
+
+  const reloadAttachments = useCallback(() => {
+    if (!isEdit) return;
+    apiJson<PostDetailResponse>(`/posts/${id}`)
+      .then((post) => setAttachments(post.attachments))
+      .catch(() => setError("첨부파일 목록을 다시 불러오지 못했습니다."));
+  }, [id, isEdit]);
+
+  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !isEdit) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      await apiJson<void>(`/posts/${id}/attachments`, { method: "POST", body: formData });
+      reloadAttachments();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "첨부파일 업로드에 실패했습니다.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDeleteAttachment(attachmentId: number) {
+    if (!window.confirm("첨부파일을 삭제하시겠습니까?")) return;
+    setError(null);
+    try {
+      await apiJson<void>(`/attachments/${attachmentId}`, { method: "DELETE" });
+      reloadAttachments();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "첨부파일 삭제에 실패했습니다.");
+    }
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -84,29 +140,7 @@ export function PostWritePage() {
     <div>
       <Header />
       <form onSubmit={handleSubmit} style={{ maxWidth: 640, margin: "40px auto" }}>
-        <h1>{isEdit ? "게시글 수정" : "게시글 작성"}</h1>
-
-        {!isEdit && (
-          <div style={{ marginBottom: 16 }}>
-            <label htmlFor="category" style={labelStyle}>
-              카테고리 *
-            </label>
-            <select
-              id="category"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              required
-              style={inputStyle}
-            >
-              <option value="">선택</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        <h1>{isEdit ? "게시글 수정" : lockedCategory ? `${lockedCategory.name} 작성` : "게시글 작성"}</h1>
 
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="title" style={labelStyle}>
@@ -154,6 +188,33 @@ export function PostWritePage() {
                 임시저장
               </label>
             </div>
+          </div>
+        )}
+
+        {isEdit && (
+          <div style={{ marginBottom: 16 }}>
+            <label style={labelStyle}>첨부파일</label>
+            <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+              {attachments.map((attachment) => (
+                <li key={attachment.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--color-text)" }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {attachment.originalFilename} ({formatBytes(attachment.fileSize)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteAttachment(attachment.id)}
+                    style={{ flexShrink: 0, padding: "4px 10px", fontSize: 12, border: "1px solid var(--color-danger)", borderRadius: 6, backgroundColor: "transparent", color: "var(--color-danger)", cursor: "pointer" }}
+                  >
+                    삭제
+                  </button>
+                </li>
+              ))}
+              {attachments.length === 0 && <li style={{ fontSize: 13, color: "var(--color-text-muted)" }}>첨부파일이 없습니다.</li>}
+            </ul>
+            <label style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", cursor: uploading ? "default" : "pointer" }}>
+              {uploading ? "업로드 중..." : "+ 파일 첨부"}
+              <input type="file" onChange={handleUpload} disabled={uploading} style={{ display: "none" }} />
+            </label>
           </div>
         )}
 

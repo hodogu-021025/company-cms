@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type CSSProperties } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -24,10 +24,12 @@ export function PostDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  // 공개 공지 상세(/notices/:id)인지, 사내 게시판(/board/:id)인지에 따라 돌아갈 목록이 다르다
+  const { pathname } = useLocation();
+  const listPath = pathname.startsWith("/notices") ? "/notices" : "/board";
 
   const [post, setPost] = useState<PostDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
 
   const loadPost = useCallback(() => {
     if (!id) return;
@@ -56,7 +58,7 @@ export function PostDetailPage() {
     if (!post || !window.confirm("정말 삭제하시겠습니까?")) return;
     try {
       await apiJson<void>(`/posts/${post.id}`, { method: "DELETE" });
-      navigate("/board");
+      navigate(listPath);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "삭제에 실패했습니다.");
     }
@@ -68,35 +70,7 @@ export function PostDetailPage() {
       await apiJson<void>(`/posts/${post.id}/publish`, { method: "POST" });
       loadPost();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "발행에 실패했습니다.");
-    }
-  }
-
-  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || !post) return;
-    setUploading(true);
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      await apiJson<void>(`/posts/${post.id}/attachments`, { method: "POST", body: formData });
-      loadPost();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "첨부파일 업로드에 실패했습니다.");
-    } finally {
-      setUploading(false);
-    }
-  }
-
-  async function handleDeleteAttachment(attachmentId: number) {
-    if (!window.confirm("첨부파일을 삭제하시겠습니까?")) return;
-    try {
-      await apiJson<void>(`/attachments/${attachmentId}`, { method: "DELETE" });
-      loadPost();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "첨부파일 삭제에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "게시에 실패했습니다.");
     }
   }
 
@@ -149,14 +123,14 @@ export function PostDetailPage() {
           }}
         >
           <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-            {post.authorName} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "미발행"} · 조회{" "}
+            {post.authorName} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "미게시"} · 조회{" "}
             {post.viewCount}
           </div>
           {canManage && (
             <div style={{ display: "flex", gap: 8 }}>
               {post.status === "DRAFT" && (
                 <button type="button" onClick={handlePublish} style={actionButtonStyle}>
-                  발행
+                  게시
                 </button>
               )}
               <Link to={`/board/${post.id}/edit`} style={actionButtonStyle}>
@@ -194,39 +168,19 @@ export function PostDetailPage() {
                 >
                   {attachment.originalFilename} ({formatBytes(attachment.fileSize)})
                 </button>
-                {canManage && (
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAttachment(attachment.id)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "var(--color-danger)",
-                      cursor: "pointer",
-                      fontSize: 13,
-                    }}
-                  >
-                    삭제
-                  </button>
-                )}
               </li>
             ))}
             {post.attachments.length === 0 && (
               <li style={{ fontSize: 14, color: "var(--color-text-muted)" }}>첨부파일이 없습니다.</li>
             )}
           </ul>
-          {canManage && (
-            <label style={{ fontSize: 13, color: "var(--color-primary)", cursor: "pointer" }}>
-              {uploading ? "업로드 중..." : "+ 파일 첨부"}
-              <input type="file" onChange={handleUpload} disabled={uploading} style={{ display: "none" }} />
-            </label>
-          )}
+          {/* 첨부파일 추가·삭제는 글 수정 화면에서만 한다 (게시된 글을 보는 상태에서 바뀌지 않도록) */}
         </div>
 
         {error && <p style={{ color: "var(--color-danger)", marginTop: 16 }}>{error}</p>}
 
         <div style={{ marginTop: 32 }}>
-          <Link to="/board" style={{ color: "var(--color-text-muted)", fontSize: 14 }}>
+          <Link to={listPath} style={{ color: "var(--color-text-muted)", fontSize: 14 }}>
             목록으로
           </Link>
         </div>
