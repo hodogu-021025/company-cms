@@ -82,6 +82,7 @@ export function InquiryAdminListPage() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--color-border)", textAlign: "left" }}>
+                  <th style={{ ...thStyle, width: 64 }}>번호</th>
                   <th style={thStyle}>문의자</th>
                   <th style={thStyle}>제목</th>
                   <th style={thStyle}>상태</th>
@@ -92,6 +93,7 @@ export function InquiryAdminListPage() {
               <tbody>
                 {inquiries.map((inquiry) => (
                   <tr key={inquiry.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
+                    <td style={{ ...tdStyle, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>#{inquiry.id}</td>
                     <td style={tdStyle}>{inquiry.inquirerName}</td>
                     <td style={tdStyle}>
                       <Link to={`/inquiries/${inquiry.id}`} style={{ color: "var(--color-primary)", fontWeight: 600, textDecoration: "none" }}>

@@ -89,7 +89,15 @@ export function InquiryDetailPage() {
         {inquiry && (
           <div style={panelCardStyle}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 8 }}>
-              <h1 style={{ margin: 0, fontSize: 20, color: "var(--color-text)" }}>{inquiry.subject}</h1>
+              <h1 style={{ margin: 0, fontSize: 20, color: "var(--color-text)" }}>
+                {/* 직원·관리자는 문의를 번호로 식별할 수 있게 제목 앞에 번호를 붙인다 */}
+                {isEmployee(user) && (
+                  <span style={{ marginRight: 8, fontSize: 14, fontWeight: 600, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                    #{inquiry.id}
+                  </span>
+                )}
+                {inquiry.subject}
+              </h1>
               <span style={{ fontSize: 12, fontWeight: 700, color: INQUIRY_STATUS_COLOR[inquiry.status] }}>
                 {INQUIRY_STATUS_LABEL[inquiry.status]}
               </span>
