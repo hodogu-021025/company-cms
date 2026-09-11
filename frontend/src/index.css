@@ -850,6 +850,11 @@ body {
 .schedule-slot.is-picking:hover {
   filter: brightness(0.95);
 }
+/* 일정 블록 오른쪽의 × 삭제 버튼: 올리면 빨갛게 */
+.schedule-delete:hover {
+  color: var(--color-danger) !important;
+  background-color: rgba(0, 0, 0, 0.06) !important;
+}
 /* 확장 시간표는 위에서 아래로 펼쳐진다 */
 .schedule-editor {
   animation: schedule-editor-in 0.2s ease both;

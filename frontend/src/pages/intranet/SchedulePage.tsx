@@ -485,34 +485,69 @@ function DayEditor({
           );
         })}
         {laned.map(({ schedule: s, lane }) => (
-          <button
+          // 일정 블록: 본체를 누르면 수정 폼, 오른쪽 × 를 누르면 바로 삭제(확인 후). 버튼 안에 버튼을 둘 수 없어 div 로 감싼다
+          <div
             key={s.id}
-            type="button"
-            onClick={() => { setPendingStart(null); setDraft({ startHour: s.startHour, endHour: s.endHour, schedule: s }); }}
-            title={[formatHourRange(s.startHour, s.endHour), s.title, ownerLabel(s, myUserId)].filter(Boolean).join(" · ")}
             style={{
               gridColumn: lane + 2,
               gridRow: `${s.startHour + 1} / ${s.endHour + 1}`,
               margin: "2px 4px",
-              padding: "2px 8px",
-              border: "none",
+              display: "flex",
+              alignItems: "stretch",
               borderLeft: `3px solid ${SCHEDULE_TYPE_COLOR[s.type]}`,
               borderRadius: 4,
               backgroundColor: `color-mix(in srgb, ${SCHEDULE_TYPE_COLOR[s.type]} 18%, var(--color-surface))`,
-              color: "var(--color-text)",
-              fontSize: 12,
-              textAlign: "left",
               overflow: "hidden",
-              cursor: s.editable ? "pointer" : "default",
               zIndex: 1,
+              minWidth: 0,
             }}
           >
-            <span style={{ fontWeight: 700 }}>{s.title}</span>
-            <span style={{ marginLeft: 6, color: "var(--color-text-muted)" }}>
-              {formatHourRange(s.startHour, s.endHour)}
-              {ownerLabel(s, myUserId) && ` · ${ownerLabel(s, myUserId)}`}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => { setPendingStart(null); setDraft({ startHour: s.startHour, endHour: s.endHour, schedule: s }); }}
+              title={[formatHourRange(s.startHour, s.endHour), s.title, ownerLabel(s, myUserId)].filter(Boolean).join(" · ")}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                padding: "2px 8px",
+                border: "none",
+                background: "transparent",
+                color: "var(--color-text)",
+                fontSize: 12,
+                textAlign: "left",
+                overflow: "hidden",
+                cursor: s.editable ? "pointer" : "default",
+                fontFamily: "inherit",
+              }}
+            >
+              <span style={{ fontWeight: 700 }}>{s.title}</span>
+              <span style={{ marginLeft: 6, color: "var(--color-text-muted)" }}>
+                {formatHourRange(s.startHour, s.endHour)}
+                {ownerLabel(s, myUserId) && ` · ${ownerLabel(s, myUserId)}`}
+              </span>
+            </button>
+            {s.editable && (
+              <button
+                type="button"
+                onClick={() => void handleDelete(s)}
+                aria-label={`"${s.title}" 일정 삭제`}
+                title="삭제"
+                className="schedule-delete"
+                style={{
+                  flexShrink: 0,
+                  width: 26,
+                  border: "none",
+                  background: "transparent",
+                  color: "var(--color-text-muted)",
+                  fontSize: 14,
+                  lineHeight: 1,
+                  cursor: "pointer",
+                }}
+              >
+                ×
+              </button>
+            )}
+          </div>
         ))}
       </div>
 

@@ -165,4 +165,23 @@ describe("SchedulePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(api.deleteSchedule).toHaveBeenCalledWith(7));
   });
+
+  it("일정 블록 오른쪽의 × 로 폼을 열지 않고 바로 삭제한다 (확인을 거절하면 지우지 않는다)", async () => {
+    api.deleteSchedule.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<SchedulePage />);
+    await screen.findByText(/13시 고객 미팅/);
+    await userEvent.click(screen.getByText(/13시 고객 미팅/).closest("button")!);
+
+    const remove = screen.getByRole("button", { name: '"고객 미팅" 일정 삭제' });
+    await userEvent.click(remove);
+    expect(confirm).toHaveBeenCalledWith('"고객 미팅" 일정을 삭제할까요?');
+    expect(api.deleteSchedule).not.toHaveBeenCalled();
+    expect(screen.queryByText("일정 수정")).toBeNull();
+
+    confirm.mockReturnValue(true);
+    await userEvent.click(remove);
+    await waitFor(() => expect(api.deleteSchedule).toHaveBeenCalledWith(7));
+    expect(screen.queryByText("일정 수정")).toBeNull();
+  });
 });
