@@ -90,7 +90,7 @@ function PostRows({ posts, emptyText, showCategory = false }: { posts: PostSumma
   );
 }
 
-// 이번 주(월~일) 일정. 날짜 칸마다 일정 제목을 최대 2개 보여주고, 누르면 일정 페이지로 간다.
+// 이번 주(월~일) 일정. 날짜 칸마다 일정 제목을 최대 2개 보여주고, 누르면 아래에 그 날의 세부 일정이 펼쳐진다.
 function WeekSchedule() {
   const { user } = useAuth();
   const myUserId = user?.userId ?? null;
@@ -117,7 +117,12 @@ function WeekSchedule() {
   }, [from, to]);
 
   const todayKey = toDateKey(today);
-  const todayItems = (schedules ?? []).filter((s) => s.date === todayKey);
+  // 띠에서 고른 날. 처음엔 오늘이고, 다른 날을 누르면 아래 세부 목록이 그 날로 바뀐다 (일정 페이지로 나가지 않는다).
+  const [selectedKey, setSelectedKey] = useState(todayKey);
+  const selectedIndex = Math.max(0, days.findIndex((d) => toDateKey(d) === selectedKey));
+  const selectedItems = (schedules ?? []).filter((s) => s.date === selectedKey);
+  const selectedDate = days[selectedIndex];
+  const selectedLabel = selectedKey === todayKey ? "오늘" : `${selectedDate.getMonth() + 1}월 ${selectedDate.getDate()}일 (${labels[selectedIndex]})`;
 
   return (
     <div>
@@ -125,23 +130,30 @@ function WeekSchedule() {
         {days.map((d, i) => {
           const key = toDateKey(d);
           const isToday = key === todayKey;
+          const isSelected = key === selectedKey;
           const items = (schedules ?? []).filter((s) => s.date === key);
           return (
-            <Link
+            <button
               key={key}
-              to="/intranet/schedule"
+              type="button"
+              onClick={() => setSelectedKey(key)}
+              aria-pressed={isSelected}
+              aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 보기`}
               style={{
                 padding: "10px 6px",
                 borderRadius: 8,
                 textAlign: "center",
-                textDecoration: "none",
-                border: `1px solid ${isToday ? "var(--color-primary)" : "var(--color-border)"}`,
-                backgroundColor: isToday ? "rgba(37, 99, 235, 0.08)" : "transparent",
+                font: "inherit",
+                cursor: "pointer",
+                border: `1px solid ${isSelected ? "var(--color-primary)" : "var(--color-border)"}`,
+                backgroundColor: isSelected ? "rgba(37, 99, 235, 0.08)" : "transparent",
                 minWidth: 0,
+                transition: "border-color 0.15s, background-color 0.15s",
               }}
             >
               <div style={{ fontSize: 11, color: i >= 5 ? "var(--color-danger)" : "var(--color-text-muted)" }}>{labels[i]}</div>
-              <div style={{ fontSize: 15, fontWeight: isToday ? 800 : 600, color: "var(--color-text)" }}>{d.getDate()}</div>
+              {/* 오늘은 고르지 않았어도 숫자 색으로 표시한다 */}
+              <div style={{ fontSize: 15, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : "var(--color-text)" }}>{d.getDate()}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
                 {items.slice(0, 2).map((s) => (
                   <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: SCHEDULE_TYPE_COLOR[s.type], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -150,16 +162,16 @@ function WeekSchedule() {
                 ))}
                 {items.length > 2 && <span style={{ fontSize: 10, color: "var(--color-text-muted)" }}>+{items.length - 2}</span>}
               </div>
-            </Link>
+            </button>
           );
         })}
       </div>
-      {/* 오늘 일정이 있으면 아래에 시간·종류·제목·내용을 풀어서 보여준다 */}
-      {schedules !== null && (todayItems.length > 0 ? (
+      {/* 고른 날의 일정을 아래에 시간·종류·제목·내용을 풀어서 보여준다. 항목을 누르면 일정 페이지에서 편집할 수 있다 */}
+      {schedules !== null && (selectedItems.length > 0 ? (
         <div style={{ marginTop: 14 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text)", marginBottom: 6 }}>오늘 일정 {todayItems.length}건</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text)", marginBottom: 6 }}>{selectedLabel} 일정 {selectedItems.length}건</div>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-            {todayItems.map((s) => (
+            {selectedItems.map((s) => (
               <li key={s.id}>
                 <Link
                   to="/intranet/schedule"
@@ -191,7 +203,9 @@ function WeekSchedule() {
           </ul>
         </div>
       ) : (
-        <p style={{ ...emptyStyle, marginTop: 12 }}>{schedules.length === 0 ? "이번 주에 등록된 일정이 없습니다." : "오늘은 등록된 일정이 없습니다."}</p>
+        <p style={{ ...emptyStyle, marginTop: 12 }}>
+          {schedules.length === 0 ? "이번 주에 등록된 일정이 없습니다." : selectedKey === todayKey ? "오늘은 등록된 일정이 없습니다." : `${selectedLabel}에는 등록된 일정이 없습니다.`}
+        </p>
       ))}
     </div>
   );

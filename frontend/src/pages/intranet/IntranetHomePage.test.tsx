@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toDateKey } from "../../api/schedules";
@@ -57,5 +57,25 @@ describe("IntranetHomePage 일정 칸", () => {
     ]);
     renderPage();
     expect(await screen.findByText("오늘은 등록된 일정이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("띠에서 다른 날을 누르면 일정 페이지로 나가지 않고 그 날의 세부 일정이 아래에 펼쳐진다", async () => {
+    const other = new Date();
+    other.setDate(other.getDate() + (other.getDay() === 0 ? -1 : 1));
+    api.fetchSchedules.mockResolvedValue([
+      { id: 3, date: toDateKey(other), startHour: 9, endHour: 10, type: "COMPANY", title: "서버 점검", description: "전 직원 공지", ownerId: 2, ownerName: "박팀장", editable: false },
+    ]);
+    renderPage();
+    await screen.findByText("오늘은 등록된 일정이 없습니다.");
+
+    fireEvent.click(screen.getByRole("button", { name: `${other.getMonth() + 1}월 ${other.getDate()}일 일정 보기` }));
+    expect(screen.getByText(/일정 1건$/)).toBeInTheDocument();
+    expect(screen.getByText("09:00~10:00")).toBeInTheDocument();
+    // 제목은 띠의 칩과 아래 세부 목록 두 곳에 나온다
+    expect(screen.getAllByText("서버 점검")).toHaveLength(2);
+    expect(screen.getByText("전 직원 공지")).toBeInTheDocument();
+    expect(screen.getByText("박팀장")).toBeInTheDocument();
+    // 날짜 칸은 링크가 아니라 버튼이다
+    expect(screen.queryByRole("link", { name: /일정 보기/ })).toBeNull();
   });
 });
