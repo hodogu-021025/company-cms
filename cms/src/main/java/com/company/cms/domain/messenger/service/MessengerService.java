@@ -50,7 +50,7 @@ public class MessengerService {
     private static final int INITIAL_MESSAGES = 50;
     private static final int POLL_MESSAGES = 200;
     private static final Set<String> STAFF_ROLES = Set.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
-    // 이 시간 안에 채팅을 폴링한 사람을 온라인으로 본다 (버튼 배지 폴링 15초, 목록 폴링 5초)
+    // 이 시간 안에 채팅을 폴링한 사람을 온라인으로 본다 (버튼 배지 폴링 4초, 목록 폴링 5초)
     private static final Duration ONLINE_WINDOW = Duration.ofMinutes(2);
     // 접속 시각은 이 간격보다 자주 쓰지 않는다 (폴링마다 원격 DB 에 UPDATE 를 보내지 않도록)
     private static final Duration LAST_SEEN_WRITE_INTERVAL = Duration.ofSeconds(30);
@@ -172,7 +172,7 @@ public class MessengerService {
         return messageRepository.countUnread(userId);
     }
 
-    // 접속 시각 갱신. 폴링(3~15초)마다 원격 DB 에 UPDATE 왕복을 보내지 않도록 서버 메모리에서 먼저 거른다:
+    // 접속 시각 갱신. 폴링(3~5초)마다 원격 DB 에 UPDATE 왕복을 보내지 않도록 서버 메모리에서 먼저 거른다:
     // 이 인스턴스가 최근 LAST_SEEN_WRITE_INTERVAL 안에 갱신했으면 건너뛴다(온라인 판정 창 2분 안에 넉넉히 든다).
     // DB 쪽 조건(lastSeenAt < staleBefore)은 서버가 여러 대일 때의 이중 안전장치다.
     private final Map<Long, LocalDateTime> lastTouched = new ConcurrentHashMap<>();

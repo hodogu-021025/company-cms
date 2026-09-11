@@ -24,8 +24,8 @@ const PANEL_GAP = 8;
 const PANEL_HEIGHT = 480;
 // 패널이 이 높이만큼도 들어가지 않으면 버튼 위로 연다
 const PANEL_MIN_HEIGHT = 320;
-// 패널을 닫아 둔 동안 안 읽은 메시지 수를 물어보는 간격
-const UNREAD_POLL_MS = 15000;
+// 패널을 닫아 둔 동안 안 읽은 메시지 수를 물어보는 간격. 서버 쪽이 SQL 한 번이라 짧게 잡아도 부담이 없다
+const UNREAD_POLL_MS = 4000;
 // 이보다 덜 움직였으면 드래그가 아니라 클릭으로 본다
 const DRAG_THRESHOLD = 4;
 const STORAGE_KEY = "intranetChatButtonTop";
@@ -55,7 +55,7 @@ function readSavedTop(): number {
 
 // 인트라넷 오른쪽에 고정되는 사내 채팅 버튼. 직원·관리자에게만, 인트라넷 화면에서만 보인다.
 // 위아래로 끌어서 원하는 높이에 둘 수 있고(가로는 오른쪽 고정), 그 높이는 브라우저에 기억된다.
-// 아직 채팅 기능이 없어 누르면 안내 패널만 열린다. 채팅이 생기면 패널 내용을 교체한다.
+// 누르면 사내 채팅 패널(IntranetChatPanel)이 열리고, 닫혀 있는 동안은 안 읽은 공지·메시지 수를 배지로 보여준다.
 export function IntranetChatButton() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
