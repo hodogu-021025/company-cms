@@ -5,6 +5,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { PasswordInput } from "../../components/PasswordInput";
+import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
 
 const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_ADMIN: "관리자" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "정상", LOCKED: "잠김", INACTIVE: "비활성" };
@@ -36,7 +37,6 @@ const inputStyle: CSSProperties = {
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
 }
-
 // 관리자 전용 계정 관리: 전체 계정 목록, 직원/관리자 권한 부여·회수, 잠금·잠금 해제, 계정 삭제, 직원 계정 생성.
 // 백엔드 /api/admin/users 를 그대로 쓴다. 자기 자신의 관리자 권한은 여기서 회수하지 못하게 막는다.
 export function UserAdminPage() {
@@ -45,6 +45,7 @@ export function UserAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [tierFilter, setTierFilter] = useState<RoleTier | "all">("all");
   // 값을 올리면 목록을 다시 불러온다 (권한 변경·잠금 해제·계정 생성 후)
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
@@ -111,9 +112,24 @@ export function UserAdminPage() {
       <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
           <h1 style={{ margin: 0, color: "var(--color-text)" }}>계정 관리</h1>
-          <button type="button" onClick={() => setShowCreate((v) => !v)} style={{ ...smallButton, padding: "8px 14px", fontSize: 13 }}>
-            {showCreate ? "닫기" : "+ 직원 계정 만들기"}
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <select
+              value={tierFilter}
+              onChange={(e) => setTierFilter(e.target.value as RoleTier | "all")}
+              aria-label="권한별 보기"
+              style={{ ...inputStyle, width: "auto", padding: "8px 10px", cursor: "pointer" }}
+            >
+              <option value="all">전체</option>
+              {TIER_ORDER.map((tier) => (
+                <option key={tier} value={tier}>
+                  {TIER_LABEL[tier]}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => setShowCreate((v) => !v)} style={{ ...smallButton, padding: "8px 14px", fontSize: 13 }}>
+              {showCreate ? "닫기" : "+ 직원 계정 만들기"}
+            </button>
+          </div>
         </div>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
           권한 버튼을 눌러 직원·관리자 권한을 부여하거나 회수합니다. 회원은 직접 가입하며, 직원 계정은 여기서 만듭니다.
@@ -138,7 +154,7 @@ export function UserAdminPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {arrangeUsers(users, tierFilter).map((u) => {
                   const isSelf = me?.userId === u.id;
                   const isEmployee = u.roles.includes("ROLE_EMPLOYEE");
                   const isAdmin = u.roles.includes("ROLE_ADMIN");
