@@ -90,6 +90,11 @@ export function UserAdminPage() {
     );
   }
 
+  function lock(target: UserSummary) {
+    if (!window.confirm(`${target.username} 계정을 잠글까요?\n잠긴 동안에는 로그인할 수 없고, 이미 로그인한 세션도 바로 끊깁니다.`)) return;
+    void run(target.id, () => apiJson<void>(`/admin/users/${target.id}/lock`, { method: "POST" }), "계정을 잠그지 못했습니다.");
+  }
+
   function unlock(target: UserSummary) {
     void run(target.id, () => apiJson<void>(`/admin/users/${target.id}/unlock`, { method: "POST" }), "잠금을 해제하지 못했습니다.");
   }
@@ -119,8 +124,7 @@ export function UserAdminPage() {
               <thead>
                 <tr style={{ backgroundColor: "var(--color-button-bg)" }}>
                   <th style={thStyle}>아이디</th>
-                  <th style={thStyle}>이름</th>
-                  <th style={thStyle}>이메일</th>
+                  <th style={thStyle}>세부사항</th>
                   <th style={thStyle}>부서</th>
                   <th style={thStyle}>상태</th>
                   <th style={thStyle}>권한</th>
@@ -139,8 +143,9 @@ export function UserAdminPage() {
                         {u.username}
                         {isSelf && <span style={{ marginLeft: 6, fontSize: 11, color: "var(--color-text-muted)" }}>(나)</span>}
                       </td>
-                      <td style={tdStyle}>{u.fullName}</td>
-                      <td style={{ ...tdStyle, color: "var(--color-text-muted)" }}>{u.email}</td>
+                      <td style={tdStyle}>
+                        <UserDetailTip user={u} />
+                      </td>
                       <td style={{ ...tdStyle, color: "var(--color-text-muted)" }}>{u.department || "-"}</td>
                       <td style={{ ...tdStyle, color: u.status === "LOCKED" ? "var(--color-danger)" : "var(--color-text-muted)", fontWeight: u.status === "LOCKED" ? 700 : 500 }}>
                         {STATUS_LABEL[u.status] ?? u.status}
@@ -178,9 +183,19 @@ export function UserAdminPage() {
                           >
                             {isAdmin ? "관리자 회수" : "관리자 부여"}
                           </button>
-                          {u.status === "LOCKED" && (
+                          {u.status === "LOCKED" ? (
                             <button type="button" disabled={busy} onClick={() => unlock(u)} style={{ ...smallButton, borderColor: "var(--color-danger)", color: "var(--color-danger)" }}>
                               잠금 해제
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busy || isSelf}
+                              title={isSelf ? "자신의 계정은 잠글 수 없습니다" : undefined}
+                              onClick={() => lock(u)}
+                              style={{ ...smallButton, opacity: isSelf ? 0.5 : 1 }}
+                            >
+                              잠금
                             </button>
                           )}
                         </span>
@@ -194,6 +209,45 @@ export function UserAdminPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// 이름·이메일·전화번호는 표를 넓히지 않도록 한 칸에 모으고, 커서를 올리거나 포커스하면 말풍선으로 보여준다.
+// 표 래퍼가 가로 스크롤(overflow: auto)이라 absolute 말풍선은 아래쪽 행에서 잘리므로, 뷰포트 기준(fixed)으로 띄운다.
+function UserDetailTip({ user }: { user: UserSummary }) {
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const rows: [string, string][] = [
+    ["이름", user.fullName],
+    ["이메일", user.email],
+    ["전화번호", user.phoneNumber || "-"],
+  ];
+  const open = (e: { currentTarget: HTMLElement }) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setAnchor({ x: rect.left, y: rect.bottom + 6 });
+  };
+  const close = () => setAnchor(null);
+  return (
+    <span
+      className="user-detail"
+      tabIndex={0}
+      aria-label={`${user.fullName} 세부사항`}
+      onMouseEnter={open}
+      onMouseLeave={close}
+      onFocus={open}
+      onBlur={close}
+    >
+      <span className="user-detail-trigger">{user.fullName}</span>
+      {anchor && (
+        <span className="user-detail-card" role="tooltip" style={{ left: anchor.x, top: anchor.y }}>
+          {rows.map(([label, value]) => (
+            <span key={label} className="user-detail-row">
+              <span className="user-detail-label">{label}:</span>
+              <span>{value}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 

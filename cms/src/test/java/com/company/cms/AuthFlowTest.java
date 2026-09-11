@@ -260,22 +260,40 @@ class AuthFlowTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // 자동 잠금은 이메일 인증이 도입될 때까지 보류 상태다. 여러 번 틀려도 잠기지 않고,
-    // 올바른 비밀번호로는 계속 로그인되며 이미 발급된 토큰도 유효해야 한다.
+    // 비밀번호를 5회 틀리면 잠긴다. 4회까지는 남은 횟수를 알려주고, 5회째에는 잠겼다고 알리며,
+    // 이미 발급된 토큰도 다음 요청부터 거부된다. 관리자 "잠금 해제"(unlock) 뒤에는 다시 로그인된다.
     @Test
-    void 비밀번호를_여러_번_틀려도_계정은_잠기지_않는다() throws Exception {
+    void 비밀번호를_5회_틀리면_계정이_잠기고_잠금_해제_후_다시_로그인된다() throws Exception {
         String accessToken = login();
-
-        for (int i = 0; i < 6; i++) {
-            mockMvc.perform(post("/api/auth/login")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
-                    .andExpect(status().isUnauthorized());
-        }
-
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk());
 
+        for (int i = 1; i <= 4; i++) {
+            mockMvc.perform(post("/api/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 일치하지 않습니다. (%d/5회 실패)".formatted(i)));
+        }
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("비밀번호를 5회 잘못 입력하여 계정이 잠겼습니다. 관리자에게 문의하세요."));
+
+        // 잠긴 뒤: 올바른 비밀번호로도 로그인 불가, 기존 토큰도 거부
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("계정이 잠겨 있습니다. 관리자에게 문의하세요."));
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+
+        // 잠금 해제(관리자 화면이 부르는 User.unlock 과 같은 동작) 뒤에는 실패 횟수가 0 으로 돌아가고 로그인된다
+        User locked = userRepository.findByUsername(USERNAME).orElseThrow();
+        locked.unlock();
+        userRepository.save(locked);
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))

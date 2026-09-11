@@ -85,13 +85,17 @@ public class User extends BaseTimeEntity {
         this.passwordChangedAt = LocalDateTime.now();
     }
 
-    // 실패 횟수는 기록만 한다. 예전에는 5회 실패 시 LOCKED 로 전환했지만, 잠긴 계정을 사용자가 스스로 풀 방법
-    // (이메일 인증 등)이 아직 없어 자동 잠금은 보류했다. 이메일 인증이 들어오면 여기서 다시 lock() 을 부르면 된다.
+    // 비밀번호를 이 횟수만큼 연속으로 틀리면 계정이 잠긴다. 해제는 관리자 계정 관리 화면의 "잠금 해제"(unlock()).
+    public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+
     public void increaseFailedLoginAttempts() {
         this.failedLoginAttempts++;
+        if (this.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
+            lock();
+        }
     }
 
-    // 관리자 조치나 향후 자동 잠금에서 쓰는 명시적 잠금. 해제는 unlock().
+    // 관리자 조치·자동 잠금이 함께 쓰는 잠금. 해제는 unlock().
     public void lock() {
         this.status = UserStatus.LOCKED;
     }

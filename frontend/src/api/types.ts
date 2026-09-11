@@ -134,6 +134,7 @@ export interface UserSummary {
   username: string;
   fullName: string;
   email: string;
+  phoneNumber: string | null;
   department: string;
   status: string;
   roles: string[];

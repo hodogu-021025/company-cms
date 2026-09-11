@@ -154,8 +154,31 @@ class UserAdminControllerTest {
     }
 
     @Test
+    void 관리자는_계정을_잠글_수_있고_자기_자신은_잠글_수_없다() throws Exception {
+        String adminToken = login(admin.getUsername());
+        String employeeToken = login(employee.getUsername());
+
+        mockMvc.perform(post("/api/admin/users/" + employee.getId() + "/lock")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // 잠긴 뒤에는 올바른 비밀번호로도 로그인할 수 없고, 이미 받은 토큰도 바로 거부된다
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(employee.getUsername(), RAW_PASSWORD))))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isUnauthorized());
+
+        // 자기 자신은 잠글 수 없다
+        mockMvc.perform(post("/api/admin/users/" + admin.getId() + "/lock")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void 관리자는_잠긴_계정을_잠금해제할_수_있다() throws Exception {
-        // 자동 잠금은 보류 중이라, 잠긴 상태는 엔티티의 명시적 lock() 으로 만든다.
+        // 잠긴 상태는 엔티티의 lock() 으로 바로 만든다 (5회 실패 자동 잠금 경로는 AuthFlowTest 가 검증).
         User locked = userRepository.findById(employee.getId()).orElseThrow();
         locked.lock();
         userRepository.save(locked);

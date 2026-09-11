@@ -1,5 +1,6 @@
 package com.company.cms.domain.user.service;
 
+import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
@@ -49,7 +50,7 @@ public class UserService {
                 .username(username)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .fullName(fullName)
-                .phoneNumber(phoneNumber)
+                .phoneNumber(PhoneNumberFormatter.normalize(phoneNumber))
                 .email(email)
                 .build();
         userRepository.save(user);
@@ -88,7 +89,8 @@ public class UserService {
         if (!normalizedEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
         }
-        user.updateProfile(fullName.trim(), normalizedEmail, phoneNumber.trim());
+        // 전화번호는 입력 방식과 상관없이 "010-1234-5678" 형태로 저장한다 (PhoneNumberFormatter 참고)
+        user.updateProfile(fullName.trim(), normalizedEmail, PhoneNumberFormatter.normalize(phoneNumber));
     }
 
     @Transactional
@@ -157,6 +159,18 @@ public class UserService {
         }
 
         userRoleRepository.deleteById(userRoleId);
+    }
+
+    // 관리자가 계정을 명시적으로 잠근다. 잠기면 로그인이 막히고, 이미 발급된 토큰도 보안 상태 캐시를 비워 즉시 거부된다.
+    // 자기 자신을 잠그면 관리자 전원이 잠기는 사고로 이어질 수 있어 막는다.
+    @Transactional
+    public void lockUser(Long userId, Long requesterId, boolean isAdmin) {
+        assertAdmin(isAdmin);
+        if (userId.equals(requesterId)) {
+            throw new IllegalArgumentException("자신의 계정은 잠글 수 없습니다.");
+        }
+        findUser(userId).lock();
+        userSecurityStateService.evict(userId);
     }
 
     @Transactional

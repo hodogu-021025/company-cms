@@ -9,6 +9,7 @@ public record UserSummary(
         String username,
         String fullName,
         String email,
+        String phoneNumber,
         String department,
         String status,
         List<String> roles
@@ -20,6 +21,7 @@ public record UserSummary(
                 user.getUsername(),
                 user.getFullName(),
                 user.getEmail(),
+                user.getPhoneNumber(),
                 user.getDepartment(),
                 user.getStatus().name(),
                 user.getUserRoles().stream().map(ur -> ur.getRole().getRoleName()).toList()

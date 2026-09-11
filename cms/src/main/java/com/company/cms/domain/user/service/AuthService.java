@@ -29,20 +29,29 @@ public class AuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final UserSecurityStateService userSecurityStateService;
 
-    // 로그인 실패 예외는 롤백 대상에서 뺀다. 그래야 방금 기록한 실패 횟수가 남는다.
+    // 로그인 실패로 던지는 예외는 전부 롤백 대상에서 빼야 한다. BadCredentialsException 만 지정하면 5회째 실패로
+    // 계정이 잠기며 던지는 LockedException 에서 트랜잭션이 롤백돼 실패 횟수와 LOCKED 상태가 통째로 사라진다.
     @Transactional(noRollbackFor = AuthenticationException.class)
     public TokenResponse login(LoginRequest request) {
         User user = userRepository.findByUsername(request.username())
                 .orElseThrow(() -> new BadCredentialsException("아이디 또는 비밀번호가 일치하지 않습니다."));
 
-        // 자동 잠금은 보류 중이라(User.increaseFailedLoginAttempts 참고) 지금은 관리자가 명시적으로 잠근 계정만 여기 걸린다.
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new LockedException("계정이 잠겨 있습니다. 관리자에게 문의하세요.");
         }
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             user.increaseFailedLoginAttempts();
-            throw new BadCredentialsException("아이디 또는 비밀번호가 일치하지 않습니다.");
+            // 5회째 실패로 LOCKED 가 됐을 수 있으므로, 이미 발급된 access token 이 캐시된 옛 상태로 계속 통과하지 않도록 즉시 무효화한다.
+            userSecurityStateService.evict(user.getId());
+
+            // 잠기게 만든 바로 그 시도는 위의 "이미 잠김" 분기가 아니라 여기를 타므로, 잠겼다는 사실을 안내한다.
+            if (user.getStatus() == UserStatus.LOCKED) {
+                throw new LockedException("비밀번호를 %d회 잘못 입력하여 계정이 잠겼습니다. 관리자에게 문의하세요."
+                        .formatted(User.MAX_FAILED_LOGIN_ATTEMPTS));
+            }
+            throw new BadCredentialsException("아이디 또는 비밀번호가 일치하지 않습니다. (%d/%d회 실패)"
+                    .formatted(user.getFailedLoginAttempts(), User.MAX_FAILED_LOGIN_ATTEMPTS));
         }
 
         user.recordLoginSuccess();

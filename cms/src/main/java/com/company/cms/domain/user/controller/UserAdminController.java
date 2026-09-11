@@ -61,6 +61,12 @@ public class UserAdminController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/lock")
+    public ResponseEntity<Void> lock(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.lockUser(id, currentUser.userId(), currentUser.isAdmin());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{id}/unlock")
     public ResponseEntity<Void> unlock(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         userService.unlockUser(id, currentUser.isAdmin());
