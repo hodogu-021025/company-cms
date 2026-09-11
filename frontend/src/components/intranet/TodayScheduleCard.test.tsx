@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { toDateKey } from "../../api/schedules";
+import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
 
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -78,5 +78,22 @@ describe("TodayScheduleCard", () => {
     api.fetchSchedules.mockResolvedValue([]);
     renderAt("/board");
     expect(await screen.findByText("오늘 등록된 일정이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("일정이 바뀌었다는 알림을 받으면 화면을 옮기지 않아도 바로 다시 읽는다", async () => {
+    renderAt("/intranet/schedule");
+    await screen.findByText("보고서 작성");
+    expect(api.fetchSchedules).toHaveBeenCalledTimes(1);
+
+    const today = toDateKey(new Date());
+    api.fetchSchedules.mockResolvedValue([
+      { id: 2, date: today, startHour: 14, endHour: 16, type: "PERSONAL", title: "보고서 제출", description: null, ownerId: 1, ownerName: "나", editable: true },
+    ]);
+    act(() => {
+      window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
+    });
+    expect(await screen.findByText("보고서 제출")).toBeInTheDocument();
+    expect(screen.queryByText("보고서 작성")).toBeNull();
+    expect(api.fetchSchedules).toHaveBeenCalledTimes(2);
   });
 });

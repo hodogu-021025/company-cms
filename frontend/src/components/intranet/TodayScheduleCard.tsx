@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { isEmployee } from "../../api/types";
-import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
+import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 
@@ -20,7 +20,11 @@ export function TodayScheduleCard() {
   const todayKey = toDateKey(today);
   const myUserId = user?.userId ?? null;
 
-  // 인트라넷 화면 사이를 오갈 때마다(일정을 추가하고 돌아온 경우 등) 다시 읽는다
+  // 일정 페이지에서 일정을 추가·수정·삭제하면 바로 알림이 와서 값이 올라가고, 아래 effect 가 다시 읽는다
+  const [version, setVersion] = useState(0);
+  useEffect(() => onSchedulesChanged(() => setVersion((v) => v + 1)), []);
+
+  // 인트라넷 화면 사이를 오갈 때마다, 그리고 일정이 바뀔 때마다 다시 읽는다
   useEffect(() => {
     if (!active) return;
     let cancelled = false;
@@ -34,7 +38,7 @@ export function TodayScheduleCard() {
     return () => {
       cancelled = true;
     };
-  }, [active, todayKey, pathname]);
+  }, [active, todayKey, pathname, version]);
 
   if (!active) return null;
 

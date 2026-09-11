@@ -43,16 +43,31 @@ export function fetchSchedules(from: string, to: string): Promise<Schedule[]> {
   return apiJson<Schedule[]>(`/intranet/schedules?from=${from}&to=${to}`);
 }
 
+// 일정이 바뀌면(추가·수정·삭제) 창 전체에 알린다. 일정 페이지와 별개로 떠 있는 "오늘 할 일" 카드처럼
+// 같은 데이터를 보여주는 다른 화면이 이 이벤트를 받아 다시 읽는다.
+export const SCHEDULES_CHANGED_EVENT = "schedules-changed";
+
+function notifyChanged<T>(result: T): T {
+  window.dispatchEvent(new Event(SCHEDULES_CHANGED_EVENT));
+  return result;
+}
+
+// 일정 변경 알림을 구독한다. 돌려주는 함수를 부르면 구독이 풀린다.
+export function onSchedulesChanged(listener: () => void): () => void {
+  window.addEventListener(SCHEDULES_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(SCHEDULES_CHANGED_EVENT, listener);
+}
+
 export function createSchedule(input: ScheduleInput): Promise<Schedule> {
-  return apiJson<Schedule>("/intranet/schedules", { method: "POST", body: JSON.stringify(input) });
+  return apiJson<Schedule>("/intranet/schedules", { method: "POST", body: JSON.stringify(input) }).then(notifyChanged);
 }
 
 export function updateSchedule(id: number, input: ScheduleInput): Promise<Schedule> {
-  return apiJson<Schedule>(`/intranet/schedules/${id}`, { method: "PUT", body: JSON.stringify(input) });
+  return apiJson<Schedule>(`/intranet/schedules/${id}`, { method: "PUT", body: JSON.stringify(input) }).then(notifyChanged);
 }
 
 export function deleteSchedule(id: number): Promise<void> {
-  return apiJson<void>(`/intranet/schedules/${id}`, { method: "DELETE" });
+  return apiJson<void>(`/intranet/schedules/${id}`, { method: "DELETE" }).then(notifyChanged);
 }
 
 // 로컬 날짜를 YYYY-MM-DD 로 (toISOString 은 UTC 라 날짜가 하루 밀릴 수 있어 쓰지 않는다)
