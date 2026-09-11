@@ -76,6 +76,16 @@ export interface PostDetailResponse {
 
 export type InquiryStatus = "PENDING" | "COMPLETED";
 
+// 번호 기반 페이지 응답(백엔드 PageResponse). 문의·공지·게시글 등 목록이면 어디서나 같은 모양을 쓴다.
+export interface PageResponse<T> {
+  content: T[];
+  // 0부터 시작
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
 export interface InquirySummary {
   id: number;
   inquirerName: string;

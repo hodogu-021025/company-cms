@@ -14,6 +14,10 @@ import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -102,8 +106,16 @@ public class InquiryService {
                 attachment.getContentType());
     }
 
-    public List<Inquiry> listInquiries(InquiryStatus status) {
-        return status == null ? inquiryRepository.findAllByOrderByCreatedAtDesc() : inquiryRepository.findByStatus(status);
+    public static final int DEFAULT_PAGE_SIZE = 10;
+    public static final int MAX_PAGE_SIZE = 50;
+
+    // 문의 목록은 최신순으로 page(0부터)·size 만큼만 읽는다. size 는 상한을 둬 한 번에 전부 긁어가지 못하게 한다.
+    public Page<Inquiry> listInquiries(InquiryStatus status, int page, int size) {
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0),
+                Math.clamp(size, 1, MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return status == null ? inquiryRepository.findPage(pageable) : inquiryRepository.findPageByStatus(status, pageable);
     }
 
     public List<Inquiry> listMyAssignedInquiries(Long employeeId) {

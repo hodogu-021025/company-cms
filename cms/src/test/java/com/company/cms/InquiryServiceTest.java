@@ -105,7 +105,7 @@ class InquiryServiceTest {
         Long answeredId = createInquiry();
         inquiryService.answerInquiry(answeredId, employee.getId(), true, "답변 내용입니다.");
 
-        List<Inquiry> pendingList = inquiryService.listInquiries(InquiryStatus.PENDING);
+        List<Inquiry> pendingList = inquiryService.listInquiries(InquiryStatus.PENDING, 0, InquiryService.MAX_PAGE_SIZE).getContent();
 
         assertTrue(pendingList.stream().anyMatch(i -> i.getId().equals(pendingId)));
         assertTrue(pendingList.stream().noneMatch(i -> i.getId().equals(answeredId)));

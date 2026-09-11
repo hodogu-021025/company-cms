@@ -25,7 +25,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -195,6 +197,41 @@ class InquiryControllerTest {
         mockMvc.perform(get("/api/inquiries/my").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(inquiryId)).exists());
+    }
+
+    @Test
+    void 문의_목록은_최신순으로_한_페이지에_10건씩_내려준다() throws Exception {
+        String memberToken = login(member.getUsername());
+        Long newestId = null;
+        for (int i = 0; i < 12; i++) {
+            newestId = createInquiry(memberToken);
+        }
+
+        // 다른 테스트가 남긴 문의가 함께 셀 수 있으므로 절대 건수 대신 "페이지 크기·페이지 수·정렬" 규칙만 확인한다.
+        MvcResult first = mockMvc.perform(get("/api/inquiries").param("page", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.content.length()").value(10))
+                .andExpect(jsonPath("$.content[0].id").value(newestId))
+                .andReturn();
+        var body = objectMapper.readTree(first.getResponse().getContentAsString());
+        long total = body.get("totalElements").asLong();
+        int totalPages = body.get("totalPages").asInt();
+        assertTrue(total >= 12);
+        assertEquals((int) Math.ceil(total / 10.0), totalPages);
+
+        // 마지막 페이지에는 나머지 건수만 온다
+        int lastPage = totalPages - 1;
+        int expectedOnLast = (int) (total - 10L * lastPage);
+        mockMvc.perform(get("/api/inquiries").param("page", String.valueOf(lastPage)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(expectedOnLast));
+
+        // size 는 상한(50)을 넘길 수 없다
+        mockMvc.perform(get("/api/inquiries").param("size", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(50));
     }
 
     private MockMultipartFile requestPart(String inquirerName, String email) {

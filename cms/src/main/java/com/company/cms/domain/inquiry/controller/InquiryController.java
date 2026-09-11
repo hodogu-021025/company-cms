@@ -1,5 +1,6 @@
 package com.company.cms.domain.inquiry.controller;
 
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.inquiry.dto.InquiryAnswerRequest;
 import com.company.cms.domain.inquiry.dto.InquiryCreateRequest;
@@ -77,16 +78,18 @@ public class InquiryController {
         return ResponseEntity.noContent().build();
     }
 
+    // 문의가 쌓여도 한 번에 다 내려주지 않도록 page(0부터)/size 로 잘라 준다. 기본 10건.
     @GetMapping
-    public ResponseEntity<List<InquirySummary>> list(
+    public ResponseEntity<PageResponse<InquirySummary>> list(
             @RequestParam(required = false) InquiryStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + InquiryService.DEFAULT_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        List<InquirySummary> summaries = inquiryService.listInquiries(status).stream()
-                .map(inquiry -> InquirySummary.from(
-                        inquiry,
-                        canViewContact(currentUser, inquiry.isSubmittedBy(currentUser == null ? null : currentUser.userId()))))
-                .toList();
-        return ResponseEntity.ok(summaries);
+        Long currentUserId = currentUser == null ? null : currentUser.userId();
+        PageResponse<InquirySummary> response = PageResponse.from(
+                inquiryService.listInquiries(status, page, size),
+                inquiry -> InquirySummary.from(inquiry, canViewContact(currentUser, inquiry.isSubmittedBy(currentUserId))));
+        return ResponseEntity.ok(response);
     }
 
     private boolean canViewContact(AuthenticatedUser currentUser, boolean isOwner) {

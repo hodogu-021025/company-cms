@@ -1,30 +1,50 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiJson } from "../api/client";
-import type { InquiryStatus, InquirySummary } from "../api/types";
+import type { InquiryStatus, InquirySummary, PageResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
 import { linkCardStyle } from "../styles/shared";
 import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
+import { Pagination } from "../components/Pagination";
+import { pageFromSearch } from "../lib/paging";
 
 import { LogoLoader } from "../components/LogoLoader";
 
 export function InquiryListPage() {
   const { loading: authLoading } = useAuth();
   const [status, setStatus] = useState<InquiryStatus | null>(null);
-  const [inquiries, setInquiries] = useState<InquirySummary[] | null>(null);
+  const [result, setResult] = useState<PageResponse<InquirySummary> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 현재 페이지는 URL(?page=, 1부터)에 둔다. 상세를 봤다가 뒤로 가도 같은 페이지로 돌아온다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = pageFromSearch(searchParams.get("page"));
+  const goToPage = (next: number) => {
+    setSearchParams((prev) => {
+      if (next <= 0) prev.delete("page");
+      else prev.set("page", String(next + 1));
+      return prev;
+    });
+    window.scrollTo({ top: 0 });
+  };
+  const changeStatus = (next: InquiryStatus | null) => {
+    setStatus(next);
+    goToPage(0);
+  };
 
   // 로그인 세션 복원이 끝나기 전에 요청을 보내면 accessToken이 아직 없어 비로그인 취급을 받아
   // 직원/본인 문의도 "비공개"로 가려져 내려오므로, 로그인 확인이 끝난 뒤 요청한다.
   useEffect(() => {
     if (authLoading) return;
-    const query = status ? `?status=${status}` : "";
-    apiJson<InquirySummary[]>(`/inquiries${query}`)
-      .then(setInquiries)
+    const params = new URLSearchParams({ page: String(page), size: "10" });
+    if (status) params.set("status", status);
+    apiJson<PageResponse<InquirySummary>>(`/inquiries?${params}`)
+      .then(setResult)
       .catch(() => setError("문의 목록을 불러오지 못했습니다."));
-  }, [authLoading, status]);
+  }, [authLoading, status, page]);
+
+  const inquiries = result?.content ?? null;
 
   return (
     <div>
@@ -44,7 +64,7 @@ export function InquiryListPage() {
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 4 }}>
             <h1 style={{ margin: 0, fontSize: 18, color: "var(--color-text)" }}>문의 목록</h1>
-            <InquiryStatusFilter status={status} onChange={setStatus} />
+            <InquiryStatusFilter status={status} onChange={changeStatus} />
           </div>
           <p style={{ margin: 0, fontSize: 13, color: "var(--color-text-muted)" }}>
             등록된 문의 내용을 클릭하면 자세히 볼 수 있습니다.
@@ -93,6 +113,8 @@ export function InquiryListPage() {
               ))}
             </ul>
           )}
+
+          {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
         </div>
       </div>
       </div>

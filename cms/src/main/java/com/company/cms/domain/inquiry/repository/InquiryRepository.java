@@ -2,6 +2,8 @@ package com.company.cms.domain.inquiry.repository;
 
 import com.company.cms.domain.inquiry.entity.Inquiry;
 import com.company.cms.domain.inquiry.entity.InquiryStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,11 +27,15 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
         """)
     Optional<Inquiry> findByIdWithDetails(@Param("id") Long id);
 
-    @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.status = :status ORDER BY i.createdAt DESC")
-    List<Inquiry> findByStatus(@Param("status") InquiryStatus status);
+    // 목록은 페이지 단위로 읽는다. JOIN FETCH 가 붙은 쿼리는 Spring Data 가 count 쿼리를 자동으로 만들지 못하므로
+    // countQuery 를 따로 준다. 정렬은 Pageable(createdAt DESC)에서 붙는다.
+    @Query(value = "SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.status = :status",
+            countQuery = "SELECT COUNT(i) FROM Inquiry i WHERE i.status = :status")
+    Page<Inquiry> findPageByStatus(@Param("status") InquiryStatus status, Pageable pageable);
 
-    @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser ORDER BY i.createdAt DESC")
-    List<Inquiry> findAllByOrderByCreatedAtDesc();
+    @Query(value = "SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser",
+            countQuery = "SELECT COUNT(i) FROM Inquiry i")
+    Page<Inquiry> findPage(Pageable pageable);
 
     @Query("SELECT i FROM Inquiry i LEFT JOIN FETCH i.assignedUser WHERE i.assignedUser.id = :userId")
     List<Inquiry> findByAssignedUserId(@Param("userId") Long userId);

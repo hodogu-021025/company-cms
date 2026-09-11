@@ -1,10 +1,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiJson } from "../../api/client";
-import type { InquiryStatus, InquirySummary } from "../../api/types";
+import type { InquiryStatus, InquirySummary, PageResponse } from "../../api/types";
 import { Header } from "../../components/Header";
 import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../../data/inquiryStatus";
 import { InquiryStatusFilter } from "../../components/InquiryStatusFilter";
+import { Pagination } from "../../components/Pagination";
+import { pageFromSearch } from "../../lib/paging";
 
 import { LogoLoader } from "../../components/LogoLoader";
 
@@ -26,22 +28,40 @@ export function InquiryAdminListPage() {
   // 어떤 필터로 받아온 결과인지(key)를 함께 저장해, "로딩 중"을 별도 state로 두지 않고
   // 현재 필터와 결과의 key가 다르면 로딩 중으로 본다. 필터를 빠르게 바꿨을 때 늦게 도착한
   // 이전 응답이 새 결과를 덮어쓰는 일도 cancelled 플래그로 막는다.
-  const [result, setResult] = useState<{ key: string; inquiries: InquirySummary[]; error: string | null } | null>(null);
-  const key = status ?? "ALL";
+  const [result, setResult] = useState<{ key: string; data: PageResponse<InquirySummary> | null; error: string | null } | null>(null);
+  // 현재 페이지는 URL(?page=, 1부터)에 둔다. 상세를 봤다가 뒤로 가도 같은 페이지로 돌아온다.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const page = pageFromSearch(searchParams.get("page"));
+  const key = `${status ?? "ALL"}:${page}`;
+
+  const goToPage = (next: number) => {
+    setSearchParams((prev) => {
+      if (next <= 0) prev.delete("page");
+      else prev.set("page", String(next + 1));
+      return prev;
+    });
+    window.scrollTo({ top: 0 });
+  };
+  const changeStatus = (next: InquiryStatus | null) => {
+    setStatus(next);
+    goToPage(0);
+  };
 
   useEffect(() => {
     let cancelled = false;
-    const query = status ? `?status=${status}` : "";
-    apiJson<InquirySummary[]>(`/inquiries${query}`)
-      .then((inquiries) => !cancelled && setResult({ key, inquiries, error: null }))
-      .catch(() => !cancelled && setResult({ key, inquiries: [], error: "문의 목록을 불러오지 못했습니다." }));
+    const params = new URLSearchParams({ page: String(page), size: "10" });
+    if (status) params.set("status", status);
+    apiJson<PageResponse<InquirySummary>>(`/inquiries?${params}`)
+      .then((data) => !cancelled && setResult({ key, data, error: null }))
+      .catch(() => !cancelled && setResult({ key, data: null, error: "문의 목록을 불러오지 못했습니다." }));
     return () => {
       cancelled = true;
     };
-  }, [status, key]);
+  }, [status, page, key]);
 
   const loading = result?.key !== key;
-  const inquiries = result?.inquiries ?? [];
+  const data = result?.data ?? null;
+  const inquiries = data?.content ?? [];
   const error = loading ? null : result?.error;
 
   return (
@@ -50,7 +70,7 @@ export function InquiryAdminListPage() {
       <div style={{ maxWidth: 960, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 24 }}>
           <h1 style={{ margin: 0, color: "var(--color-text)" }}>문의 관리</h1>
-          <InquiryStatusFilter status={status} onChange={setStatus} />
+          <InquiryStatusFilter status={status} onChange={changeStatus} />
         </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
@@ -113,6 +133,8 @@ export function InquiryAdminListPage() {
             </table>
           </div>
         )}
+
+        {!loading && data && <Pagination page={data.page} totalPages={data.totalPages} onChange={goToPage} />}
       </div>
     </div>
   );
