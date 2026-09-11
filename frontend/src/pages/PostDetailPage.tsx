@@ -99,10 +99,21 @@ export function PostDetailPage() {
   }
 
   if (error && !post) {
+    // 삭제된 글이나 없는 글: 빈 화면 대신 안내와 돌아갈 길을 준다
     return (
       <div>
         <Header />
-        <p style={{ margin: 40, color: "var(--color-danger)" }}>{error}</p>
+        <div style={{ maxWidth: 720, margin: "80px auto", padding: "0 24px", textAlign: "center" }}>
+          <p style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 700, color: "var(--color-text)" }}>글을 표시할 수 없습니다</p>
+          <p style={{ margin: "0 0 24px", fontSize: 14, color: "var(--color-text-muted)" }}>{error} 삭제되었거나 주소가 잘못되었을 수 있습니다.</p>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            style={{ padding: "10px 20px", fontSize: 14, fontWeight: 600, borderRadius: 8, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)", color: "var(--color-text)", cursor: "pointer" }}
+          >
+            이전으로
+          </button>
+        </div>
       </div>
     );
   }

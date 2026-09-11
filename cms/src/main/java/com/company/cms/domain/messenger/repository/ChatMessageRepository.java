@@ -21,6 +21,8 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 
+    List<ChatMessage> findAllByNoticePostId(Long noticePostId);
+
     long countByRoomId(Long roomId);
 
     long countByRoomIdAndIdGreaterThan(Long roomId, Long messageId);

@@ -24,8 +24,8 @@ import { IntranetChatPanel } from "./IntranetChatPanel";
 const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 2 };
 const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0 };
 
-function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
-  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary };
+function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null, noticeDeleted = false): ChatMessage {
+  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary, noticeDeleted };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
@@ -93,6 +93,15 @@ describe("IntranetChatPanel", () => {
     expect(within(card).getByText("📢 추석 연휴 근무 안내")).toBeInTheDocument();
     expect(within(card).getByText("연휴 기간 당직 안내입니다")).toBeInTheDocument();
     expect(within(card).getByText(/· 박팀장$/)).toBeInTheDocument();
+  });
+
+  it("삭제된 공지의 카드는 링크 없이 '삭제된 공지'로 남는다", async () => {
+    api.fetchMessages.mockResolvedValue([message(21, "📢 새 공지: 지난 공지", false, 78, "요약", true)]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    expect(await screen.findByText("삭제된 공지입니다")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /지난 공지/ })).toBeNull();
+    expect(screen.queryByText("요약")).toBeNull();
   });
 
   it("새 대화에서 동료를 고르면 1:1 방을 열어 들어간다", async () => {

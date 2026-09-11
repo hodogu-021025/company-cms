@@ -205,7 +205,16 @@ class MessengerControllerTest {
             mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenB))
                     .andExpect(jsonPath("$[?(@.noticePostId == %d)].content".formatted(draftId)).value("📢 새 공지: 추석 연휴 근무 안내"))
                     .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(publishedId)).value("지하 2층은 9월 말까지 공사"))
-                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(draftId)).value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(draftId)).value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeDeleted".formatted(publishedId)).value(false));
+
+            // 공지를 지우면 알림 카드는 남되 "삭제된 공지"로 표시된다
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/posts/" + publishedId)
+                            .header("Authorization", "Bearer " + tokenA))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeDeleted".formatted(publishedId)).value(true))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeDeleted".formatted(draftId)).value(false));
         } finally {
             for (Long postId : new Long[] {draftId, publishedId}) {
                 if (postId == null) continue;

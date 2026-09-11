@@ -5,6 +5,7 @@ import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.post.repository.CategoryRepository;
 import com.company.cms.domain.post.repository.PostRepository;
@@ -192,6 +193,10 @@ public class PostService {
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
         post.softDelete();
+        // 채팅에 올라간 공지 알림이 빈 화면으로 이어지지 않도록 "삭제된 공지"로 바꾸게 한다
+        if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
+            eventPublisher.publishEvent(new NoticeDeletedEvent(post.getId()));
+        }
     }
 
     @Transactional

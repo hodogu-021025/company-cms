@@ -29,6 +29,8 @@ export interface ChatMessage {
   // 공지 알림 메시지면 공지 글 id 와 요약 (제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다)
   noticePostId: number | null;
   noticeSummary: string | null;
+  // 공지가 삭제되면 true (카드는 남되 링크 없이 "삭제된 공지"로 표시)
+  noticeDeleted: boolean;
 }
 
 export interface ChatUser {

@@ -11,6 +11,7 @@ import com.company.cms.domain.messenger.entity.ChatRoomType;
 import com.company.cms.domain.messenger.repository.ChatMessageRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomMemberRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomRepository;
+import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
@@ -133,6 +134,12 @@ public class MessengerService {
         ChatMessage message = messageRepository.save(ChatMessage.notice(company, author, event.postId(), event.title(), event.summary()));
         memberRepository.findById(new ChatRoomMemberId(company.getId(), event.authorId()))
                 .ifPresent(membership -> membership.markReadUpTo(message.getId()));
+    }
+
+    // 공지가 삭제되면 그 알림 카드를 "삭제된 공지"로 바꾼다 (메시지 자체는 남긴다)
+    @EventListener
+    public void retractNotice(NoticeDeletedEvent event) {
+        messageRepository.findAllByNoticePostId(event.postId()).forEach(ChatMessage::markNoticeDeleted);
     }
 
     // 안 읽은 메시지 총합(채팅 버튼 배지). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.
