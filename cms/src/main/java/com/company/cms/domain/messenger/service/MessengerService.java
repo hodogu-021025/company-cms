@@ -21,6 +21,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -45,6 +47,7 @@ public class MessengerService {
 
     // 내 방 목록: 전체 방이 맨 위, 나머지는 마지막 메시지가 최근인 순. 전체 방에는 처음 볼 때 자동으로 참여한다.
     public List<ChatRoomSummary> listRooms(Long userId) {
+        touchLastSeen(userId);
         joinCompanyRoom(userId);
         List<ChatRoomSummary> rooms = new ArrayList<>();
         for (ChatRoomMember membership : memberRepository.findAllByUserId(userId)) {
@@ -87,7 +90,7 @@ public class MessengerService {
                 .filter(user -> user.getStatus() == UserStatus.ACTIVE)
                 .filter(this::isStaff)
                 .sorted(Comparator.comparing(User::getFullName))
-                .map(user -> new ChatUserResponse(user.getId(), user.getFullName(), user.getDepartment()))
+                .map(user -> new ChatUserResponse(user.getId(), user.getFullName(), user.getDepartment(), isOnline(user), user.lastSeenOrLogin()))
                 .toList();
     }
 
@@ -117,10 +120,22 @@ public class MessengerService {
         return ChatMessageResponse.from(message, userId);
     }
 
-    // 안 읽은 메시지 총합(채팅 버튼 배지)
-    @Transactional(readOnly = true)
+    // 안 읽은 메시지 총합(채팅 버튼 배지). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.
     public long unreadTotal(Long userId) {
+        touchLastSeen(userId);
         return memberRepository.findAllByUserId(userId).stream().mapToLong(this::unreadOf).sum();
+    }
+
+    // 이 시간 안에 채팅을 폴링한 사람을 온라인으로 본다 (버튼 배지 폴링 15초, 목록 폴링 5초)
+    private static final Duration ONLINE_WINDOW = Duration.ofMinutes(2);
+
+    private void touchLastSeen(Long userId) {
+        userRepository.touchLastSeen(userId, LocalDateTime.now());
+    }
+
+    private static boolean isOnline(User user) {
+        LocalDateTime seen = user.getLastSeenAt();
+        return seen != null && seen.isAfter(LocalDateTime.now().minus(ONLINE_WINDOW));
     }
 
     private void joinCompanyRoom(Long userId) {
@@ -146,6 +161,8 @@ public class MessengerService {
         ChatRoom room = membership.getRoom();
         String name = room.getName();
         Long otherUserId = null;
+        boolean otherOnline = false;
+        LocalDateTime otherLastSeenAt = null;
         if (room.getType() == ChatRoomType.DIRECT) {
             Optional<User> other = memberRepository.findAllByRoomId(room.getId()).stream()
                     .map(ChatRoomMember::getUser)
@@ -153,10 +170,12 @@ public class MessengerService {
                     .findFirst();
             name = other.map(User::getFullName).orElse("(탈퇴한 사용자)");
             otherUserId = other.map(User::getId).orElse(null);
+            otherOnline = other.map(MessengerService::isOnline).orElse(false);
+            otherLastSeenAt = other.map(User::lastSeenOrLogin).orElse(null);
         }
         Optional<ChatMessage> last = messageRepository.findFirstByRoomIdOrderByIdDesc(room.getId());
         return new ChatRoomSummary(
-                room.getId(), room.getType(), name, otherUserId,
+                room.getId(), room.getType(), name, otherUserId, otherOnline, otherLastSeenAt,
                 last.map(ChatMessage::getContent).orElse(null),
                 last.map(ChatMessage::getSenderName).orElse(null),
                 last.map(ChatMessage::getCreatedAt).orElse(null),

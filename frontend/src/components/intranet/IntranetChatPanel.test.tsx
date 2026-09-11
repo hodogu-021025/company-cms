@@ -20,8 +20,8 @@ vi.mock("../../api/messenger", async (importOriginal) => {
 
 import { IntranetChatPanel } from "./IntranetChatPanel";
 
-const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 2 };
-const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0 };
+const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 2 };
+const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0 };
 
 function message(id: number, content: string, mine: boolean): ChatMessage {
   return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine };
@@ -38,8 +38,11 @@ describe("IntranetChatPanel", () => {
     api.fetchRooms.mockResolvedValue([company, direct]);
     api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
     api.sendMessage.mockImplementation((_roomId: number, content: string) => Promise.resolve(message(11, content, true)));
-    api.fetchChatUsers.mockResolvedValue([{ id: 7, fullName: "김직원", department: "개발팀" }, { id: 8, fullName: "이대리", department: null }]);
-    api.openDirectRoom.mockResolvedValue({ ...direct, id: 3, name: "이대리", otherUserId: 8 });
+    api.fetchChatUsers.mockResolvedValue([
+      { id: 7, fullName: "김직원", department: "개발팀", online: true, lastSeenAt: new Date().toISOString() },
+      { id: 8, fullName: "이대리", department: null, online: false, lastSeenAt: new Date(Date.now() - 3 * 60 * 60000).toISOString() },
+    ]);
+    api.openDirectRoom.mockResolvedValue({ ...direct, id: 3, name: "이대리", otherUserId: 8, otherOnline: false, otherLastSeenAt: new Date(Date.now() - 3 * 60 * 60000).toISOString() });
   });
 
   it("방 목록을 보여주고 안 읽은 총합을 알려 준다", async () => {
@@ -79,11 +82,16 @@ describe("IntranetChatPanel", () => {
     renderPanel();
     await screen.findByRole("button", { name: "전체 대화방 열기" });
     await userEvent.click(screen.getByRole("button", { name: "+ 새 대화" }));
+    // 온라인인 동료는 "온라인", 아닌 동료는 마지막 접속 시각
+    expect(within(screen.getByRole("button", { name: "김직원와 대화" })).getByText("온라인")).toBeInTheDocument();
     const pick = await screen.findByRole("button", { name: "이대리와 대화" });
     expect(within(pick).queryByText("개발팀")).toBeNull();
+    expect(within(pick).getByText("마지막 접속 3시간 전")).toBeInTheDocument();
     await userEvent.click(pick);
     expect(api.openDirectRoom).toHaveBeenCalledWith(8);
     expect(await screen.findByRole("button", { name: "대화 목록으로" })).toBeInTheDocument();
     expect(api.fetchMessages).toHaveBeenCalledWith(3);
+    // 방 머리에도 상대의 접속 상태가 보인다
+    expect(screen.getByText("마지막 접속 3시간 전")).toBeInTheDocument();
   });
 });

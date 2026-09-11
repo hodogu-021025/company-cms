@@ -82,6 +82,9 @@ class MessengerControllerTest {
         mockMvc.perform(get("/api/intranet/chat/users").header("Authorization", "Bearer " + tokenA))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(employeeA.getId())).doesNotExist())
                 .andExpect(jsonPath("$[?(@.id == %d)].fullName".formatted(employeeB.getId())).value(employeeB.getFullName()))
+                // B 는 아직 채팅을 연 적이 없다: 오프라인이고 마지막 접속은 로그인 시각으로 대신 보인다
+                .andExpect(jsonPath("$[?(@.id == %d)].online".formatted(employeeB.getId())).value(false))
+                .andExpect(jsonPath("$[?(@.id == %d)].lastSeenAt".formatted(employeeB.getId())).isNotEmpty())
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(member.getId())).doesNotExist());
 
         // A 가 B 와 1:1 방을 연다. 두 번 열어도 같은 방
@@ -116,6 +119,13 @@ class MessengerControllerTest {
                 .andExpect(jsonPath("$[0].mine").value(false));
         mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
                 .andExpect(jsonPath("$.unread").value(0));
+
+        // B 가 방금 채팅을 폴링했으므로 A 가 보는 상대 목록과 1:1 방에서 B 는 온라인이다
+        mockMvc.perform(get("/api/intranet/chat/users").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.id == %d)].online".formatted(employeeB.getId())).value(true));
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.id == %d)].otherOnline".formatted(roomId)).value(true))
+                .andExpect(jsonPath("$[?(@.id == %d)].otherLastSeenAt".formatted(roomId)).isNotEmpty());
 
         // 폴링: 마지막 id 뒤에는 아직 아무것도 없다
         mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").param("after", String.valueOf(messageId))

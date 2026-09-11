@@ -6,6 +6,7 @@ import {
   fetchMessages,
   fetchRooms,
   formatMessageTime,
+  formatPresence,
   openDirectRoom,
   sendMessage,
   type ChatMessage,
@@ -138,10 +139,13 @@ export function IntranetChatPanel({
           ) : (
             users.map((user) => (
               <button key={user.id} type="button" onClick={() => void pickUser(user)} style={listButton} aria-label={`${user.fullName}와 대화`}>
-                <Avatar name={user.fullName} />
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 14, fontWeight: 600 }}>{user.fullName}</span>
-                  {user.department && <span style={mutedText}>{user.department}</span>}
+                <Avatar name={user.fullName} online={user.online} />
+                <span style={{ minWidth: 0, flex: 1 }}>
+                  <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
+                    <span style={{ fontSize: 14, fontWeight: 600 }}>{user.fullName}</span>
+                    {user.department && <span style={mutedText}>{user.department}</span>}
+                  </span>
+                  <PresenceText online={user.online} lastSeenAt={user.lastSeenAt} />
                 </span>
               </button>
             ))
@@ -245,9 +249,11 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
         <button type="button" onClick={onBack} aria-label="대화 목록으로" style={iconButton}>
           ‹
         </button>
-        <Avatar name={room.type === "COMPANY" ? "전" : room.name} highlight={room.type === "COMPANY"} small />
-        <strong style={{ fontSize: 14, color: "var(--color-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room.name}</strong>
-        {room.type === "COMPANY" && <span style={mutedText}>직원 전체</span>}
+        <Avatar name={room.type === "COMPANY" ? "전" : room.name} highlight={room.type === "COMPANY"} online={room.otherOnline} small />
+        <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <strong style={{ fontSize: 14, color: "var(--color-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room.name}</strong>
+          {room.type === "COMPANY" ? <span style={mutedText}>직원 전체</span> : <PresenceText online={room.otherOnline} lastSeenAt={room.otherLastSeenAt} />}
+        </span>
       </div>
 
       <div ref={listRef} style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: 12, display: "flex", flexDirection: "column", gap: 8 }} aria-live="polite">
@@ -327,26 +333,51 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
   );
 }
 
-function Avatar({ name, highlight = false, small = false }: { name: string; highlight?: boolean; small?: boolean }) {
+// 온라인이면 초록 점, 아니면 회색 글자로 마지막 접속
+function PresenceText({ online, lastSeenAt }: { online: boolean; lastSeenAt: string | null }) {
+  return (
+    <span style={{ ...mutedText, display: "flex", alignItems: "center", gap: 4, color: online ? "#16a34a" : "var(--color-text-muted)" }}>
+      {online && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", backgroundColor: "#22c55e" }} />}
+      {formatPresence(online, lastSeenAt)}
+    </span>
+  );
+}
+
+function Avatar({ name, highlight = false, online = false, small = false }: { name: string; highlight?: boolean; online?: boolean; small?: boolean }) {
   const size = small ? 26 : 34;
   return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        flexShrink: 0,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: small ? 12 : 14,
-        fontWeight: 700,
-        color: highlight ? "var(--color-primary-text)" : "var(--color-text)",
-        backgroundColor: highlight ? "var(--color-primary)" : "var(--color-button-bg)",
-      }}
-    >
-      {initials(name)}
+    <span aria-hidden="true" style={{ position: "relative", flexShrink: 0, width: size, height: size }}>
+      <span
+        style={{
+          width: size,
+          height: size,
+          borderRadius: "50%",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: small ? 12 : 14,
+          fontWeight: 700,
+          color: highlight ? "var(--color-primary-text)" : "var(--color-text)",
+          backgroundColor: highlight ? "var(--color-primary)" : "var(--color-button-bg)",
+        }}
+      >
+        {initials(name)}
+      </span>
+      {/* 온라인 표시: 아바타 오른쪽 아래 초록 점 */}
+      {online && (
+        <span
+          style={{
+            position: "absolute",
+            right: -1,
+            bottom: -1,
+            width: small ? 9 : 11,
+            height: small ? 9 : 11,
+            borderRadius: "50%",
+            backgroundColor: "#22c55e",
+            border: "2px solid var(--color-surface)",
+          }}
+        />
+      )}
     </span>
   );
 }

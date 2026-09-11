@@ -61,6 +61,15 @@ public class User extends BaseTimeEntity {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    // 인트라넷 채팅을 마지막으로 폴링한 시각(온라인 표시용). UserRepository.touchLastSeen 이 갱신한다.
+    @Column(name = "last_seen_at")
+    private LocalDateTime lastSeenAt;
+
+    // 마지막 접속 시각: 채팅 폴링 기록이 없으면 마지막 로그인 시각으로 대신한다
+    public LocalDateTime lastSeenOrLogin() {
+        return lastSeenAt != null ? lastSeenAt : lastLoginAt;
+    }
+
     // 이 시각 이전에 발급된 리프레시 토큰은 AuthService.refresh()에서 거부된다.
     // JWT는 무상태라 개별 토큰을 서버가 직접 폐기할 수 없으므로, 비밀번호 변경 시각을 기준으로
     // 그보다 오래된 토큰을 일괄 무효화하는 방식으로 "비밀번호 변경 시 기존 세션 종료"를 구현한다.
