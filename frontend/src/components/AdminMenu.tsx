@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-
-const ITEMS = [
-  { label: "문의 관리", to: "/admin/inquiries" },
-  { label: "계정 관리", to: "/admin/users" },
-  { label: "챗봇 관리", to: "/admin/chat-questions" },
-];
+import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath } from "../data/navMenus";
 
 // 관리자 전용 헤더 드롭다운 "관리 ▾". 클릭이나 호버로 열리고, 바깥 클릭·Esc·항목 선택 시 닫힌다.
+// 인트라넷 안에서는 /intranet/admin/... 으로 보내 인트라넷 모드를 유지한다.
 export function AdminMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
-  const active = ITEMS.some((item) => pathname.startsWith(item.to));
+  const intranet = isIntranetPath(pathname);
+  const active = ADMIN_MENUS.some((item) => isAdminPathActive(pathname, item.to));
 
   useEffect(() => {
     if (!open) return;
@@ -77,12 +74,12 @@ export function AdminMenu() {
               overflow: "hidden",
             }}
           >
-            {ITEMS.map((item) => {
-              const current = pathname.startsWith(item.to);
+            {ADMIN_MENUS.map((item) => {
+              const current = isAdminPathActive(pathname, item.to);
               return (
                 <Link
                   key={item.to}
-                  to={item.to}
+                  to={adminPath(item.to, intranet)}
                   role="menuitem"
                   onClick={() => setOpen(false)}
                   onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}

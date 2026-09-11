@@ -136,6 +136,10 @@ function App() {
                   </RequireAdmin>
                 }
               />
+              {/* 인트라넷 안에서 연 관리 페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
+              <Route path="/intranet/admin/users" element={<RequireAdmin><UserAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/inquiries" element={<RequireAdmin><InquiryAdminListPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/chat-questions" element={<RequireAdmin><ChatQuestionAdminPage /></RequireAdmin>} />
             </Routes>
           </Suspense>
           </div>

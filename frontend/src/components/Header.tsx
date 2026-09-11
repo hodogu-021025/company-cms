@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
 import { LogoLoader } from "./LogoLoader";
-import { INTRANET_MENUS, NAV_MENUS, isIntranetPath } from "../data/navMenus";
+import { ADMIN_MENUS, INTRANET_MENUS, NAV_MENUS, adminPath, isIntranetPath } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
 import intranetTitle from "../image/intranet_title.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
@@ -501,19 +501,12 @@ export function Header() {
 
           {user ? (
             <>
-              {isAdmin(user) && (
-                <>
-                  <Link to="/admin/inquiries" onClick={closeMobileMenu} style={mobileLinkStyle}>
-                    문의 관리
+              {isAdmin(user) &&
+                ADMIN_MENUS.map((item) => (
+                  <Link key={item.to} to={adminPath(item.to, intranet)} onClick={closeMobileMenu} style={mobileLinkStyle}>
+                    {item.label}
                   </Link>
-                  <Link to="/admin/users" onClick={closeMobileMenu} style={mobileLinkStyle}>
-                    계정 관리
-                  </Link>
-                  <Link to="/admin/chat-questions" onClick={closeMobileMenu} style={mobileLinkStyle}>
-                    챗봇 관리
-                  </Link>
-                </>
-              )}
+                ))}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
                 <span style={{ fontSize: "15px", color: "var(--color-text)", fontWeight: 600 }}>
                   {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}

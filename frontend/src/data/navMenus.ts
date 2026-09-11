@@ -88,3 +88,20 @@ export const INTRANET_MENUS: NavMenu[] = [
 export function isIntranetPath(pathname: string): boolean {
   return pathname === "/intranet" || pathname.startsWith("/intranet/") || pathname === "/board" || pathname.startsWith("/board/");
 }
+
+// 관리자 메뉴("관리 ▾" 드롭다운과 모바일 목록). 같은 페이지가 /admin/... 과 /intranet/admin/... 두 경로에
+// 걸려 있어서, 인트라넷에서 관리 메뉴를 열어도 인트라넷 헤더가 유지된다.
+export const ADMIN_MENUS: NavSubLink[] = [
+  { label: "문의 관리", to: "/admin/inquiries" },
+  { label: "계정 관리", to: "/admin/users" },
+  { label: "챗봇 관리", to: "/admin/chat-questions" },
+];
+
+export function adminPath(to: string, intranet: boolean): string {
+  return intranet ? `/intranet${to}` : to;
+}
+
+// 현재 경로가 이 관리 메뉴 항목(어느 모드든)에 해당하는지
+export function isAdminPathActive(pathname: string, to: string): boolean {
+  return [to, `/intranet${to}`].some((path) => pathname === path || pathname.startsWith(`${path}/`));
+}

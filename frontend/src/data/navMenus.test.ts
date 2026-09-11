@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath } from "./navMenus";
+
+describe("관리 메뉴 경로", () => {
+  it("인트라넷 안에서는 /intranet 아래 경로로, 밖에서는 원래 경로로 간다", () => {
+    expect(adminPath("/admin/users", true)).toBe("/intranet/admin/users");
+    expect(adminPath("/admin/users", false)).toBe("/admin/users");
+  });
+
+  it("인트라넷 관리 경로도 인트라넷 화면으로 인식된다", () => {
+    for (const item of ADMIN_MENUS) {
+      expect(isIntranetPath(adminPath(item.to, true))).toBe(true);
+      expect(isIntranetPath(adminPath(item.to, false))).toBe(false);
+    }
+  });
+
+  it("현재 경로가 어느 모드의 관리 메뉴든 활성으로 본다", () => {
+    expect(isAdminPathActive("/admin/users", "/admin/users")).toBe(true);
+    expect(isAdminPathActive("/intranet/admin/users", "/admin/users")).toBe(true);
+    expect(isAdminPathActive("/intranet/admin/users-x", "/admin/users")).toBe(false);
+    expect(isAdminPathActive("/admin/inquiries", "/admin/users")).toBe(false);
+  });
+});
