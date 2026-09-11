@@ -47,6 +47,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/chat/rules").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        // 인트라넷(일정 등)은 직원·관리자만
+                        .requestMatchers("/api/intranet/**").hasAnyRole("EMPLOYEE", "ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex
