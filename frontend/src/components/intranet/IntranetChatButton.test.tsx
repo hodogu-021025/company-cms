@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
+vi.mock("../LogoLoader", () => ({ LogoLoader: () => null }));
+
 // 채팅 API 는 여기서 검사하지 않는다 (패널은 IntranetChatPanel.test 에서)
 const api = vi.hoisted(() => ({ fetchUnreadCount: vi.fn(), fetchRooms: vi.fn() }));
 vi.mock("../../api/messenger", async (importOriginal) => {

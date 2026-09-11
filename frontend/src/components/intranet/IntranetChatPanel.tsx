@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
+import { LogoLoader } from "../LogoLoader";
 import {
   fetchChatUsers,
   fetchMessages,
@@ -131,7 +132,7 @@ export function IntranetChatPanel({
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         {picking ? (
           users === null ? (
-            <p style={{ ...mutedText, padding: 14 }}>불러오는 중…</p>
+            <LogoLoader size={28} style={{ padding: "28px 0" }} />
           ) : users.length === 0 ? (
             <p style={{ ...mutedText, padding: 14 }}>대화할 수 있는 동료가 없습니다.</p>
           ) : (
@@ -146,7 +147,7 @@ export function IntranetChatPanel({
             ))
           )
         ) : rooms === null ? (
-          <p style={{ ...mutedText, padding: 14 }}>불러오는 중…</p>
+          <LogoLoader size={28} style={{ padding: "28px 0" }} />
         ) : (
           rooms.map((room) => (
             <button key={room.id} type="button" onClick={() => setOpenRoom(room)} style={listButton} aria-label={`${room.name} 대화방 열기`}>
@@ -250,7 +251,7 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
       </div>
 
       <div ref={listRef} style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: 12, display: "flex", flexDirection: "column", gap: 8 }} aria-live="polite">
-        {messages === null && !error && <p style={{ ...mutedText, textAlign: "center" }}>불러오는 중…</p>}
+        {messages === null && !error && <LogoLoader size={28} style={{ padding: "28px 0" }} />}
         {messages !== null && messages.length === 0 && <p style={{ ...mutedText, textAlign: "center" }}>첫 메시지를 보내 보세요.</p>}
         {messages?.map((message, index) => {
           const previous = messages[index - 1];

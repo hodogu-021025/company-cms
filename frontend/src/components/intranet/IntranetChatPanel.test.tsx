@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, ChatRoomSummary } from "../../api/messenger";
 
+vi.mock("../LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
+
 const api = vi.hoisted(() => ({
   fetchRooms: vi.fn(),
   openDirectRoom: vi.fn(),
@@ -43,6 +45,8 @@ describe("IntranetChatPanel", () => {
   it("방 목록을 보여주고 안 읽은 총합을 알려 준다", async () => {
     const onUnread = vi.fn();
     renderPanel(onUnread);
+    // 목록이 오기 전에는 글자 대신 로딩 아이콘
+    expect(screen.getByRole("status", { name: "불러오는 중" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "김직원 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByText("박팀장: 회의 10시")).toBeInTheDocument();
