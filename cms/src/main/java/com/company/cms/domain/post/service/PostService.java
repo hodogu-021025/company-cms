@@ -5,12 +5,14 @@ import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.post.repository.CategoryRepository;
 import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -33,9 +35,13 @@ public class PostService {
     private static final int MAX_PAGE_SIZE = 50;
     private static final int PINNED_LIMIT = 5;
 
+    // 공지사항 카테고리(프론트 api/notices.ts 의 NOTICE_CATEGORY_SLUG 와 같은 값)
+    public static final String NOTICE_CATEGORY_SLUG = "notice";
+
     private final PostRepository postRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public Long createPost(Long authorId, Long categoryId, String title, String content, String summary, PostStatus status) {
@@ -53,7 +59,9 @@ public class PostService {
                 .status(status)
                 .build();
 
-        return postRepository.save(post).getId();
+        Post saved = postRepository.save(post);
+        if (status == PostStatus.PUBLISHED) announceIfNotice(saved);
+        return saved.getId();
     }
 
     @Transactional
@@ -62,7 +70,17 @@ public class PostService {
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
+        boolean wasPublished = post.getStatus() == PostStatus.PUBLISHED;
         post.publish();
+        // 임시저장 → 게시로 바뀐 순간에만 알린다 (이미 게시된 글을 다시 눌러도 알림이 중복되지 않게)
+        if (!wasPublished) announceIfNotice(post);
+    }
+
+    // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다
+    private void announceIfNotice(Post post) {
+        if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
+            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), post.getTitle()));
+        }
     }
 
     @Transactional

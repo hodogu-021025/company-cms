@@ -1,7 +1,13 @@
 package com.company.cms;
 
 import com.company.cms.domain.messenger.entity.ChatRoom;
+import com.company.cms.domain.messenger.repository.ChatMessageRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomRepository;
+import com.company.cms.domain.post.entity.Category;
+import com.company.cms.domain.post.entity.CategoryAccessLevel;
+import com.company.cms.domain.post.repository.CategoryRepository;
+import com.company.cms.domain.post.repository.PostRepository;
+import com.company.cms.domain.post.service.PostService;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
@@ -44,6 +50,12 @@ class MessengerControllerTest {
     private UserRoleRepository userRoleRepository;
     @Autowired
     private ChatRoomRepository roomRepository;
+    @Autowired
+    private ChatMessageRepository messageRepository;
+    @Autowired
+    private CategoryRepository categoryRepository;
+    @Autowired
+    private PostRepository postRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
 
@@ -135,6 +147,72 @@ class MessengerControllerTest {
         // 참여하지 않은 사람은 방을 볼 수 없다 (회원은 애초에 인트라넷 API 가 막힌다)
         mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + login(member.getUsername())))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 공지사항이_게시되면_전체_방에_알림_메시지가_올라가고_작성자_외에는_안_읽음으로_잡힌다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        // 두 사람 다 전체 방에 들어가 있는 상태에서 시작 (안 읽은 수가 0)
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA));
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenB));
+
+        // 공지사항 카테고리(slug=notice)는 개발 DB 에 있을 수도, 없을 수도 있다
+        boolean createdCategory = categoryRepository.findBySlug(PostService.NOTICE_CATEGORY_SLUG).isEmpty();
+        Category notice = categoryRepository.findBySlug(PostService.NOTICE_CATEGORY_SLUG)
+                .orElseGet(() -> categoryRepository.save(Category.builder().name("공지사항").slug(PostService.NOTICE_CATEGORY_SLUG).accessLevel(CategoryAccessLevel.PUBLIC).sortOrder(0).build()));
+        Long draftId = null;
+        Long publishedId = null;
+        try {
+            // 임시저장으로 만들면 알림이 없고, 게시하는 순간 올라간다
+            MvcResult draft = mockMvc.perform(post("/api/posts")
+                            .header("Authorization", "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\": %d, \"title\": \"추석 연휴 근무 안내\", \"content\": \"내용\", \"summary\": null, \"status\": \"DRAFT\"}".formatted(notice.getId())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            draftId = objectMapper.readTree(draft.getResponse().getContentAsString()).get("postId").asLong();
+            mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$.unread").value(0));
+
+            mockMvc.perform(post("/api/posts/" + draftId + "/publish").header("Authorization", "Bearer " + tokenA))
+                    .andExpect(status().isNoContent());
+            // 다시 게시해도 알림은 한 번뿐
+            mockMvc.perform(post("/api/posts/" + draftId + "/publish").header("Authorization", "Bearer " + tokenA))
+                    .andExpect(status().isNoContent());
+
+            // 바로 게시로 만든 공지도 알림이 올라간다
+            MvcResult published = mockMvc.perform(post("/api/posts")
+                            .header("Authorization", "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"categoryId\": %d, \"title\": \"주차장 이용 안내\", \"content\": \"내용\", \"summary\": null, \"status\": \"PUBLISHED\"}".formatted(notice.getId())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            publishedId = objectMapper.readTree(published.getResponse().getContentAsString()).get("postId").asLong();
+
+            // B 에게는 안 읽은 알림 2건, 작성자 A 에게는 0건
+            mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$.unread").value(2));
+            mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenA))
+                    .andExpect(jsonPath("$.unread").value(0));
+
+            // 전체 방 마지막 메시지가 공지 알림이고, 메시지에는 공지 글 id 가 실려 있다
+            mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$[0].type").value("COMPANY"))
+                    .andExpect(jsonPath("$[0].lastMessage").value("📢 새 공지: 주차장 이용 안내"))
+                    .andExpect(jsonPath("$[0].lastSenderName").value(employeeA.getFullName()));
+            long companyRoomId = roomRepository.findFirstByType(com.company.cms.domain.messenger.entity.ChatRoomType.COMPANY).orElseThrow().getId();
+            mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].content".formatted(draftId)).value("📢 새 공지: 추석 연휴 근무 안내"))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)]".formatted(publishedId)).exists());
+        } finally {
+            for (Long postId : new Long[] {draftId, publishedId}) {
+                if (postId == null) continue;
+                messageRepository.deleteAll(messageRepository.findAll().stream().filter(m -> postId.equals(m.getNoticePostId())).toList());
+                postRepository.deleteById(postId);
+            }
+            if (createdCategory) categoryRepository.delete(notice);
+        }
     }
 
     @Test

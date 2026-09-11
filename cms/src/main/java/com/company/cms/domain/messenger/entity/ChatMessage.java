@@ -44,11 +44,22 @@ public class ChatMessage extends BaseTimeEntity {
     @Column(name = "content", length = MAX_LENGTH, nullable = false)
     private String content;
 
+    // 공지 알림 메시지면 그 공지 글 id, 일반 메시지면 null
+    @Column(name = "notice_post_id")
+    private Long noticePostId;
+
     public ChatMessage(ChatRoom room, User sender, String content) {
         this.room = room;
         this.sender = sender;
         this.senderName = sender.getFullName();
         this.content = content;
+    }
+
+    // 공지 게시 알림. 본문에도 제목을 넣어 방 목록 미리보기에서 바로 보이게 한다
+    public static ChatMessage notice(ChatRoom room, User author, Long postId, String title) {
+        ChatMessage message = new ChatMessage(room, author, "📢 새 공지: " + title);
+        message.noticePostId = postId;
+        return message;
     }
 
     public Long senderIdOrNull() {

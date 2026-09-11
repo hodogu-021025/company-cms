@@ -11,11 +11,13 @@ import com.company.cms.domain.messenger.entity.ChatRoomType;
 import com.company.cms.domain.messenger.repository.ChatMessageRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomMemberRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomRepository;
+import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -118,6 +120,19 @@ public class MessengerService {
         ChatMessage message = messageRepository.save(new ChatMessage(membership.getRoom(), findUser(userId), content.strip()));
         membership.markReadUpTo(message.getId());
         return ChatMessageResponse.from(message, userId);
+    }
+
+    // 공지사항이 게시되면 전체 방에 알림 메시지를 올린다. 작성자 본인은 읽은 것으로 두고, 다른 직원에게는
+    // 안 읽은 메시지로 잡혀 채팅 버튼 배지가 뜬다. PostService 가 같은 트랜잭션 안에서 이벤트를 발행한다.
+    @EventListener
+    public void announceNotice(NoticePublishedEvent event) {
+        ChatRoom company = roomRepository.findFirstByType(ChatRoomType.COMPANY)
+                .orElseThrow(() -> new IllegalStateException("전체 대화방이 없습니다."));
+        User author = findUser(event.authorId());
+        joinCompanyRoom(event.authorId());
+        ChatMessage message = messageRepository.save(ChatMessage.notice(company, author, event.postId(), event.title()));
+        memberRepository.findById(new ChatRoomMemberId(company.getId(), event.authorId()))
+                .ifPresent(membership -> membership.markReadUpTo(message.getId()));
     }
 
     // 안 읽은 메시지 총합(채팅 버튼 배지). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.

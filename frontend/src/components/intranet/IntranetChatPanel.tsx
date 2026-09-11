@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { LogoLoader } from "../LogoLoader";
 import {
@@ -262,6 +263,35 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
         {messages?.map((message, index) => {
           const previous = messages[index - 1];
           const showName = !message.mine && (!previous || previous.senderId !== message.senderId);
+          if (message.noticePostId !== null) {
+            // 공지 게시 알림: 누가 보냈든 가운데 카드로, 공지 상세(인트라넷 경로)로 이어진다
+            return (
+              <div key={message.id} style={{ display: "flex", justifyContent: "center", padding: "4px 0" }}>
+                <Link
+                  to={`/board/${message.noticePostId}`}
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 4,
+                    maxWidth: 260,
+                    padding: "10px 14px",
+                    borderRadius: 12,
+                    border: "1px solid var(--color-primary)",
+                    backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
+                    color: "var(--color-text)",
+                    textDecoration: "none",
+                  }}
+                >
+                  <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>📢 새 공지 · {message.senderName}</span>
+                  <span style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.4 }}>{message.content.replace(/^📢 새 공지: /, "")}</span>
+                  <span style={{ ...mutedText, display: "flex", justifyContent: "space-between" }}>
+                    <span>공지 보기 →</span>
+                    <span>{formatMessageTime(message.createdAt)}</span>
+                  </span>
+                </Link>
+              </div>
+            );
+          }
           return (
             <div key={message.id} style={{ display: "flex", flexDirection: "column", alignItems: message.mine ? "flex-end" : "flex-start", gap: 2 }}>
               {showName && <span style={{ ...mutedText, marginLeft: 4 }}>{message.senderName}</span>}
