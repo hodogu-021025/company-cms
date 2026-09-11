@@ -141,7 +141,6 @@ export function SchedulePage() {
               {SCHEDULE_TYPE_LABEL[type]}
             </span>
           ))}
-          <span style={{ marginLeft: "auto" }}>날짜를 누르면 그 날의 시간표가 열립니다</span>
         </div>
 
         {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
