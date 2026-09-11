@@ -336,9 +336,13 @@ function DayEditor({
     setHoverHour(null);
     setDraft({ startHour: from, endHour: to + 1, schedule: null });
   }
-  // 범위를 고르는 중에 커서가 올라간 슬롯까지 미리 칠해 준다
-  const previewFrom = pendingStart === null ? null : Math.min(pendingStart, hoverHour ?? pendingStart);
-  const previewTo = pendingStart === null ? null : Math.max(pendingStart, hoverHour ?? pendingStart);
+  // 범위를 고르는 중에는 커서가 올라간 슬롯까지, 입력칸이 열린 뒤에는 폼에 적힌 시간 범위를 회색으로 칠해 준다.
+  // 입력칸에서 시작·종료 시간을 바꾸면 onRangeChange 로 draft 가 따라와 칠해진 범위도 같이 움직인다.
+  const highlightFrom = pendingStart !== null ? Math.min(pendingStart, hoverHour ?? pendingStart) : draft ? draft.startHour : null;
+  const highlightTo = pendingStart !== null ? Math.max(pendingStart, hoverHour ?? pendingStart) : draft ? draft.endHour - 1 : null;
+  const inHighlight = (h: number) => highlightFrom !== null && highlightTo !== null && h >= highlightFrom && h <= highlightTo;
+  // 시작 칸은 조금 더 진하게
+  const highlightStart = pendingStart ?? (draft ? draft.startHour : null);
 
   // 같은 시간대의 일정이 겹치면 옆 칸(lane)으로 비켜 놓는다
   const laned = useMemo(() => {
@@ -424,7 +428,7 @@ function DayEditor({
       >
         {/* 왼쪽 시간 칸도 눌러서 범위를 잡을 수 있다. 이미 일정 블록이 덮고 있는 시간대에 새 일정을 겹쳐 넣을 때 쓴다 */}
         {HOURS.map((h) => {
-          const inPreview = previewFrom !== null && previewTo !== null && h >= previewFrom && h <= previewTo;
+          const inPreview = inHighlight(h);
           return (
             <button
               key={`t${h}`}
@@ -447,7 +451,7 @@ function DayEditor({
                 border: "none",
                 borderTop: h === 0 ? "none" : "1px solid var(--color-border)",
                 borderRight: "1px solid var(--color-border)",
-                backgroundColor: inPreview ? (pendingStart === h ? "var(--color-button-bg-hover)" : "var(--color-button-bg)") : "transparent",
+                backgroundColor: inPreview ? (highlightStart === h ? "var(--color-button-bg-hover)" : "var(--color-button-bg)") : "transparent",
                 cursor: "pointer",
                 fontFamily: "inherit",
               }}
@@ -457,7 +461,7 @@ function DayEditor({
           );
         })}
         {HOURS.map((h) => {
-          const inPreview = previewFrom !== null && previewTo !== null && h >= previewFrom && h <= previewTo;
+          const inPreview = inHighlight(h);
           return (
             <button
               key={`s${h}`}
@@ -474,7 +478,7 @@ function DayEditor({
                 border: "none",
                 borderTop: h === 0 ? "none" : "1px solid var(--color-border)",
                 // 선택 중인 칸은 회색으로 칠한다 (시작 칸은 조금 더 진하게). 종류는 입력칸에서 정한다
-                backgroundColor: inPreview ? (pendingStart === h ? "var(--color-button-bg-hover)" : "var(--color-button-bg)") : "transparent",
+                backgroundColor: inPreview ? (highlightStart === h ? "var(--color-button-bg-hover)" : "var(--color-button-bg)") : "transparent",
                 cursor: "pointer",
               }}
             />
@@ -527,6 +531,7 @@ function DayEditor({
           }}
           onCancel={() => setDraft(null)}
           onDelete={handleDelete}
+          onRangeChange={(startHour, endHour) => setDraft((current) => (current ? { ...current, startHour, endHour } : current))}
         />
       )}
     </div>
@@ -543,6 +548,7 @@ function ScheduleForm({
   onSaved,
   onCancel,
   onDelete,
+  onRangeChange,
 }: {
   dateKey: string;
   startHour: number;
@@ -553,6 +559,8 @@ function ScheduleForm({
   onSaved: () => void;
   onCancel: () => void;
   onDelete: (schedule: Schedule) => void;
+  // 폼에서 시작·종료 시간을 바꿀 때 시간표의 회색 표시를 맞추기 위해 알려 준다
+  onRangeChange?: (startHour: number, endHour: number) => void;
 }) {
   const readOnly = schedule !== null && !schedule.editable;
   const [title, setTitle] = useState(schedule?.title ?? "");
@@ -591,13 +599,35 @@ function ScheduleForm({
             </option>
           ))}
         </select>
-        <select value={startHour} onChange={(e) => { const v = Number(e.target.value); setStartHour(v); if (endHour <= v) setEndHour(v + 1); }} disabled={readOnly} style={selectStyle} aria-label="시작 시간">
+        <select
+          value={startHour}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            const nextEnd = endHour <= v ? v + 1 : endHour;
+            setStartHour(v);
+            setEndHour(nextEnd);
+            onRangeChange?.(v, nextEnd);
+          }}
+          disabled={readOnly}
+          style={selectStyle}
+          aria-label="시작 시간"
+        >
           {HOURS.map((h) => (
             <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
           ))}
         </select>
         <span style={{ color: "var(--color-text-muted)" }}>~</span>
-        <select value={endHour} onChange={(e) => setEndHour(Number(e.target.value))} disabled={readOnly} style={selectStyle} aria-label="종료 시간">
+        <select
+          value={endHour}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            setEndHour(v);
+            onRangeChange?.(startHour, v);
+          }}
+          disabled={readOnly}
+          style={selectStyle}
+          aria-label="종료 시간"
+        >
           {HOURS.filter((h) => h > startHour).concat(24).map((h) => (
             <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
           ))}

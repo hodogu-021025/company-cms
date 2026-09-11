@@ -73,6 +73,14 @@ describe("SchedulePage", () => {
     const form = screen.getByText("새 일정").closest("form")!;
     expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("9");
     expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("12");
+
+    // 폼이 열린 동안 고른 9~11시 칸(과 왼쪽 시간 칸)은 회색으로 남고, 그 밖은 아니다
+    const picked = () => screen.getAllByRole("button", { name: /시에 일정 추가|시간 칸에서 일정 추가/ }).filter((b) => b.classList.contains("is-picking"));
+    expect(picked().map((b) => b.getAttribute("aria-label"))).toEqual(["9시 시간 칸에서 일정 추가", "10시 시간 칸에서 일정 추가", "11시 시간 칸에서 일정 추가", "9시에 일정 추가", "10시에 일정 추가", "11시에 일정 추가"]);
+    // 폼에서 종료 시간을 14:00 로 바꾸면 회색 범위도 9~13시로 늘어난다
+    await userEvent.selectOptions(within(form).getByLabelText("종료 시간"), "14");
+    expect(picked()).toHaveLength(10);
+    await userEvent.selectOptions(within(form).getByLabelText("종료 시간"), "12");
     const typeSelect = within(form).getByLabelText("일정 종류") as HTMLSelectElement;
     expect([...typeSelect.options].map((o) => o.textContent)).toEqual(["개인일정", "팀일정", "회사일정"]);
     await userEvent.selectOptions(typeSelect, "PERSONAL");
