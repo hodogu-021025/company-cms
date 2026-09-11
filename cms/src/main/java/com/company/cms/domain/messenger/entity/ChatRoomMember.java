@@ -19,6 +19,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 
 // 방 참여자. lastReadMessageId 이후의 메시지가 "안 읽은" 메시지다.
+// 새 참여 기록은 ChatRoomMemberRepository.insertIgnore 로만 만든다 (겹치는 요청에도 한 번만, 원격 DB 왕복 한 번으로).
 @Entity
 @Table(name = "chat_room_members")
 @Getter
@@ -45,12 +46,6 @@ public class ChatRoomMember {
     @CreatedDate
     @Column(name = "joined_at", nullable = false, updatable = false)
     private LocalDateTime joinedAt;
-
-    public ChatRoomMember(ChatRoom room, User user) {
-        this.id = new ChatRoomMemberId(room.getId(), user.getId());
-        this.room = room;
-        this.user = user;
-    }
 
     // 읽은 위치는 앞으로만 간다 (오래된 화면에서 온 갱신이 최신 위치를 되돌리지 않게)
     public void markReadUpTo(Long messageId) {

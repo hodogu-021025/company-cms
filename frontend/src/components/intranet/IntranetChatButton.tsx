@@ -1,13 +1,23 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocation } from "react-router-dom";
-import { fetchUnreadCount } from "../../api/messenger";
+import { fetchUnreadCounts, type UnreadCounts } from "../../api/messenger";
 import { isEmployee } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
+import { usePoll } from "../../lib/usePoll";
+import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel, UnreadBadge } from "./IntranetChatPanel";
 
 const BUTTON_SIZE = 60;
+const NO_UNREAD: UnreadCounts = { messages: 0, notices: 0 };
+
+function unreadLabel(unread: UnreadCounts): string {
+  const parts: string[] = [];
+  if (unread.notices > 0) parts.push(`안 읽은 공지 ${unread.notices}건`);
+  if (unread.messages > 0) parts.push(`안 읽은 메시지 ${unread.messages}건`);
+  return parts.length === 0 ? "사내 채팅 열기" : `사내 채팅 열기 (${parts.join(", ")})`;
+}
 const EDGE_GAP = 8;
 const DEFAULT_TOP = 84;
 const PANEL_GAP = 8;
@@ -51,24 +61,29 @@ export function IntranetChatButton() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   // 안 읽은 메시지 수(버튼 배지). 닫혀 있을 때는 주기적으로 물어보고, 열려 있을 때는 패널이 알려 준다.
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState<UnreadCounts>(NO_UNREAD);
   const active = !loading && isEmployee(user) && isIntranetPath(pathname);
-  useEffect(() => {
-    if (!active || open) return;
-    let cancelled = false;
-    const load = () =>
-      fetchUnreadCount()
-        .then((count) => !cancelled && setUnread(count))
+  // 다른 계정으로 바뀌면(로그아웃 후 다른 사람 로그인) 이전 사람의 방·메시지 캐시와 배지를 지운다.
+  // 렌더 중에 비교해서 처리하면 effect 로 한 번 더 그리지 않아도 된다.
+  const userId = user?.userId ?? null;
+  const [seenUserId, setSeenUserId] = useState(userId);
+  if (seenUserId !== userId) {
+    setSeenUserId(userId);
+    resetChatCaches();
+    setUnread(NO_UNREAD);
+    setOpen(false);
+  }
+  // 탭이 숨겨져 있으면 쉬고, 다시 보이면 바로 한 번 읽는다 (usePoll)
+  usePoll(
+    (isLatest) =>
+      fetchUnreadCounts()
+        .then((counts) => isLatest() && setUnread(counts))
         .catch(() => {
           // 배지는 부가 기능이라 실패해도 버튼은 그대로 동작한다
-        });
-    void load();
-    const timer = window.setInterval(() => void load(), UNREAD_POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [active, open]);
+        }),
+    UNREAD_POLL_MS,
+    active && !open,
+  );
   const [hover, setHover] = useState(false);
   const [top, setTop] = useState(readSavedTop);
   const [dragging, setDragging] = useState(false);
@@ -88,6 +103,8 @@ export function IntranetChatButton() {
 
   function onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
     if (e.button !== 0) return;
+    // 터치 기기에는 hover 가 없으므로 누르는 순간에 미리 받는다 (click 보다 앞선다)
+    if (!open) void prefetchRooms();
     dragRef.current = { pointerId: e.pointerId, startY: e.clientY, startTop: top, moved: false };
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -139,10 +156,14 @@ export function IntranetChatButton() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        aria-label={open ? "사내 채팅 닫기" : unread > 0 ? `사내 채팅 열기 (안 읽은 메시지 ${unread}건)` : "사내 채팅 열기"}
+        aria-label={open ? "사내 채팅 닫기" : unreadLabel(unread)}
         aria-expanded={open}
         title="사내 채팅 (위아래로 끌어서 옮길 수 있어요)"
-        onMouseEnter={() => setHover(true)}
+        onMouseEnter={() => {
+          setHover(true);
+          // 누르기 전에 방 목록을 미리 받아 두어 패널이 바로 채워지게 한다
+          void prefetchRooms();
+        }}
         onMouseLeave={() => setHover(false)}
         style={{
           position: "fixed",
@@ -170,9 +191,15 @@ export function IntranetChatButton() {
         }}
       >
         <img src={chatIcon} alt="" width={40} height={40} style={{ display: "block" }} draggable={false} />
-        {unread > 0 && !open && (
-          <span style={{ position: "absolute", top: -2, right: -2 }} aria-label={`안 읽은 메시지 ${unread}건`}>
-            <UnreadBadge count={unread} />
+        {/* 왼쪽 위 빨강: 안 읽은 공지 알림, 오른쪽 위 파랑: 안 읽은 일반 메시지 */}
+        {unread.notices > 0 && !open && (
+          <span style={{ position: "absolute", top: -2, left: -2 }} aria-label={`안 읽은 공지 ${unread.notices}건`}>
+            <UnreadBadge count={unread.notices} tone="danger" />
+          </span>
+        )}
+        {unread.messages > 0 && !open && (
+          <span style={{ position: "absolute", top: -2, right: -2 }} aria-label={`안 읽은 메시지 ${unread.messages}건`}>
+            <UnreadBadge count={unread.messages} tone="primary" />
           </span>
         )}
       </button>

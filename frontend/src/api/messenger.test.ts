@@ -14,6 +14,19 @@ describe("reconcileMessages", () => {
   it("서버 창이 비면 전부 지워진 것이다", () => {
     expect(reconcileMessages([msg(1)], [])).toEqual([]);
   });
+
+  it("서버 창보다 새로 붙인 메시지(방금 보낸 것)는 창에 아직 없어도 남긴다", () => {
+    const current = [msg(1), msg(2), msg(3, "방금 보냄")];
+    expect(reconcileMessages(current, [msg(1), msg(2)]).map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it("바뀐 게 없으면 같은 배열을 돌려줘 다시 그리지 않게 한다", () => {
+    const current = [msg(1), msg(2)];
+    expect(reconcileMessages(current, [msg(1), msg(2)])).toBe(current);
+    expect(reconcileMessages(current, [msg(1), msg(2, "edited")])).not.toBe(current);
+    const empty: ChatMessage[] = [];
+    expect(reconcileMessages(empty, [])).toBe(empty);
+  });
 });
 
 const now = new Date(2026, 8, 12, 14, 30); // 2026-09-12 14:30

@@ -27,6 +27,9 @@ spring:
       # 단순 조회 API 하나가 5왕복(≈0.7초)이 됐다. 아래 설정으로 쿼리+커밋 위주로 줄인다.
       # 풀의 커넥션을 처음부터 autocommit=false 로 두고(Hibernate 가 매번 끄고 켜지 않게), 그 사실을 Hibernate 에 알린다.
       auto-commit: false
+      # 놀고 있는 커넥션을 2분마다 백그라운드에서 살아 있는지 확인해, 죽은 커넥션이 요청 시점에 걸려 수 초 멈추는 일을 막는다.
+      # (요청 때마다 하던 확인은 CmsApplication 의 aliveBypassWindowMs 로 건너뛴다)
+      keepalive-time: 120000
       data-source-properties:
         # 읽기 전용 트랜잭션 힌트를 서버로 보내지 않는다 (SET SESSION TRANSACTION READ ONLY 왕복 제거). 최적화 힌트일 뿐 정합성과 무관.
         readOnlyPropagatesToServer: false
@@ -63,7 +66,8 @@ spring:
   cache:
     cache-names: userSecurityState
     caffeine:
-      spec: maximumSize=10000,expireAfterWrite=30s
+      # 5분: 채팅 폴링(3~15초)마다 원격 DB 를 다시 읽지 않도록. 잠금·비밀번호 변경은 @CacheEvict 가 즉시 반영한다.
+      spec: maximumSize=10000,expireAfterWrite=5m
 
 jwt:
   secret: ${JWT_SECRET}

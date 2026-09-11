@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
+import { usePoll } from "../../lib/usePoll";
 import { LogoLoader } from "../LogoLoader";
+import { getCachedChatUsers, getCachedMessages, getCachedRooms, loadChatUsers, loadRooms, setCachedMessages, setCachedRooms } from "./chatCache";
 import {
-  fetchChatUsers,
   fetchMessages,
-  fetchRooms,
   formatMessageTime,
   formatPresence,
   openDirectRoom,
   reconcileMessages,
+  sameMessages,
+  sameRooms,
   sendMessage,
+  unreadCountsOf,
   type ChatMessage,
   type ChatRoomSummary,
   type ChatUser,
+  type UnreadCounts,
 } from "../../api/messenger";
 
 // 방 목록·방 안 화면을 몇 초마다 새로 읽는 간격. 테스트에서는 크게 줘서 끈다.
@@ -53,61 +57,86 @@ export function IntranetChatPanel({
 }: {
   roomsPollMs?: number;
   messagesPollMs?: number;
-  // 방 목록을 읽을 때마다 안 읽은 총합을 알려 준다 (버튼 배지용)
-  onUnreadChange?: (count: number) => void;
+  // 방 목록을 읽을 때마다 안 읽은 수(일반/공지)를 알려 준다 (버튼 배지용)
+  onUnreadChange?: (counts: UnreadCounts) => void;
 }) {
-  const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(null);
+  // 지난번에 본 목록이 있으면 그걸로 시작하고(로딩 아이콘 없이) 아래 effect 가 서버 값으로 바꾼다
+  const [rooms, setRooms] = useState<ChatRoomSummary[] | null>(getCachedRooms);
   const [error, setError] = useState<string | null>(null);
   const [openRoom, setOpenRoom] = useState<ChatRoomSummary | null>(null);
   const [picking, setPicking] = useState(false);
   const [users, setUsers] = useState<ChatUser[] | null>(null);
+  // 안 읽은 총합은 바뀌었을 때만 버튼에 알린다 (폴링마다 부모가 다시 그리지 않게)
+  const onUnreadRef = useRef(onUnreadChange);
+  useEffect(() => {
+    onUnreadRef.current = onUnreadChange;
+  });
+  const lastUnreadRef = useRef<UnreadCounts | null>(null);
 
   // 목록 화면일 때만 주기적으로 갱신한다 (방 안에서는 메시지 폴링이 대신한다).
-  // 방에서 목록으로 돌아올 때(openRoom → null)도 이 effect 가 다시 돌아 목록을 새로 읽는다.
-  useEffect(() => {
-    if (openRoom) return;
-    let cancelled = false;
-    const load = () =>
-      fetchRooms()
+  // 방에서 목록으로 돌아올 때(openRoom → null)도 폴링이 다시 시작되며 목록을 새로 읽는다.
+  usePoll(
+    (isLatest) =>
+      loadRooms()
         .then((list) => {
-          if (cancelled) return;
-          setRooms(list);
+          // 늦게 도착한 옛 응답은 캐시에도 화면에도 반영하지 않는다
+          if (!isLatest()) return;
+          setCachedRooms(list);
+          setRooms((current) => (current !== null && sameRooms(current, list) ? current : list));
           setError(null);
-          onUnreadChange?.(list.reduce((sum, room) => sum + room.unreadCount, 0));
+          const unread = unreadCountsOf(list);
+          const previous = lastUnreadRef.current;
+          if (!previous || previous.messages !== unread.messages || previous.notices !== unread.notices) {
+            lastUnreadRef.current = unread;
+            onUnreadRef.current?.(unread);
+          }
         })
-        .catch((err) => !cancelled && setError(errorMessage(err, "대화 목록을 불러오지 못했습니다.")));
-    void load();
-    const timer = window.setInterval(() => void load(), roomsPollMs);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [openRoom, onUnreadChange, roomsPollMs]);
+        .catch((err) => isLatest() && setError(errorMessage(err, "대화 목록을 불러오지 못했습니다."))),
+    roomsPollMs,
+    openRoom === null,
+  );
+
+  // 직원 목록은 "+ 새 대화"에 마우스를 올릴 때 미리 받아 두어 눌렀을 때 바로 보인다
+  function preloadUsers() {
+    loadChatUsers()
+      .then(setUsers)
+      .catch(() => {
+        // 눌렀을 때 다시 시도한다
+      });
+  }
 
   async function startPicking() {
     setPicking(true);
-    if (users === null) {
-      try {
-        setUsers(await fetchChatUsers());
-      } catch (err) {
-        setError(errorMessage(err, "직원 목록을 불러오지 못했습니다."));
-      }
+    // 최근에 받아 둔 목록이 있으면 먼저 보여주고, 오래됐으면 loadChatUsers 가 새로 받아 온다
+    setUsers(getCachedChatUsers());
+    try {
+      setUsers(await loadChatUsers());
+    } catch (err) {
+      setError(errorMessage(err, "직원 목록을 불러오지 못했습니다."));
     }
   }
 
+  // 두 사람을 연달아 눌러 방이 두 개 열리지 않도록, 방을 여는 동안은 다른 선택을 받지 않는다
+  const openingRef = useRef(false);
   async function pickUser(user: ChatUser) {
+    if (openingRef.current) return;
+    openingRef.current = true;
     try {
       const room = await openDirectRoom(user.id);
       setPicking(false);
       setOpenRoom(room);
     } catch (err) {
       setError(errorMessage(err, "대화방을 열지 못했습니다."));
+    } finally {
+      openingRef.current = false;
     }
   }
 
   if (openRoom) {
     return (
+      // key 로 방마다 새 인스턴스를 쓴다: 다른 방으로 바뀔 때 이전 방의 메시지·스크롤·폴링이 섞이지 않게
       <RoomView
+        key={openRoom.id}
         room={openRoom}
         pollMs={messagesPollMs}
         // 목록으로 돌아가면 위 effect 가 목록을 다시 읽는다
@@ -125,7 +154,12 @@ export function IntranetChatPanel({
             목록으로
           </button>
         ) : (
-          <button type="button" onClick={() => void startPicking()} style={{ ...iconButton, fontSize: 13, color: "var(--color-primary)", fontWeight: 600 }}>
+          <button
+            type="button"
+            onClick={() => void startPicking()}
+            onMouseEnter={preloadUsers}
+            style={{ ...iconButton, fontSize: 13, color: "var(--color-primary)", fontWeight: 600 }}
+          >
             + 새 대화
           </button>
         )}
@@ -177,52 +211,78 @@ export function IntranetChatPanel({
 }
 
 function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: number; onBack: () => void }) {
-  const [messages, setMessages] = useState<ChatMessage[] | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[] | null>(() => getCachedMessages(room.id));
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // 사용자가 옛 메시지를 읽으려고 위로 올려 둔 상태인지 (그때는 새 메시지가 와도 아래로 끌어내리지 않는다)
+  const nearBottomRef = useRef(true);
+  const lastMessageIdRef = useRef<number | null>(null);
+  const loadedOnceRef = useRef(false);
 
   // 보낸 메시지를 목록 끝에 바로 붙인다 (다음 폴링이 서버 상태로 다시 맞춘다)
-  const append = useCallback((incoming: ChatMessage[]) => {
-    if (incoming.length === 0) return;
-    setMessages((current) => {
-      const known = new Set((current ?? []).map((m) => m.id));
-      const fresh = incoming.filter((m) => !known.has(m.id));
-      return fresh.length === 0 ? current : [...(current ?? []), ...fresh];
-    });
-  }, []);
+  const append = useCallback(
+    (incoming: ChatMessage[]) => {
+      if (incoming.length === 0) return;
+      setMessages((current) => {
+        const known = new Set((current ?? []).map((m) => m.id));
+        const fresh = incoming.filter((m) => !known.has(m.id));
+        if (fresh.length === 0) return current;
+        const next = [...(current ?? []), ...fresh];
+        setCachedMessages(room.id, next);
+        return next;
+      });
+    },
+    [room.id],
+  );
 
   // 폴링은 매번 최근 메시지 창을 통째로 받아 화면과 겹쳐 맞춘다. 새 메시지만 받으면 공지 수정·삭제처럼
-  // 이미 있던 메시지가 바뀌거나 사라진 것을 알 수 없기 때문이다.
-  useEffect(() => {
-    let cancelled = false;
-    const sync = (first: boolean) =>
+  // 이미 있던 메시지가 바뀌거나 사라진 것을 알 수 없기 때문이다. 내용이 같으면 상태를 바꾸지 않아 다시 그리지 않는다.
+  usePoll(
+    (isLatest) =>
       fetchMessages(room.id)
         .then((latest) => {
-          if (cancelled) return;
-          setMessages((current) => (current === null ? latest : reconcileMessages(current, latest)));
+          if (!isLatest()) return;
+          const first = !loadedOnceRef.current;
+          loadedOnceRef.current = true;
+          setMessages((current) => {
+            // 방을 연 뒤 첫 응답은 서버 창을 그대로 믿는다(캐시에만 남아 있던, 서버에서 지워진 옛 메시지를 털어낸다).
+            // 그 뒤로는 화면과 겹쳐 맞춰 스크롤 위치와 오래된 메시지를 유지한다.
+            const next = current === null || first ? (current !== null && sameMessages(current, latest) ? current : latest) : reconcileMessages(current, latest);
+            if (next !== current) setCachedMessages(room.id, next);
+            return next;
+          });
           setError(null);
         })
         .catch((err) => {
           // 처음 열 때만 오류를 보여주고, 폴링 중 잠깐의 네트워크 문제는 다음 폴링에서 회복된다
-          if (first && !cancelled) setError(errorMessage(err, "메시지를 불러오지 못했습니다."));
-        });
-    void sync(true);
-    const timer = window.setInterval(() => void sync(false), pollMs);
-    inputRef.current?.focus();
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [room.id, pollMs]);
+          if (!loadedOnceRef.current && isLatest()) setError(errorMessage(err, "메시지를 불러오지 못했습니다."));
+        }),
+    pollMs,
+  );
 
-  // 새 메시지가 오면 맨 아래로
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [room.id]);
+
+  // 처음 열 때와 새 메시지가 끝에 붙었을 때만 맨 아래로 (위로 올려서 읽는 중이면 그대로 둔다)
   useEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
+    if (!list || messages === null) return;
+    const lastId = messages.length > 0 ? messages[messages.length - 1].id : null;
+    const firstRender = lastMessageIdRef.current === null;
+    if (lastId !== lastMessageIdRef.current) {
+      lastMessageIdRef.current = lastId;
+      if (firstRender || nearBottomRef.current) list.scrollTop = list.scrollHeight;
+    }
   }, [messages]);
+
+  function onScroll() {
+    const list = listRef.current;
+    if (list) nearBottomRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -231,6 +291,7 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
     setSending(true);
     try {
       const sent = await sendMessage(room.id, content);
+      nearBottomRef.current = true; // 내가 보낸 메시지는 항상 보이게 아래로 내린다
       append([sent]);
       setDraft("");
       setError(null);
@@ -255,7 +316,7 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
         </span>
       </div>
 
-      <div ref={listRef} style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: 12, display: "flex", flexDirection: "column", gap: 8 }} aria-live="polite">
+      <div ref={listRef} onScroll={onScroll} style={{ flex: 1, overflowY: "auto", minHeight: 0, padding: 12, display: "flex", flexDirection: "column", gap: 8 }} aria-live="polite">
         {messages === null && !error && <LogoLoader size={28} style={{ padding: "28px 0" }} />}
         {messages !== null && messages.length === 0 && <p style={{ ...mutedText, textAlign: "center" }}>첫 메시지를 보내 보세요.</p>}
         {messages?.map((message, index) => {
@@ -412,7 +473,8 @@ function Avatar({ name, highlight = false, online = false, small = false }: { na
   );
 }
 
-export function UnreadBadge({ count }: { count: number }) {
+// 안 읽은 수 배지. 공지 알림은 빨강(danger), 일반 메시지는 파랑(primary).
+export function UnreadBadge({ count, tone = "danger" }: { count: number; tone?: "danger" | "primary" }) {
   return (
     <span
       style={{
@@ -420,7 +482,7 @@ export function UnreadBadge({ count }: { count: number }) {
         height: 18,
         padding: "0 5px",
         borderRadius: 999,
-        backgroundColor: "var(--color-danger)",
+        backgroundColor: tone === "danger" ? "var(--color-danger)" : "var(--color-primary)",
         color: "#fff",
         fontSize: 11,
         fontWeight: 700,

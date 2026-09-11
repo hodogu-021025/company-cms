@@ -16,6 +16,20 @@ export interface ChatRoomSummary {
   lastSenderName: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
+  // unreadCount 가운데 공지 알림의 수 (버튼 배지를 일반/공지로 나눠 그릴 때)
+  unreadNoticeCount: number;
+}
+
+// 안 읽은 수를 일반 메시지와 공지 알림으로 나눈 것 (채팅 버튼의 두 배지)
+export interface UnreadCounts {
+  messages: number;
+  notices: number;
+}
+
+export function unreadCountsOf(rooms: ChatRoomSummary[]): UnreadCounts {
+  const notices = rooms.reduce((sum, room) => sum + room.unreadNoticeCount, 0);
+  const total = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
+  return { messages: total - notices, notices };
 }
 
 export interface ChatMessage {
@@ -65,15 +79,43 @@ export function sendMessage(roomId: number, content: string): Promise<ChatMessag
 
 // 화면에 있는 메시지 목록에 서버가 준 최근 창(latest)을 겹쳐 맞춘다. 창 범위(창의 첫 id 이후)에 있는 것은
 // 서버 것으로 바꿔서 수정·삭제가 반영되고, 창보다 오래된 것은 그대로 둔다.
+// 내용이 같으면 기존 배열을 그대로 돌려줘 React 가 다시 그리지 않게 한다 (3초마다 목록이 깜빡이거나 스크롤이 튀지 않도록).
+// 서버 창보다 새 id 를 가진 화면의 메시지(방금 보내서 붙인 것으로, 응답이 창에 담기기 전에 출발한 폴링)는 남긴다.
 export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
   if (latest.length === 0) return current.length === 0 ? current : [];
-  const windowStart = latest[0].id;
-  return [...current.filter((m) => m.id < windowStart), ...latest];
+  const first = latest[0].id;
+  const last = latest[latest.length - 1].id;
+  const next = [...current.filter((m) => m.id < first), ...latest, ...current.filter((m) => m.id > last)];
+  return sameMessages(current, next) ? current : next;
 }
 
-export async function fetchUnreadCount(): Promise<number> {
-  const { unread } = await apiJson<{ unread: number }>("/intranet/chat/unread");
-  return unread;
+export function sameMessages(a: ChatMessage[], b: ChatMessage[]): boolean {
+  return a.length === b.length && a.every((m, i) => m.id === b[i].id && m.content === b[i].content && m.noticeSummary === b[i].noticeSummary);
+}
+
+// 방 목록도 같은 이유로 바뀐 게 없으면 기존 배열을 유지한다
+export function sameRooms(a: ChatRoomSummary[], b: ChatRoomSummary[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((r, i) => {
+      const o = b[i];
+      return (
+        r.id === o.id &&
+        r.name === o.name &&
+        r.unreadCount === o.unreadCount &&
+        r.lastMessage === o.lastMessage &&
+        r.lastSenderName === o.lastSenderName &&
+        r.lastMessageAt === o.lastMessageAt &&
+        r.otherOnline === o.otherOnline &&
+        r.otherLastSeenAt === o.otherLastSeenAt
+      );
+    })
+  );
+}
+
+export async function fetchUnreadCounts(): Promise<UnreadCounts> {
+  const { messages, notices } = await apiJson<{ unread: number; messages: number; notices: number }>("/intranet/chat/unread");
+  return { messages, notices };
 }
 
 // 접속 상태 한 줄: 온라인이면 "온라인", 아니면 마지막 접속을 상대 시각으로.

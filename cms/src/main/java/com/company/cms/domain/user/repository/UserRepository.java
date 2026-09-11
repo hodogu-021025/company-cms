@@ -1,12 +1,15 @@
 package com.company.cms.domain.user.repository;
 
+import com.company.cms.domain.messenger.dto.ChatUserRow;
 import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,8 +30,21 @@ public interface UserRepository extends JpaRepository<User, Long> {
         """)
     List<User> findAllWithRoles();
 
-    // 사내 채팅 폴링 때마다 부른다. 엔티티를 읽어 오지 않고 한 컬럼만 바로 갱신한다.
+    // 사내 채팅 폴링 때마다 부른다. 엔티티를 읽어 오지 않고 한 컬럼만 바로 갱신하되, 최근(staleBefore 이후)에
+    // 이미 갱신했으면 아무 행도 바꾸지 않아 원격 DB 에 쓰기 비용이 들지 않는다.
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id = :userId")
-    int touchLastSeen(@Param("userId") Long userId, @Param("at") LocalDateTime at);
+    @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id = :userId AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :staleBefore)")
+    int touchLastSeen(@Param("userId") Long userId, @Param("at") LocalDateTime at, @Param("staleBefore") LocalDateTime staleBefore);
+
+    // 사내 채팅의 대화 상대 목록: 나를 뺀 활성 직원·관리자를 이름순으로. 권한 컬렉션까지 딸린 엔티티 대신
+    // 필요한 컬럼만 프로젝션해서 사용자가 많아도 쿼리 한 번, 데이터도 적게 가져온다.
+    @Query("""
+        SELECT DISTINCT new com.company.cms.domain.messenger.dto.ChatUserRow(u.id, u.fullName, u.department, u.lastSeenAt, u.lastLoginAt)
+        FROM User u JOIN u.userRoles ur JOIN ur.role r
+        WHERE r.roleName IN :roleNames AND u.status = :status AND u.id <> :excludeUserId
+        ORDER BY u.fullName
+        """)
+    List<ChatUserRow> findChatUsers(@Param("roleNames") Collection<String> roleNames,
+                                    @Param("status") UserStatus status,
+                                    @Param("excludeUserId") Long excludeUserId);
 }

@@ -1,5 +1,6 @@
 package com.company.cms.domain.messenger.repository;
 
+import com.company.cms.domain.messenger.dto.UnreadCounts;
 import com.company.cms.domain.messenger.entity.ChatMessage;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+// DB 가 원격(왕복 100ms+)이라 조회는 쿼리 수를 상수로 유지하는 형태로 둔다.
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
     // 방의 최근 메시지(최신순). 처음 열 때 마지막 N개를 가져와 화면에서 뒤집어 보여준다
@@ -21,9 +23,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 
+    // 내가 참여한 모든 방의 안 읽은 메시지를 일반/공지로 나눠 센다 (채팅 버튼의 두 배지). 방 목록 자체는
+    // ChatRoomMemberRepository.findRoomRows 가 한 번에 만든다.
+    @Query("""
+        SELECT new com.company.cms.domain.messenger.dto.UnreadCounts(
+            COALESCE(SUM(CASE WHEN m.noticePostId IS NULL THEN 1L ELSE 0L END), 0L),
+            COALESCE(SUM(CASE WHEN m.noticePostId IS NOT NULL THEN 1L ELSE 0L END), 0L))
+        FROM ChatMessage m, ChatRoomMember cm
+        WHERE cm.id.roomId = m.room.id AND cm.id.userId = :userId
+          AND (cm.lastReadMessageId IS NULL OR m.id > cm.lastReadMessageId)
+        """)
+    UnreadCounts countUnread(@Param("userId") Long userId);
+
     List<ChatMessage> findAllByNoticePostId(Long noticePostId);
-
-    long countByRoomId(Long roomId);
-
-    long countByRoomIdAndIdGreaterThan(Long roomId, Long messageId);
 }

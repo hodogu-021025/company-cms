@@ -6,6 +6,7 @@ import com.company.cms.domain.messenger.dto.ChatRoomSummary;
 import com.company.cms.domain.messenger.dto.ChatUserResponse;
 import com.company.cms.domain.messenger.dto.DirectRoomRequest;
 import com.company.cms.domain.messenger.dto.SendMessageRequest;
+import com.company.cms.domain.messenger.dto.UnreadCounts;
 import com.company.cms.domain.messenger.service.MessengerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -64,8 +65,10 @@ public class MessengerController {
         return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), request.content()));
     }
 
+    // unread = 전체, messages = 일반 메시지, notices = 공지 알림 (버튼의 두 배지)
     @GetMapping("/unread")
     public ResponseEntity<Map<String, Long>> unread(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(Map.of("unread", messengerService.unreadTotal(currentUser.userId())));
+        UnreadCounts counts = messengerService.unreadCounts(currentUser.userId());
+        return ResponseEntity.ok(Map.of("unread", counts.total(), "messages", counts.messages(), "notices", counts.notices()));
     }
 }

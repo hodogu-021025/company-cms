@@ -14,7 +14,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(accessLogInterceptor);
+        // 인트라넷(직원 전용) API 는 방문자 통계 대상이 아니고, 특히 사내 채팅은 화면이 몇 초마다 폴링하므로 접속 로그에
+        // 남기지 않는다 (통계에 의미 없는 행이 시간당 수천 건 쌓이고, 그 INSERT 가 원격 DB 커넥션을 차지해 정작 채팅 조회가 느려진다)
+        registry.addInterceptor(accessLogInterceptor).excludePathPatterns("/api/intranet/**");
     }
 
     // 첨부파일은 더 이상 /files/**로 직접 정적 서빙하지 않는다.

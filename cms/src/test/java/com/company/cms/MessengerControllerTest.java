@@ -121,7 +121,9 @@ class MessengerControllerTest {
                 .andExpect(jsonPath("$[?(@.id == %d)].unreadCount".formatted(roomId)).value(1))
                 .andExpect(jsonPath("$[?(@.id == %d)].lastMessage".formatted(roomId)).value("점심 같이 먹을래요?"));
         mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
-                .andExpect(jsonPath("$.unread").value(1));
+                .andExpect(jsonPath("$.unread").value(1))
+                .andExpect(jsonPath("$.messages").value(1))
+                .andExpect(jsonPath("$.notices").value(0));
 
         // B 가 읽으면 mine=false 로 보이고 안 읽은 수는 0 이 된다
         mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + tokenB))
@@ -190,9 +192,11 @@ class MessengerControllerTest {
                     .andReturn();
             publishedId = objectMapper.readTree(published.getResponse().getContentAsString()).get("postId").asLong();
 
-            // B 에게는 안 읽은 알림 2건, 작성자 A 에게는 0건
+            // B 에게는 안 읽은 알림 2건(공지 2, 일반 0), 작성자 A 에게는 0건
             mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
-                    .andExpect(jsonPath("$.unread").value(2));
+                    .andExpect(jsonPath("$.unread").value(2))
+                    .andExpect(jsonPath("$.notices").value(2))
+                    .andExpect(jsonPath("$.messages").value(0));
             mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenA))
                     .andExpect(jsonPath("$.unread").value(0));
 

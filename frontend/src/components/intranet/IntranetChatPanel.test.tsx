@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatMessage, ChatRoomSummary } from "../../api/messenger";
+import type { ChatMessage, ChatRoomSummary, UnreadCounts } from "../../api/messenger";
 
 vi.mock("../LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
 
@@ -12,24 +12,25 @@ const api = vi.hoisted(() => ({
   fetchChatUsers: vi.fn(),
   fetchMessages: vi.fn(),
   sendMessage: vi.fn(),
-  fetchUnreadCount: vi.fn(),
+  fetchUnreadCounts: vi.fn(),
 }));
 vi.mock("../../api/messenger", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/messenger")>();
   return { ...actual, ...api };
 });
 
+import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel } from "./IntranetChatPanel";
 
-const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 2 };
-const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0 };
+const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1 };
+const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0 };
 
 function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
   return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
-function renderPanel(onUnreadChange?: (n: number) => void) {
+function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void) {
   return render(
     <MemoryRouter>
       <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={1e9} onUnreadChange={onUnreadChange} />
@@ -40,6 +41,7 @@ function renderPanel(onUnreadChange?: (n: number) => void) {
 describe("IntranetChatPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetChatCaches();
     api.fetchRooms.mockResolvedValue([company, direct]);
     api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
     api.sendMessage.mockImplementation((_roomId: number, content: string) => Promise.resolve(message(11, content, true)));
@@ -50,7 +52,7 @@ describe("IntranetChatPanel", () => {
     api.openDirectRoom.mockResolvedValue({ ...direct, id: 3, name: "이대리", otherUserId: 8, otherOnline: false, otherLastSeenAt: new Date(Date.now() - 3 * 60 * 60000).toISOString() });
   });
 
-  it("방 목록을 보여주고 안 읽은 총합을 알려 준다", async () => {
+  it("방 목록을 보여주고 안 읽은 수를 일반/공지로 나눠 알려 준다", async () => {
     const onUnread = vi.fn();
     renderPanel(onUnread);
     // 목록이 오기 전에는 글자 대신 로딩 아이콘
@@ -59,7 +61,35 @@ describe("IntranetChatPanel", () => {
     expect(screen.getByRole("button", { name: "김직원 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByText("박팀장: 회의 10시")).toBeInTheDocument();
     expect(screen.getByText("아직 대화가 없습니다")).toBeInTheDocument();
-    expect(onUnread).toHaveBeenCalledWith(2);
+    expect(onUnread).toHaveBeenCalledWith({ messages: 2, notices: 1 });
+  });
+
+  it("다시 열면 지난번 목록·메시지를 먼저 그리고 서버 값으로 바꾼다 (로딩 아이콘 없이)", async () => {
+    const first = renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    first.unmount();
+
+    // 이후 서버 응답은 늦게 온다고 치고, 그 전에 캐시로 화면이 채워지는지 본다
+    api.fetchRooms.mockReturnValue(new Promise(() => {}));
+    api.fetchMessages.mockReturnValue(new Promise(() => {}));
+    renderPanel();
+    expect(screen.queryByRole("status", { name: "불러오는 중" })).toBeNull();
+    expect(screen.getByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "전체 대화방 열기" }));
+    expect(screen.getByText("회의 10시")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "불러오는 중" })).toBeNull();
+  });
+
+  it("미리 받기(prefetch)로 받아 둔 목록은 처음 열 때부터 바로 보인다", async () => {
+    await prefetchRooms();
+    expect(api.fetchRooms).toHaveBeenCalledTimes(1);
+    api.fetchRooms.mockReturnValue(new Promise(() => {}));
+    renderPanel();
+    expect(screen.getByRole("button", { name: "김직원 대화방 열기" })).toBeInTheDocument();
+    // 이미 받아 둔 게 있으면 다시 미리 받지 않는다
+    await prefetchRooms();
+    expect(api.fetchRooms).toHaveBeenCalledTimes(2); // 패널이 열리며 정식으로 한 번 더 읽은 것
   });
 
   it("방을 열면 메시지를 읽고, 보낸 메시지는 바로 목록에 붙는다", async () => {
