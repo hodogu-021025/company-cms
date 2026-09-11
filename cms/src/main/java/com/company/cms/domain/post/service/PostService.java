@@ -95,17 +95,21 @@ public class PostService {
         return result;
     }
 
-    public List<PostSummary> listMyPosts(Long authorId) {
-        return postRepository.findByAuthorIdOrderByIdDesc(authorId);
+    // "내 글": 임시저장 글이 먼저, 그 다음 최신순. page(0부터)/size 로 잘라 읽는다.
+    public Page<PostSummary> listMyPosts(Long authorId, int page, int size) {
+        return postRepository.findMyPage(authorId, pageRequest(page, size));
+    }
+
+    // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
+    public Page<PostSummary> pagePosts(Long categoryId, int page, int size, Set<String> viewerRoles) {
+        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, pageRequest(page, size));
+    }
+
+    private static Pageable pageRequest(int page, int size) {
+        return PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE));
     }
 
     // 키워드 검색: 관련도가 아닌 최신순(id DESC) 커서 페이징이므로 고정글 우선 노출은 적용하지 않는다.
-    // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
-    public Page<PostSummary> pagePosts(Long categoryId, int page, int size, Set<String> viewerRoles) {
-        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE));
-        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, pageable);
-    }
-
     public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
         if (keyword == null || keyword.isBlank()) {
             throw new IllegalArgumentException("검색어를 입력해주세요.");

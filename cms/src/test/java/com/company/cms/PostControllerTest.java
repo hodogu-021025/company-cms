@@ -204,13 +204,46 @@ class PostControllerTest {
                 .andExpect(jsonPath("$.content[0].id").value(second));
     }
 
+    @Test
+    void 내_글_목록은_임시저장_글이_먼저_오고_번호_페이지로_잘린다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        Long olderPublished = createPublished(employeeToken, "발행 글 1");
+        Long draft = createDraft(employeeToken, "초안 글");
+        Long newerPublished = createPublished(employeeToken, "발행 글 2");
+        // 남의 글은 내 글에 섞이지 않는다
+        createPublished(login(otherEmployee.getUsername()), "남의 글");
+
+        mockMvc.perform(get("/api/posts/my").param("size", "2").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(draft))
+                .andExpect(jsonPath("$.content[0].publishedAt").isEmpty())
+                .andExpect(jsonPath("$.content[1].id").value(newerPublished));
+
+        mockMvc.perform(get("/api/posts/my").param("size", "2").param("page", "1").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(olderPublished));
+
+        mockMvc.perform(get("/api/posts/my"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private Long createDraft(String token, String title) throws Exception {
+        return createWithStatus(token, title, "DRAFT");
+    }
+
     private Long createPublished(String token, String title) throws Exception {
+        return createWithStatus(token, title, "PUBLISHED");
+    }
+
+    private Long createWithStatus(String token, String title, String status) throws Exception {
         MvcResult created = mockMvc.perform(post("/api/posts")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"categoryId": %d, "title": "%s", "content": "내용", "summary": null, "status": "PUBLISHED"}
-                                """.formatted(category.getId(), title)))
+                                {"categoryId": %d, "title": "%s", "content": "내용", "summary": null, "status": "%s"}
+                                """.formatted(category.getId(), title, status)))
                 .andExpect(status().isCreated())
                 .andReturn();
         Long postId = ((Number) objectMapper.readTree(created.getResponse().getContentAsString()).get("postId").numberValue()).longValue();

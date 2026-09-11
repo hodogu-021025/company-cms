@@ -35,7 +35,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // "내 글" 목록: 상태(임시저장/발행) 무관하게 본인이 쓴 글 전부. 임시저장 글은 다른 조회 API에서는
     // 전부 PUBLISHED로 필터링돼서 안 보이므로, 작성자 본인이 이어서 쓸 글을 다시 찾을 유일한 통로다.
-    @Query("""
+    // 이어 쓸 임시저장 글이 먼저 오고, 그 안에서는 최신순. 번호 페이지로 잘라 읽는다.
+    @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
             p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
             p.category.name, p.category.accessLevel, p.author.fullName)
@@ -43,9 +44,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         JOIN p.category
         JOIN p.author
         WHERE p.deletedAt IS NULL AND p.author.id = :authorId
-        ORDER BY p.id DESC
-        """)
-    List<PostSummary> findByAuthorIdOrderByIdDesc(@Param("authorId") Long authorId);
+        ORDER BY CASE WHEN p.status = com.company.cms.domain.post.entity.PostStatus.DRAFT THEN 0 ELSE 1 END, p.id DESC
+        """,
+        countQuery = "SELECT COUNT(p) FROM Post p WHERE p.deletedAt IS NULL AND p.author.id = :authorId")
+    Page<PostSummary> findMyPage(@Param("authorId") Long authorId, Pageable pageable);
 
     // 고정 게시글: 커서 페이징 대상이 아니라 첫 페이지에서 별도로 항상 상단 노출 (카테고리당 소수이므로 페이지네이션 불필요)
     // content(LONGTEXT)는 목록에 필요 없으므로 DTO로 프로젝션해 로드하지 않음

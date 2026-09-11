@@ -21,6 +21,11 @@ export function fetchBoardPage(page: number, size?: number): Promise<PageRespons
   return fetchPostPage(BOARD_CATEGORY_SLUG, page, size);
 }
 
+// 내 글(임시저장 포함, 임시저장이 먼저). 로그인 필요.
+export function fetchMyPostsPage(page: number, size = LIST_PAGE_SIZE): Promise<PageResponse<PostSummary>> {
+  return apiJson<PageResponse<PostSummary>>(`/posts/my?page=${page}&size=${size}`);
+}
+
 // 공지사항 카테고리. 공지는 공지사항 목록에서만 쓰고 게시판과 섞이지 않는다.
 export const NOTICE_CATEGORY_SLUG = "notice";
 // 인트라넷 게시판 글이 들어가는 카테고리. 공지(notice)와 분리해 두 목록이 섞이지 않게 한다.

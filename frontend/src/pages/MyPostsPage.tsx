@@ -1,8 +1,11 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, apiJson } from "../api/client";
-import type { PostSummary } from "../api/types";
+import { ApiError } from "../api/client";
+import { fetchMyPostsPage } from "../api/notices";
+import type { PageResponse, PostSummary } from "../api/types";
 import { Header } from "../components/Header";
+import { Pagination } from "../components/Pagination";
+import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
@@ -17,15 +20,23 @@ function unhoverCard(e: MouseEvent<HTMLElement>) {
   e.currentTarget.style.boxShadow = "none";
 }
 
+// 내 글 목록. 서버가 임시저장 글을 맨 위에, 그 다음 최신순으로 10개씩 잘라 준다.
 export function MyPostsPage() {
-  const [posts, setPosts] = useState<PostSummary[] | null>(null);
+  const { page, goToPage } = usePageParam();
+  const [result, setResult] = useState<PageResponse<PostSummary> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    apiJson<PostSummary[]>("/posts/my")
-      .then(setPosts)
-      .catch((err) => setError(err instanceof ApiError ? err.message : "내 글을 불러오지 못했습니다."));
-  }, []);
+    let cancelled = false;
+    fetchMyPostsPage(page)
+      .then((res) => !cancelled && setResult(res))
+      .catch((err) => !cancelled && setError(err instanceof ApiError ? err.message : "내 글을 불러오지 못했습니다."));
+    return () => {
+      cancelled = true;
+    };
+  }, [page]);
+
+  const posts = result?.content ?? null;
 
   return (
     <div>
@@ -34,7 +45,7 @@ export function MyPostsPage() {
         <div style={{ marginBottom: 24 }}>
           <h1 style={{ margin: "0 0 4px" }}>내 글</h1>
           <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>
-            임시저장한 글은 여기서 이어 쓸 수 있습니다.
+            임시저장한 글은 맨 위에 모아 두며, 여기서 이어 쓸 수 있습니다.
           </p>
         </div>
 
@@ -51,7 +62,7 @@ export function MyPostsPage() {
               borderRadius: 12,
             }}
           >
-            임시저장한 글이 없습니다.
+            작성한 글이 없습니다.
           </div>
         )}
 
@@ -91,6 +102,7 @@ export function MyPostsPage() {
             })}
           </ul>
         )}
+        {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
       </div>
     </div>
   );

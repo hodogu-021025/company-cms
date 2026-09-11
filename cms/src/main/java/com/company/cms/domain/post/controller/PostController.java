@@ -63,9 +63,13 @@ public class PostController {
         return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, page, size, rolesOf(currentUser)), Function.identity()));
     }
 
+    // 내 글(임시저장 포함). 임시저장 글이 먼저 오고, 번호 페이지로 잘라 준다.
     @GetMapping("/my")
-    public ResponseEntity<List<PostSummary>> myPosts(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(postService.listMyPosts(currentUser.userId()));
+    public ResponseEntity<PageResponse<PostSummary>> myPosts(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(PageResponse.from(postService.listMyPosts(currentUser.userId(), page, size), Function.identity()));
     }
 
     @GetMapping("/{id}")
