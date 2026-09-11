@@ -193,7 +193,7 @@ public class PostService {
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
         post.softDelete();
-        // 채팅에 올라간 공지 알림이 빈 화면으로 이어지지 않도록 "삭제된 공지"로 바꾸게 한다
+        // 채팅에 올라간 공지 알림도 함께 지워지게 한다 (삭제된 글로 이어지는 링크가 남지 않도록)
         if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
             eventPublisher.publishEvent(new NoticeDeletedEvent(post.getId()));
         }

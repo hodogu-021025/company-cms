@@ -136,10 +136,10 @@ public class MessengerService {
                 .ifPresent(membership -> membership.markReadUpTo(message.getId()));
     }
 
-    // 공지가 삭제되면 그 알림 카드를 "삭제된 공지"로 바꾼다 (메시지 자체는 남긴다)
+    // 공지가 삭제되면 그 공지의 알림 메시지도 채팅방에서 지운다. 아직 안 읽은 사람의 안 읽은 수도 그만큼 줄어든다.
     @EventListener
     public void retractNotice(NoticeDeletedEvent event) {
-        messageRepository.findAllByNoticePostId(event.postId()).forEach(ChatMessage::markNoticeDeleted);
+        messageRepository.deleteAll(messageRepository.findAllByNoticePostId(event.postId()));
     }
 
     // 안 읽은 메시지 총합(채팅 버튼 배지). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.

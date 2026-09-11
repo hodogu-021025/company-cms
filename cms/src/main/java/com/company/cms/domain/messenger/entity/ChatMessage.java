@@ -51,15 +51,6 @@ public class ChatMessage extends BaseTimeEntity {
     // 공지 알림 카드에 보여줄 요약(게시 시점 값)
     @Column(name = "notice_summary", length = 500)
     private String noticeSummary;
-
-    // 공지가 삭제되면 true. 카드는 남기되 링크를 끊고 "삭제된 공지"로 보여준다
-    @Column(name = "notice_deleted", nullable = false)
-    private boolean noticeDeleted;
-
-    public void markNoticeDeleted() {
-        this.noticeDeleted = true;
-    }
-
     public ChatMessage(ChatRoom room, User sender, String content) {
         this.room = room;
         this.sender = sender;
