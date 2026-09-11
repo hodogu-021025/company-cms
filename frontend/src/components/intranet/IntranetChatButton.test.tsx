@@ -5,6 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
+// 채팅 API 는 여기서 검사하지 않는다 (패널은 IntranetChatPanel.test 에서)
+const api = vi.hoisted(() => ({ fetchUnreadCount: vi.fn(), fetchRooms: vi.fn() }));
+vi.mock("../../api/messenger", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/messenger")>();
+  return { ...actual, ...api };
+});
+
 import { IntranetChatButton } from "./IntranetChatButton";
 
 // 실제 헤더 대신 높이 72px 짜리 <header> 를 두어 상한 계산을 검사한다 (jsdom 은 레이아웃이 없어 직접 흉내낸다)
@@ -23,6 +30,8 @@ function renderAt(path: string) {
 // jsdom 에는 포인터 캡처 API 가 없다
 beforeEach(() => {
   auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+  api.fetchUnreadCount.mockResolvedValue(0);
+  api.fetchRooms.mockResolvedValue([]);
   HTMLElement.prototype.setPointerCapture = vi.fn();
   HTMLElement.prototype.releasePointerCapture = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => true);
@@ -48,7 +57,7 @@ describe("IntranetChatButton", () => {
     fireEvent.pointerUp(button, { pointerId: 1, clientY: 101 });
     fireEvent.click(button);
     expect(screen.getByRole("region", { name: "사내 채팅" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "사내 채팅 닫기" }));
     expect(screen.queryByRole("region", { name: "사내 채팅" })).toBeNull();
 
     // 아래로 200px 끌기 → top 이 284 로, 패널은 열리지 않고, 저장된다

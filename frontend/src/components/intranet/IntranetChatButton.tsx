@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocation } from "react-router-dom";
+import { fetchUnreadCount } from "../../api/messenger";
 import { isEmployee } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
+import { IntranetChatPanel, UnreadBadge } from "./IntranetChatPanel";
 
 const BUTTON_SIZE = 60;
 const EDGE_GAP = 8;
 const DEFAULT_TOP = 84;
 const PANEL_GAP = 8;
-const PANEL_MIN_HEIGHT = 180;
+const PANEL_HEIGHT = 480;
+// 패널이 이 높이만큼도 들어가지 않으면 버튼 위로 연다
+const PANEL_MIN_HEIGHT = 320;
+// 패널을 닫아 둔 동안 안 읽은 메시지 수를 물어보는 간격
+const UNREAD_POLL_MS = 15000;
 // 이보다 덜 움직였으면 드래그가 아니라 클릭으로 본다
 const DRAG_THRESHOLD = 4;
 const STORAGE_KEY = "intranetChatButtonTop";
@@ -44,6 +50,25 @@ export function IntranetChatButton() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  // 안 읽은 메시지 수(버튼 배지). 닫혀 있을 때는 주기적으로 물어보고, 열려 있을 때는 패널이 알려 준다.
+  const [unread, setUnread] = useState(0);
+  const active = !loading && isEmployee(user) && isIntranetPath(pathname);
+  useEffect(() => {
+    if (!active || open) return;
+    let cancelled = false;
+    const load = () =>
+      fetchUnreadCount()
+        .then((count) => !cancelled && setUnread(count))
+        .catch(() => {
+          // 배지는 부가 기능이라 실패해도 버튼은 그대로 동작한다
+        });
+    void load();
+    const timer = window.setInterval(() => void load(), UNREAD_POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [active, open]);
   const [hover, setHover] = useState(false);
   const [top, setTop] = useState(readSavedTop);
   const [dragging, setDragging] = useState(false);
@@ -59,7 +84,7 @@ export function IntranetChatButton() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  if (loading || !isEmployee(user) || !isIntranetPath(pathname)) return null;
+  if (!active) return null;
 
   function onPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
     if (e.button !== 0) return;
@@ -114,7 +139,7 @@ export function IntranetChatButton() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        aria-label={open ? "사내 채팅 닫기" : "사내 채팅 열기"}
+        aria-label={open ? "사내 채팅 닫기" : unread > 0 ? `사내 채팅 열기 (안 읽은 메시지 ${unread}건)` : "사내 채팅 열기"}
         aria-expanded={open}
         title="사내 채팅 (위아래로 끌어서 옮길 수 있어요)"
         onMouseEnter={() => setHover(true)}
@@ -145,6 +170,11 @@ export function IntranetChatButton() {
         }}
       >
         <img src={chatIcon} alt="" width={40} height={40} style={{ display: "block" }} draggable={false} />
+        {unread > 0 && !open && (
+          <span style={{ position: "absolute", top: -2, right: -2 }} aria-label={`안 읽은 메시지 ${unread}건`}>
+            <UnreadBadge count={unread} />
+          </span>
+        )}
       </button>
 
       {open && (
@@ -156,8 +186,12 @@ export function IntranetChatButton() {
             ...panelStyle,
             right: 20,
             zIndex: 95,
-            width: 320,
+            width: 360,
             maxWidth: "calc(100vw - 40px)",
+            height: PANEL_HEIGHT,
+            maxHeight: "calc(100vh - 40px)",
+            display: "flex",
+            flexDirection: "column",
             borderRadius: 14,
             border: "1px solid var(--color-border)",
             backgroundColor: "var(--color-surface)",
@@ -165,17 +199,7 @@ export function IntranetChatButton() {
             overflow: "hidden",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 14px", borderBottom: "1px solid var(--color-border)" }}>
-            <strong style={{ fontSize: 14, color: "var(--color-text)" }}>사내 채팅</strong>
-            <button type="button" onClick={() => setOpen(false)} aria-label="닫기" style={{ border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", lineHeight: 1 }}>
-              ×
-            </button>
-          </div>
-          <div style={{ padding: "28px 16px", textAlign: "center", color: "var(--color-text-muted)", fontSize: 13, lineHeight: 1.6 }}>
-            사내 채팅은 준비 중입니다.
-            <br />
-            직원끼리 바로 대화할 수 있는 기능이 곧 추가됩니다.
-          </div>
+          <IntranetChatPanel onUnreadChange={setUnread} />
         </section>
       )}
     </>
