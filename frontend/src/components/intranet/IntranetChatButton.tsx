@@ -14,9 +14,17 @@ const PANEL_MIN_HEIGHT = 180;
 const DRAG_THRESHOLD = 4;
 const STORAGE_KEY = "intranetChatButtonTop";
 
+// 버튼이 올라갈 수 있는 상한: 헤더 바로 아래. 헤더는 페이지와 함께 스크롤되는 일반 요소라
+// 맨 위로 스크롤했을 때 겹치지 않도록 헤더 높이를 기준으로 잡는다. (헤더가 없으면 기본 위치)
+function minTop(): number {
+  const header = document.querySelector("header");
+  return header ? header.getBoundingClientRect().height + EDGE_GAP : DEFAULT_TOP;
+}
+
 function clampTop(top: number): number {
+  const min = minTop();
   const max = window.innerHeight - BUTTON_SIZE - EDGE_GAP;
-  return Math.min(Math.max(top, EDGE_GAP), Math.max(EDGE_GAP, max));
+  return Math.min(Math.max(top, min), Math.max(min, max));
 }
 
 function readSavedTop(): number {
