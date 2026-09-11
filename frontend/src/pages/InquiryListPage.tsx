@@ -26,7 +26,8 @@ export function InquiryListPage() {
       else prev.set("page", String(next + 1));
       return prev;
     });
-    window.scrollTo({ top: 0 });
+    // 페이지를 바꾸면 목록 맨 위로 부드럽게. 동작 줄이기 설정이면 바로 이동한다.
+    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   };
   const changeStatus = (next: InquiryStatus | null) => {
     setStatus(next);

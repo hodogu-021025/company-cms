@@ -29,10 +29,10 @@ export function Pagination({
 
   return (
     <nav aria-label="페이지 이동" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 4, marginTop: 24 }}>
-      <button type="button" style={buttonStyle} onClick={() => go(0)} disabled={current === 0} aria-label="첫 페이지">
+      <button type="button" className="pagination-button" style={buttonStyle} onClick={() => go(0)} disabled={current === 0} aria-label="첫 페이지">
         «
       </button>
-      <button type="button" style={buttonStyle} onClick={() => go(current - 1)} disabled={current === 0} aria-label="이전 페이지">
+      <button type="button" className="pagination-button" style={buttonStyle} onClick={() => go(current - 1)} disabled={current === 0} aria-label="이전 페이지">
         ‹
       </button>
       {start > 0 && <span style={ellipsisStyle}>…</span>}
@@ -40,6 +40,7 @@ export function Pagination({
         <button
           key={n}
           type="button"
+          className="pagination-button"
           onClick={() => go(n)}
           aria-current={n === current ? "page" : undefined}
           style={n === current ? activeStyle : buttonStyle}
@@ -48,10 +49,10 @@ export function Pagination({
         </button>
       ))}
       {end < totalPages - 1 && <span style={ellipsisStyle}>…</span>}
-      <button type="button" style={buttonStyle} onClick={() => go(current + 1)} disabled={current === totalPages - 1} aria-label="다음 페이지">
+      <button type="button" className="pagination-button" style={buttonStyle} onClick={() => go(current + 1)} disabled={current === totalPages - 1} aria-label="다음 페이지">
         ›
       </button>
-      <button type="button" style={buttonStyle} onClick={() => go(totalPages - 1)} disabled={current === totalPages - 1} aria-label="마지막 페이지">
+      <button type="button" className="pagination-button" style={buttonStyle} onClick={() => go(totalPages - 1)} disabled={current === totalPages - 1} aria-label="마지막 페이지">
         »
       </button>
     </nav>
