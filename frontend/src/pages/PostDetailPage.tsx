@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
+import { fetchNoticeCategoryId } from "../api/notices";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
+import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { formatBytes } from "../lib/format";
@@ -24,12 +26,26 @@ export function PostDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  // 공개 공지 상세(/notices/:id)인지, 사내 게시판(/board/:id)인지에 따라 돌아갈 목록이 다르다
   const { pathname } = useLocation();
-  const listPath = pathname.startsWith("/notices") ? "/notices" : "/board";
-
   const [post, setPost] = useState<PostDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // 돌아갈 목록("목록으로" 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 인트라넷에서 연 공지는 URL이
+  // /board/:id 라서 URL만 보면 게시판으로 잘못 돌아가므로, 공지 카테고리 글이면 공지 목록으로 보낸다.
+  // 카테고리를 아직 못 읽었을 때만 URL 로 짐작한다.
+  const [noticeCategoryId, setNoticeCategoryId] = useState<number | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchNoticeCategoryId()
+      .then((categoryId) => !cancelled && setNoticeCategoryId(categoryId))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const intranet = isIntranetPath(pathname);
+  const isNotice = post !== null && noticeCategoryId !== null && post.categoryId === noticeCategoryId;
+  const listPath = isNotice ? (intranet ? "/intranet/notices" : "/notices") : pathname.startsWith("/notices") ? "/notices" : "/board";
 
   const loadPost = useCallback(() => {
     if (!id) return;

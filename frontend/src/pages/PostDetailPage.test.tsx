@@ -1,0 +1,74 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../components/Header", () => ({ Header: () => null }));
+vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
+
+const api = vi.hoisted(() => ({ apiJson: vi.fn(), downloadFile: vi.fn() }));
+vi.mock("../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/client")>();
+  return { ...actual, apiJson: api.apiJson, downloadFile: api.downloadFile };
+});
+
+import { PostDetailPage } from "./PostDetailPage";
+
+const NOTICE_CATEGORY = 3;
+const BOARD_CATEGORY = 4;
+
+function post(categoryId: number) {
+  return {
+    id: 5,
+    title: "글 제목",
+    content: "본문",
+    categoryId,
+    categoryName: categoryId === NOTICE_CATEGORY ? "공지사항" : "게시판",
+    authorId: 2,
+    authorName: "작성자",
+    status: "PUBLISHED",
+    viewCount: 0,
+    attachments: [],
+    createdAt: "2026-09-11T10:00:00",
+    updatedAt: "2026-09-11T10:00:00",
+  };
+}
+
+function renderAt(path: string, categoryId: number) {
+  api.apiJson.mockImplementation((url: string) => {
+    if (url === "/posts/5") return Promise.resolve(post(categoryId));
+    if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
+    return Promise.reject(new Error(`unexpected ${url}`));
+  });
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/board/:id" element={<PostDetailPage />} />
+        <Route path="/notices/:id" element={<PostDetailPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe("PostDetailPage 돌아갈 목록", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("인트라넷(/board/:id)에서 연 공지는 인트라넷 공지 목록으로 돌아간다", async () => {
+    renderAt("/board/5", NOTICE_CATEGORY);
+    await screen.findByText("글 제목");
+    await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/intranet/notices"));
+  });
+
+  it("인트라넷 게시판 글은 게시판 목록으로 돌아간다", async () => {
+    renderAt("/board/5", BOARD_CATEGORY);
+    await screen.findByText("글 제목");
+    await vi.waitFor(() => expect(api.apiJson).toHaveBeenCalledWith("/categories"));
+    expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/board");
+  });
+
+  it("공개 사이트(/notices/:id)에서 연 공지는 공개 공지 목록으로 돌아간다", async () => {
+    renderAt("/notices/5", NOTICE_CATEGORY);
+    await screen.findByText("글 제목");
+    await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/notices"));
+  });
+});
