@@ -5,6 +5,7 @@ import com.company.cms.domain.inquiry.entity.InquiryStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -70,4 +71,13 @@ public interface InquiryRepository extends JpaRepository<Inquiry, Long> {
         ORDER BY FUNCTION('DATE', i.createdAt)
         """)
     List<Object[]> countDailyInquiries(@Param("from") LocalDateTime from);
+
+    // 계정 삭제 시 문의는 남기고 사람 연결만 끊는다 (두 컬럼 모두 NULL 허용)
+    @Modifying
+    @Query("UPDATE Inquiry i SET i.assignedUser = NULL WHERE i.assignedUser.id = :userId")
+    int detachAssignedUser(@Param("userId") Long userId);
+
+    @Modifying
+    @Query("UPDATE Inquiry i SET i.submittedByUser = NULL WHERE i.submittedByUser.id = :userId")
+    int detachSubmittedByUser(@Param("userId") Long userId);
 }

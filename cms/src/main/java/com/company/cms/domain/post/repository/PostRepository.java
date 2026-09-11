@@ -110,4 +110,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                         @Param("cursorId") Long cursorId,
                                         @Param("keyword") String keyword,
                                         Pageable pageable);
+
+    // 계정 삭제 가능 여부 판단용: 게시글 작성자로 남아 있으면 삭제할 수 없다 (posts.author_id NOT NULL)
+    @Query("SELECT COUNT(p) > 0 FROM Post p WHERE p.author.id = :userId")
+    boolean existsByAuthorId(@Param("userId") Long userId);
 }

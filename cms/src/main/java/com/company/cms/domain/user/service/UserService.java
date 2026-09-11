@@ -1,6 +1,9 @@
 package com.company.cms.domain.user.service;
 
 import com.company.cms.common.util.PhoneNumberFormatter;
+import com.company.cms.domain.inquiry.repository.InquiryAnswerRepository;
+import com.company.cms.domain.inquiry.repository.InquiryRepository;
+import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
@@ -31,6 +34,9 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserSecurityStateService userSecurityStateService;
+    private final PostRepository postRepository;
+    private final InquiryRepository inquiryRepository;
+    private final InquiryAnswerRepository inquiryAnswerRepository;
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 사원/관리자 권한은 지금처럼 관리자가 createUser로 직접 만들어야 한다.
@@ -170,6 +176,25 @@ public class UserService {
             throw new IllegalArgumentException("자신의 계정은 잠글 수 없습니다.");
         }
         findUser(userId).lock();
+        userSecurityStateService.evict(userId);
+    }
+
+    // 관리자가 계정을 완전히 삭제한다. 자기 자신은 안 되고, 게시글·문의 답변의 작성자로 남아 있는 계정은
+    // 그 글들이 고아가 되므로 삭제 대신 잠금을 쓰게 안내한다. 그 계정이 남긴 문의는 남기되 사람 연결만 끊는다.
+    @Transactional
+    public void deleteUser(Long userId, Long requesterId, boolean isAdmin) {
+        assertAdmin(isAdmin);
+        if (userId.equals(requesterId)) {
+            throw new IllegalArgumentException("자신의 계정은 삭제할 수 없습니다.");
+        }
+        User user = findUser(userId);
+        if (postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)) {
+            throw new IllegalArgumentException("작성한 게시글이나 문의 답변이 있는 계정은 삭제할 수 없습니다. 대신 잠금을 사용하세요.");
+        }
+        inquiryRepository.detachAssignedUser(userId);
+        inquiryRepository.detachSubmittedByUser(userId);
+        userRoleRepository.deleteAllByUserId(userId);
+        userRepository.delete(user);
         userSecurityStateService.evict(userId);
     }
 

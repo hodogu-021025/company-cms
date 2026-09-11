@@ -61,6 +61,12 @@ public class UserAdminController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        userService.deleteUser(id, currentUser.userId(), currentUser.isAdmin());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{id}/lock")
     public ResponseEntity<Void> lock(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         userService.lockUser(id, currentUser.userId(), currentUser.isAdmin());

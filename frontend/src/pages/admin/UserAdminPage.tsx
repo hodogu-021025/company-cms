@@ -37,7 +37,7 @@ function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
 }
 
-// 관리자 전용 계정 관리: 전체 계정 목록, 직원/관리자 권한 부여·회수, 잠금 해제, 직원 계정 생성.
+// 관리자 전용 계정 관리: 전체 계정 목록, 직원/관리자 권한 부여·회수, 잠금·잠금 해제, 계정 삭제, 직원 계정 생성.
 // 백엔드 /api/admin/users 를 그대로 쓴다. 자기 자신의 관리자 권한은 여기서 회수하지 못하게 막는다.
 export function UserAdminPage() {
   const { user: me } = useAuth();
@@ -97,6 +97,12 @@ export function UserAdminPage() {
 
   function unlock(target: UserSummary) {
     void run(target.id, () => apiJson<void>(`/admin/users/${target.id}/unlock`, { method: "POST" }), "잠금을 해제하지 못했습니다.");
+  }
+
+  function remove(target: UserSummary) {
+    if (!window.confirm(`${target.fullName}(${target.username}) 계정을 삭제할까요?
+되돌릴 수 없습니다. 이 계정이 남긴 문의는 남고, 작성자 연결만 끊깁니다.`)) return;
+    void run(target.id, () => apiJson<void>(`/admin/users/${target.id}`, { method: "DELETE" }), "계정을 삭제하지 못했습니다.");
   }
 
   return (
@@ -198,6 +204,15 @@ export function UserAdminPage() {
                               잠금
                             </button>
                           )}
+                          <button
+                            type="button"
+                            disabled={busy || isSelf}
+                            title={isSelf ? "자신의 계정은 삭제할 수 없습니다" : undefined}
+                            onClick={() => remove(u)}
+                            style={{ ...smallButton, borderColor: "var(--color-danger)", color: "var(--color-danger)", opacity: isSelf ? 0.5 : 1 }}
+                          >
+                            삭제
+                          </button>
                         </span>
                       </td>
                     </tr>

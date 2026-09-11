@@ -14,14 +14,18 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -174,6 +178,47 @@ class UserAdminControllerTest {
         mockMvc.perform(post("/api/admin/users/" + admin.getId() + "/lock")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 관리자는_계정을_삭제할_수_있고_그_계정의_문의는_남는다() throws Exception {
+        String adminToken = login(admin.getUsername());
+        String employeeToken = login(employee.getUsername());
+
+        // 삭제될 계정이 남긴 문의
+        String json = """
+                {"inquirerName": "직원", "email": "employee@example.com", "phone": "010-1234-5678", "subject": "제목", "message": "내용"}
+                """;
+        MvcResult created = mockMvc.perform(multipart("/api/inquiries")
+                        .file(new MockMultipartFile("request", "", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8)))
+                        .header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long inquiryId = objectMapper.readTree(created.getResponse().getContentAsString()).get("inquiryId").asLong();
+
+        // 자기 자신은 삭제할 수 없다
+        mockMvc.perform(delete("/api/admin/users/" + admin.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/admin/users/" + employee.getId())
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // 삭제된 계정은 로그인할 수 없고 기존 토큰도 거부된다
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(employee.getUsername(), RAW_PASSWORD))))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isUnauthorized());
+
+        // 문의는 남고 작성자 연결만 끊긴다 (관리자에게는 여전히 보인다)
+        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.subject").value("제목"));
+        mockMvc.perform(delete("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
     }
 
     @Test
