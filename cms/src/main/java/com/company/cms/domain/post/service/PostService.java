@@ -7,6 +7,7 @@ import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostStatus;
 import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
+import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.post.repository.CategoryRepository;
 import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
@@ -184,6 +185,10 @@ public class PostService {
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
         post.update(title, content, summary);
+        // 게시된 공지의 제목·요약이 바뀌면 채팅의 알림 카드도 따라가게 한다
+        if (post.getStatus() == PostStatus.PUBLISHED && NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
+            eventPublisher.publishEvent(new NoticeUpdatedEvent(post.getId(), post.getTitle(), post.getSummary()));
+        }
     }
 
     @Transactional

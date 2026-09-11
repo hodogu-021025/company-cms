@@ -13,6 +13,7 @@ import com.company.cms.domain.messenger.repository.ChatRoomMemberRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomRepository;
 import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
+import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -134,6 +135,12 @@ public class MessengerService {
         ChatMessage message = messageRepository.save(ChatMessage.notice(company, author, event.postId(), event.title(), event.summary()));
         memberRepository.findById(new ChatRoomMemberId(company.getId(), event.authorId()))
                 .ifPresent(membership -> membership.markReadUpTo(message.getId()));
+    }
+
+    // 공지 제목·요약이 수정되면 알림 카드도 같은 내용으로 맞춘다
+    @EventListener
+    public void updateNotice(NoticeUpdatedEvent event) {
+        messageRepository.findAllByNoticePostId(event.postId()).forEach(message -> message.updateNotice(event.title(), event.summary()));
     }
 
     // 공지가 삭제되면 그 공지의 알림 메시지도 채팅방에서 지운다. 아직 안 읽은 사람의 안 읽은 수도 그만큼 줄어든다.

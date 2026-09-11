@@ -63,6 +63,14 @@ export function sendMessage(roomId: number, content: string): Promise<ChatMessag
   return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ content }) });
 }
 
+// 화면에 있는 메시지 목록에 서버가 준 최근 창(latest)을 겹쳐 맞춘다. 창 범위(창의 첫 id 이후)에 있는 것은
+// 서버 것으로 바꿔서 수정·삭제가 반영되고, 창보다 오래된 것은 그대로 둔다.
+export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
+  if (latest.length === 0) return current.length === 0 ? current : [];
+  const windowStart = latest[0].id;
+  return [...current.filter((m) => m.id < windowStart), ...latest];
+}
+
 export async function fetchUnreadCount(): Promise<number> {
   const { unread } = await apiJson<{ unread: number }>("/intranet/chat/unread");
   return unread;

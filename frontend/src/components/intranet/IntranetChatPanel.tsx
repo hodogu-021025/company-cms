@@ -9,6 +9,7 @@ import {
   formatMessageTime,
   formatPresence,
   openDirectRoom,
+  reconcileMessages,
   sendMessage,
   type ChatMessage,
   type ChatRoomSummary,
@@ -182,9 +183,8 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  // 마지막으로 받은 메시지 id. 폴링은 이 뒤의 것만 물어본다
-  const lastIdRef = useRef<number | null>(null);
 
+  // 보낸 메시지를 목록 끝에 바로 붙인다 (다음 폴링이 서버 상태로 다시 맞춘다)
   const append = useCallback((incoming: ChatMessage[]) => {
     if (incoming.length === 0) return;
     setMessages((current) => {
@@ -192,33 +192,31 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
       const fresh = incoming.filter((m) => !known.has(m.id));
       return fresh.length === 0 ? current : [...(current ?? []), ...fresh];
     });
-    lastIdRef.current = Math.max(lastIdRef.current ?? 0, ...incoming.map((m) => m.id));
   }, []);
 
+  // 폴링은 매번 최근 메시지 창을 통째로 받아 화면과 겹쳐 맞춘다. 새 메시지만 받으면 공지 수정·삭제처럼
+  // 이미 있던 메시지가 바뀌거나 사라진 것을 알 수 없기 때문이다.
   useEffect(() => {
     let cancelled = false;
-    fetchMessages(room.id)
-      .then((list) => {
-        if (cancelled) return;
-        setMessages(list);
-        lastIdRef.current = list.length > 0 ? list[list.length - 1].id : 0;
-        setError(null);
-      })
-      .catch((err) => !cancelled && setError(errorMessage(err, "메시지를 불러오지 못했습니다.")));
-    const timer = window.setInterval(() => {
-      if (lastIdRef.current === null) return;
-      fetchMessages(room.id, lastIdRef.current)
-        .then((list) => !cancelled && append(list))
-        .catch(() => {
-          // 잠깐의 네트워크 문제는 다음 폴링에서 회복된다
+    const sync = (first: boolean) =>
+      fetchMessages(room.id)
+        .then((latest) => {
+          if (cancelled) return;
+          setMessages((current) => (current === null ? latest : reconcileMessages(current, latest)));
+          setError(null);
+        })
+        .catch((err) => {
+          // 처음 열 때만 오류를 보여주고, 폴링 중 잠깐의 네트워크 문제는 다음 폴링에서 회복된다
+          if (first && !cancelled) setError(errorMessage(err, "메시지를 불러오지 못했습니다."));
         });
-    }, pollMs);
+    void sync(true);
+    const timer = window.setInterval(() => void sync(false), pollMs);
     inputRef.current?.focus();
     return () => {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [room.id, pollMs, append]);
+  }, [room.id, pollMs]);
 
   // 새 메시지가 오면 맨 아래로
   useEffect(() => {

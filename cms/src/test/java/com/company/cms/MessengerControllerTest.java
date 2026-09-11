@@ -207,6 +207,16 @@ class MessengerControllerTest {
                     .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(publishedId)).value("지하 2층은 9월 말까지 공사"))
                     .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(draftId)).value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
 
+            // 공지 제목·요약을 고치면 알림 카드도 같은 내용으로 바뀐다
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/posts/" + publishedId)
+                            .header("Authorization", "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\": \"주차장 이용 안내 (수정)\", \"content\": \"내용\", \"summary\": \"지하 2층 공사는 10월 초까지\"}"))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenB))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].content".formatted(publishedId)).value("📢 새 공지: 주차장 이용 안내 (수정)"))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(publishedId)).value("지하 2층 공사는 10월 초까지"));
+
             // 공지를 지우면 그 알림 메시지도 채팅방에서 사라지고, 다른 공지 알림은 남는다
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/posts/" + publishedId)
                             .header("Authorization", "Bearer " + tokenA))

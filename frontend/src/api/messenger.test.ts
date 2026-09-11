@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { formatPresence } from "./messenger";
+import { formatPresence, reconcileMessages, type ChatMessage } from "./messenger";
+
+const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null });
+
+describe("reconcileMessages", () => {
+  it("최근 창 안의 메시지는 서버 것으로 바꿔 수정·삭제를 반영하고, 창보다 오래된 것은 남긴다", () => {
+    const current = [msg(1), msg(2), msg(3), msg(4, "old")];
+    // 서버 창: 3번은 지워졌고 4번은 고쳐졌고 5번이 새로 왔다
+    const latest = [msg(2), msg(4, "edited"), msg(5)];
+    expect(reconcileMessages(current, latest).map((m) => `${m.id}:${m.content}`)).toEqual(["1:m1", "2:m2", "4:edited", "5:m5"]);
+  });
+
+  it("서버 창이 비면 전부 지워진 것이다", () => {
+    expect(reconcileMessages([msg(1)], [])).toEqual([]);
+  });
+});
 
 const now = new Date(2026, 8, 12, 14, 30); // 2026-09-12 14:30
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60000).toISOString();

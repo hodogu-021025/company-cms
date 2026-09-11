@@ -60,10 +60,16 @@ public class ChatMessage extends BaseTimeEntity {
 
     // 공지 게시 알림. 본문에도 제목을 넣어 방 목록 미리보기에서 바로 보이게 한다
     public static ChatMessage notice(ChatRoom room, User author, Long postId, String title, String summary) {
-        ChatMessage message = new ChatMessage(room, author, "📢 새 공지: " + title);
+        ChatMessage message = new ChatMessage(room, author, "");
         message.noticePostId = postId;
-        message.noticeSummary = summary == null || summary.isBlank() ? null : summary;
+        message.updateNotice(title, summary);
         return message;
+    }
+
+    // 공지가 수정되면 카드의 제목·요약도 따라간다
+    public void updateNotice(String title, String summary) {
+        this.content = "📢 새 공지: " + title;
+        this.noticeSummary = summary == null || summary.isBlank() ? null : summary;
     }
 
     public Long senderIdOrNull() {
