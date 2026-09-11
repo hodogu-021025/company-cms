@@ -37,6 +37,9 @@ describe("matchTopic", () => {
     ["요금제 알려줘", "pricing"],
     ["플랜 가격은?", "pricing"],
     ["무료로 써볼 수 있나요?", "free"],
+    ["업무시간을 어떻게 줄여?", "timeSaving"],
+    ["시간 절약이 되나요?", "timeSaving"],
+    ["생산성이 올라가요?", "timeSaving"],
     ["가입은 어떻게 해요?", "signup"],
     ["로그인이 안 돼요", "login"],
     ["문의는 어떻게 해요?", "inquiry"],
@@ -53,6 +56,8 @@ describe("matchTopic", () => {
     ["내 문의 답변 왔어?", "myInquiries"],
     ["안녕", "greeting"],
     ["고마워", "thanks"],
+    ["지금 뭐해?", "idle"],
+    ["뭐함", "idle"],
   ];
   it.each(cases)("%s → %s", (question, topic) => {
     expect(matchTopic(question, anonymous)).toBe(topic);
