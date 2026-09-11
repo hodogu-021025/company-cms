@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
 import type { InquiryStatus, InquirySummary, PageResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -8,7 +8,7 @@ import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../data/inquiryStatu
 import { linkCardStyle } from "../styles/shared";
 import { InquiryStatusFilter } from "../components/InquiryStatusFilter";
 import { Pagination } from "../components/Pagination";
-import { pageFromSearch } from "../lib/paging";
+import { usePageParam } from "../lib/paging";
 
 import { LogoLoader } from "../components/LogoLoader";
 
@@ -18,17 +18,7 @@ export function InquiryListPage() {
   const [result, setResult] = useState<PageResponse<InquirySummary> | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 현재 페이지는 URL(?page=, 1부터)에 둔다. 상세를 봤다가 뒤로 가도 같은 페이지로 돌아온다.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const page = pageFromSearch(searchParams.get("page"));
-  const goToPage = (next: number) => {
-    setSearchParams((prev) => {
-      if (next <= 0) prev.delete("page");
-      else prev.set("page", String(next + 1));
-      return prev;
-    });
-    // 페이지를 바꾸면 목록 맨 위로 부드럽게. 동작 줄이기 설정이면 바로 이동한다.
-    window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  };
+  const { page, goToPage } = usePageParam();
   const changeStatus = (next: InquiryStatus | null) => {
     setStatus(next);
     goToPage(0);

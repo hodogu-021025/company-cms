@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { isIntranetPath } from "../data/navMenus";
-import { fetchNotices } from "../api/notices";
-import { isEmployee, type PostSummary } from "../api/types";
+import { fetchNoticePage } from "../api/notices";
+import { isEmployee, type PageResponse, type PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { Pagination } from "../components/Pagination";
+import { usePageParam } from "../lib/paging";
 
 import { LogoLoader } from "../components/LogoLoader";
 export function NoticesPage() {
@@ -12,14 +14,22 @@ export function NoticesPage() {
   // 같은 화면을 공개 사이트(/notices)와 인트라넷(/intranet/notices)이 함께 쓴다. 상세 링크만 다르다.
   const { pathname } = useLocation();
   const detailBase = isIntranetPath(pathname) ? "/board" : "/notices";
-  const [posts, setPosts] = useState<PostSummary[] | null>(null);
+  // 현재 페이지는 URL(?page=)에 둔다. 10개씩 끊어 읽는다.
+  const { page, goToPage } = usePageParam();
+  const [result, setResult] = useState<PageResponse<PostSummary> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchNotices()
-      .then(setPosts)
-      .catch(() => setError("공지사항을 불러오지 못했습니다."));
-  }, []);
+    let cancelled = false;
+    fetchNoticePage(page)
+      .then((res) => !cancelled && setResult(res))
+      .catch(() => !cancelled && setError("공지사항을 불러오지 못했습니다."));
+    return () => {
+      cancelled = true;
+    };
+  }, [page]);
+
+  const posts = result?.content ?? null;
 
   return (
     <div>
@@ -75,6 +85,7 @@ export function NoticesPage() {
             {posts.length === 0 && <li>등록된 공지사항이 없습니다.</li>}
           </ul>
         )}
+        {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
       </div>
     </div>
   );

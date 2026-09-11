@@ -1,5 +1,6 @@
 package com.company.cms.domain.post.controller;
 
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.post.dto.PostCreateRequest;
 import com.company.cms.domain.post.dto.PostDetailResponse;
@@ -28,6 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 @RestController
 @RequestMapping("/api/posts")
@@ -49,6 +51,16 @@ public class PostController {
             return ResponseEntity.ok(postService.searchPosts(keyword, categoryId, cursor, size, roles));
         }
         return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles));
+    }
+
+    // 번호 페이지 목록(공지사항·게시판 화면). 커서 목록(GET /api/posts)은 미리보기·더보기 용도로 그대로 둔다.
+    @GetMapping("/page")
+    public ResponseEntity<PageResponse<PostSummary>> page(
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
+            @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, page, size, rolesOf(currentUser)), Function.identity()));
     }
 
     @GetMapping("/my")

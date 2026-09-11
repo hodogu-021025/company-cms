@@ -11,6 +11,7 @@ import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,6 +29,8 @@ import java.util.Set;
 public class PostService {
 
     private static final int DEFAULT_PAGE_SIZE = 20;
+    public static final int DEFAULT_LIST_PAGE_SIZE = 10;
+    private static final int MAX_PAGE_SIZE = 50;
     private static final int PINNED_LIMIT = 5;
 
     private final PostRepository postRepository;
@@ -97,6 +100,12 @@ public class PostService {
     }
 
     // 키워드 검색: 관련도가 아닌 최신순(id DESC) 커서 페이징이므로 고정글 우선 노출은 적용하지 않는다.
+    // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
+    public Page<PostSummary> pagePosts(Long categoryId, int page, int size, Set<String> viewerRoles) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, MAX_PAGE_SIZE));
+        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, pageable);
+    }
+
     public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
         if (keyword == null || keyword.isBlank()) {
             throw new IllegalArgumentException("검색어를 입력해주세요.");

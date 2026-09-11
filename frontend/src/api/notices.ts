@@ -1,5 +1,25 @@
 import { apiJson } from "./client";
-import type { Category, PostSummary } from "./types";
+import type { Category, PageResponse, PostSummary } from "./types";
+
+// 공지사항·게시판 목록 화면의 한 페이지 크기
+export const LIST_PAGE_SIZE = 10;
+
+const EMPTY_PAGE: PageResponse<PostSummary> = { content: [], page: 0, size: LIST_PAGE_SIZE, totalElements: 0, totalPages: 0 };
+
+// 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순.
+async function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE): Promise<PageResponse<PostSummary>> {
+  const categoryId = await fetchCategoryIdBySlug(slug);
+  if (categoryId === null) return EMPTY_PAGE;
+  return apiJson<PageResponse<PostSummary>>(`/posts/page?categoryId=${categoryId}&page=${page}&size=${size}`);
+}
+
+export function fetchNoticePage(page: number, size?: number): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size);
+}
+
+export function fetchBoardPage(page: number, size?: number): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(BOARD_CATEGORY_SLUG, page, size);
+}
 
 // 공지사항 카테고리. 공지는 공지사항 목록에서만 쓰고 게시판과 섞이지 않는다.
 export const NOTICE_CATEGORY_SLUG = "notice";

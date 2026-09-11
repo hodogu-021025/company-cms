@@ -1,0 +1,72 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../components/Header", () => ({ Header: () => null }));
+vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
+
+const api = vi.hoisted(() => ({ fetchBoardPage: vi.fn() }));
+vi.mock("../api/notices", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/notices")>();
+  return { ...actual, fetchBoardPage: api.fetchBoardPage };
+});
+
+import { PostListPage } from "./PostListPage";
+
+function pageOf(page: number, totalPages: number) {
+  return {
+    content: Array.from({ length: 10 }, (_, i) => ({
+      id: page * 10 + i + 1,
+      title: `게시글 ${page * 10 + i + 1}`,
+      summary: null,
+      viewCount: 0,
+      pinned: page === 0 && i === 0,
+      publishedAt: "2026-09-11T10:00:00",
+      categoryName: "게시판",
+      categoryAccessLevel: "EMPLOYEE",
+      authorName: "김직원",
+    })),
+    page,
+    size: 10,
+    totalElements: totalPages * 10,
+    totalPages,
+  };
+}
+
+describe("PostListPage 페이지 나눔", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchBoardPage.mockImplementation((page: number) => Promise.resolve(pageOf(page, 4)));
+  });
+
+  it("첫 페이지를 읽어 고정글 표시와 함께 보여주고, 다음 페이지로 넘어간다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/board"]}>
+        <PostListPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("게시글 1")).toBeInTheDocument();
+    expect(screen.getByText("고정")).toBeInTheDocument();
+    expect(api.fetchBoardPage).toHaveBeenCalledWith(0);
+
+    await userEvent.click(screen.getByRole("button", { name: "다음 페이지" }));
+    expect(await screen.findByText("게시글 11")).toBeInTheDocument();
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1);
+    expect(screen.queryByText("게시글 1")).toBeNull();
+  });
+
+  it("글이 없으면 안내 문구만 보이고 번호는 없다", async () => {
+    api.fetchBoardPage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+    render(
+      <MemoryRouter initialEntries={["/board"]}>
+        <PostListPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("등록된 게시글이 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "페이지 이동" })).toBeNull();
+  });
+});

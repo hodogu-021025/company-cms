@@ -178,6 +178,47 @@ class PostControllerTest {
     }
 
     @Test
+    void 번호_페이지_목록은_고정글이_먼저_오고_전체_건수와_페이지_수를_함께_준다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        String adminToken = login(admin.getUsername());
+        Long first = createPublished(employeeToken, "페이지 글 1");
+        Long second = createPublished(employeeToken, "페이지 글 2");
+        Long third = createPublished(employeeToken, "페이지 글 3");
+        // 가장 오래된 글을 고정하면 첫 페이지 맨 앞에 온다
+        mockMvc.perform(post("/api/admin/posts/" + first + "/pin").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(first))
+                .andExpect(jsonPath("$.content[0].pinned").value(true))
+                .andExpect(jsonPath("$.content[1].id").value(third));
+
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).param("size", "2").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(second));
+    }
+
+    private Long createPublished(String token, String title) throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "%s", "content": "내용", "summary": null, "status": "PUBLISHED"}
+                                """.formatted(category.getId(), title)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(created.getResponse().getContentAsString()).get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+        return postId;
+    }
+
+    @Test
     void 키워드로_게시글을_검색할_수_있다() throws Exception {
         String employeeToken = login(employee.getUsername());
 
