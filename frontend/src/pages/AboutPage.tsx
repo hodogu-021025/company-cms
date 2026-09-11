@@ -462,8 +462,11 @@ function BackendSection() {
                 }}
               />
             </div>
-            <p style={{ margin: "0 0 48px", maxWidth: 560, fontSize: 16, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
+            <p style={{ margin: "0 0 50px", maxWidth: 560, fontSize: 16, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
               Java 21 · Spring Boot 4 기반 REST API. 인증부터 파일 업로드, 문의 워크플로우까지 도메인별로 나눠 구성했습니다.
+            </p>
+            <p style={{ margin: "0 0 5px", maxWidth: 560, fontSize: 20, lineHeight: 1.7, color: "var(--color-text)", wordBreak: "keep-all" }}>
+              글자 위에 커서를 올리고 Running 시켜보세요!
             </p>
           </>
         )}
