@@ -1,7 +1,8 @@
 import { apiJson } from "./client";
 import type { Category, PostSummary } from "./types";
 
-const NOTICE_CATEGORY_SLUG = "notice";
+// 공지사항 카테고리. 공지는 공지사항 목록에서만 쓰고 게시판과 섞이지 않는다.
+export const NOTICE_CATEGORY_SLUG = "notice";
 // 인트라넷 게시판 글이 들어가는 카테고리. 공지(notice)와 분리해 두 목록이 섞이지 않게 한다.
 export const BOARD_CATEGORY_SLUG = "employee-board";
 

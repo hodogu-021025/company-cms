@@ -3,7 +3,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { AttachmentResponse, Category, PostDetailResponse, PostStatus } from "../api/types";
 import { formatBytes } from "../lib/format";
-import { BOARD_CATEGORY_SLUG } from "../api/notices";
+import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { Header } from "../components/Header";
 import { inputStyle, labelStyle } from "../styles/shared";
 
@@ -18,7 +18,6 @@ export function PostWritePage() {
   const [searchParams] = useSearchParams();
   const lockedSlug = searchParams.get("category");
 
-  const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState("");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
@@ -35,15 +34,18 @@ export function PostWritePage() {
   useEffect(() => {
     apiJson<Category[]>("/categories")
       .then((list) => {
-        setCategories(list);
         const wantedSlug = lockedSlug ?? BOARD_CATEGORY_SLUG;
         const picked = list.find((category) => category.slug === wantedSlug) ?? list[0];
         if (picked) setCategoryId(String(picked.id));
       })
-      .catch(() => setCategories([]));
+      .catch(() => {
+        // 카테고리를 못 읽으면 저장 시 서버가 거절하고 그 메시지를 보여준다
+      });
   }, [lockedSlug]);
 
-  const lockedCategory = lockedSlug ? categories.find((category) => category.slug === lockedSlug) ?? null : null;
+  // 화면 제목은 URL(?category=notice)만 보고 바로 정한다. 카테고리 목록을 받은 뒤에 정하면
+  // 그 사이 "게시글 작성"이 잠깐 보였다가 "공지 작성"으로 바뀐다. 공지와 게시글은 별개 화면이다.
+  const kind = lockedSlug === NOTICE_CATEGORY_SLUG ? "공지" : "게시글";
 
   useEffect(() => {
     if (!isEdit) return;
@@ -140,7 +142,7 @@ export function PostWritePage() {
     <div>
       <Header />
       <form onSubmit={handleSubmit} style={{ maxWidth: 640, margin: "40px auto" }}>
-        <h1>{isEdit ? "게시글 수정" : lockedCategory ? `${lockedCategory.name} 작성` : "게시글 작성"}</h1>
+        <h1>{`${kind} ${isEdit ? "수정" : "작성"}`}</h1>
 
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="title" style={labelStyle}>

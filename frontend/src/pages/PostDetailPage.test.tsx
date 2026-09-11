@@ -24,7 +24,7 @@ function post(categoryId: number) {
     content: "본문",
     categoryId,
     categoryName: categoryId === NOTICE_CATEGORY ? "공지사항" : "게시판",
-    authorId: 2,
+    authorId: 1,
     authorName: "작성자",
     status: "PUBLISHED",
     viewCount: 0,
@@ -57,6 +57,8 @@ describe("PostDetailPage 돌아갈 목록", () => {
     renderAt("/board/5", NOTICE_CATEGORY);
     await screen.findByText("글 제목");
     await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/intranet/notices"));
+    // 수정 화면도 공지로 열리도록 카테고리를 넘긴다
+    expect(screen.getByRole("link", { name: "수정" })).toHaveAttribute("href", "/board/5/edit?category=notice");
   });
 
   it("인트라넷 게시판 글은 게시판 목록으로 돌아간다", async () => {

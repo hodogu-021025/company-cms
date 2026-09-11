@@ -149,7 +149,8 @@ export function PostDetailPage() {
                   게시
                 </button>
               )}
-              <Link to={`/board/${post.id}/edit`} style={actionButtonStyle}>
+              {/* 공지는 수정 화면도 "공지 수정"으로 열리도록 카테고리를 알려 준다 */}
+              <Link to={`/board/${post.id}/edit${isNotice ? "?category=notice" : ""}`} style={actionButtonStyle}>
                 수정
               </Link>
               <button type="button" onClick={handleDelete} style={actionButtonStyle}>
