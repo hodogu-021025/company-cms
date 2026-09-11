@@ -79,7 +79,7 @@ public class PostService {
     // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다
     private void announceIfNotice(Post post) {
         if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
-            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), post.getTitle()));
+            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), post.getTitle(), post.getSummary()));
         }
     }
 

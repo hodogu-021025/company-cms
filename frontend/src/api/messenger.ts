@@ -26,8 +26,9 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   mine: boolean;
-  // 공지 알림 메시지면 공지 글 id (카드로 그리고 "공지 보기" 링크를 붙인다)
+  // 공지 알림 메시지면 공지 글 id 와 요약 (제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다)
   noticePostId: number | null;
+  noticeSummary: string | null;
 }
 
 export interface ChatUser {

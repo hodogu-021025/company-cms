@@ -48,6 +48,10 @@ public class ChatMessage extends BaseTimeEntity {
     @Column(name = "notice_post_id")
     private Long noticePostId;
 
+    // 공지 알림 카드에 보여줄 요약(게시 시점 값)
+    @Column(name = "notice_summary", length = 500)
+    private String noticeSummary;
+
     public ChatMessage(ChatRoom room, User sender, String content) {
         this.room = room;
         this.sender = sender;
@@ -56,9 +60,10 @@ public class ChatMessage extends BaseTimeEntity {
     }
 
     // 공지 게시 알림. 본문에도 제목을 넣어 방 목록 미리보기에서 바로 보이게 한다
-    public static ChatMessage notice(ChatRoom room, User author, Long postId, String title) {
+    public static ChatMessage notice(ChatRoom room, User author, Long postId, String title, String summary) {
         ChatMessage message = new ChatMessage(room, author, "📢 새 공지: " + title);
         message.noticePostId = postId;
+        message.noticeSummary = summary == null || summary.isBlank() ? null : summary;
         return message;
     }
 

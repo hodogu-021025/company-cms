@@ -264,32 +264,32 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
           const previous = messages[index - 1];
           const showName = !message.mine && (!previous || previous.senderId !== message.senderId);
           if (message.noticePostId !== null) {
-            // 공지 게시 알림: 누가 보냈든 가운데 카드로, 공지 상세(인트라넷 경로)로 이어진다
+            // 공지 게시 알림: 누가 보냈든 가로를 꽉 채운 카드로 제목·요약·시간·작성자를 보여주고, 공지 상세(인트라넷 경로)로 이어진다
             return (
-              <div key={message.id} style={{ display: "flex", justifyContent: "center", padding: "4px 0" }}>
-                <Link
-                  to={`/board/${message.noticePostId}`}
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 4,
-                    maxWidth: 260,
-                    padding: "10px 14px",
-                    borderRadius: 12,
-                    border: "1px solid var(--color-primary)",
-                    backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
-                    color: "var(--color-text)",
-                    textDecoration: "none",
-                  }}
-                >
-                  <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>📢 새 공지 · {message.senderName}</span>
-                  <span style={{ fontSize: 13.5, fontWeight: 600, lineHeight: 1.4 }}>{message.content.replace(/^📢 새 공지: /, "")}</span>
-                  <span style={{ ...mutedText, display: "flex", justifyContent: "space-between" }}>
-                    <span>공지 보기 →</span>
-                    <span>{formatMessageTime(message.createdAt)}</span>
-                  </span>
-                </Link>
-              </div>
+              <Link
+                key={message.id}
+                to={`/board/${message.noticePostId}`}
+                aria-label={`공지 보기: ${message.content.replace(/^📢 새 공지: /, "")}`}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                  width: "100%",
+                  boxSizing: "border-box",
+                  padding: "10px 14px",
+                  borderRadius: 12,
+                  border: "1px solid var(--color-primary)",
+                  backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
+                  color: "var(--color-text)",
+                  textDecoration: "none",
+                }}
+              >
+                <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.4, wordBreak: "break-word" }}>📢 {message.content.replace(/^📢 새 공지: /, "")}</span>
+                {message.noticeSummary && <span style={{ fontSize: 13, lineHeight: 1.5, color: "var(--color-text)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{message.noticeSummary}</span>}
+                <span style={mutedText}>
+                  {formatMessageTime(message.createdAt)} · {message.senderName}
+                </span>
+              </Link>
             );
           }
           return (

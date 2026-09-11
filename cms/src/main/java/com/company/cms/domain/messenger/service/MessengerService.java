@@ -130,7 +130,7 @@ public class MessengerService {
                 .orElseThrow(() -> new IllegalStateException("전체 대화방이 없습니다."));
         User author = findUser(event.authorId());
         joinCompanyRoom(event.authorId());
-        ChatMessage message = messageRepository.save(ChatMessage.notice(company, author, event.postId(), event.title()));
+        ChatMessage message = messageRepository.save(ChatMessage.notice(company, author, event.postId(), event.title(), event.summary()));
         memberRepository.findById(new ChatRoomMemberId(company.getId(), event.authorId()))
                 .ifPresent(membership -> membership.markReadUpTo(message.getId()));
     }

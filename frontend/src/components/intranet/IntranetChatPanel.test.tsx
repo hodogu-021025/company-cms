@@ -24,8 +24,8 @@ import { IntranetChatPanel } from "./IntranetChatPanel";
 const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 2 };
 const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0 };
 
-function message(id: number, content: string, mine: boolean, noticePostId: number | null = null): ChatMessage {
-  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId };
+function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
+  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
@@ -83,14 +83,16 @@ describe("IntranetChatPanel", () => {
     expect(api.fetchRooms).toHaveBeenCalledTimes(2);
   });
 
-  it("공지 알림 메시지는 공지 상세로 가는 카드로 그린다", async () => {
-    api.fetchMessages.mockResolvedValue([message(20, "📢 새 공지: 추석 연휴 근무 안내", false, 77)]);
+  it("공지 알림 메시지는 제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다", async () => {
+    api.fetchMessages.mockResolvedValue([message(20, "📢 새 공지: 추석 연휴 근무 안내", false, 77, "연휴 기간 당직 안내입니다")]);
     renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
-    const card = await screen.findByRole("link", { name: /추석 연휴 근무 안내/ });
+    const card = await screen.findByRole("link", { name: "공지 보기: 추석 연휴 근무 안내" });
     expect(card).toHaveAttribute("href", "/board/77");
-    expect(within(card).getByText("📢 새 공지 · 박팀장")).toBeInTheDocument();
-    expect(within(card).getByText("공지 보기 →")).toBeInTheDocument();
+    expect(card.style.width).toBe("100%");
+    expect(within(card).getByText("📢 추석 연휴 근무 안내")).toBeInTheDocument();
+    expect(within(card).getByText("연휴 기간 당직 안내입니다")).toBeInTheDocument();
+    expect(within(card).getByText(/· 박팀장$/)).toBeInTheDocument();
   });
 
   it("새 대화에서 동료를 고르면 1:1 방을 열어 들어간다", async () => {

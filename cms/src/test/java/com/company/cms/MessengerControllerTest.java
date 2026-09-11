@@ -185,7 +185,7 @@ class MessengerControllerTest {
             MvcResult published = mockMvc.perform(post("/api/posts")
                             .header("Authorization", "Bearer " + tokenA)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"categoryId\": %d, \"title\": \"주차장 이용 안내\", \"content\": \"내용\", \"summary\": null, \"status\": \"PUBLISHED\"}".formatted(notice.getId())))
+                            .content("{\"categoryId\": %d, \"title\": \"주차장 이용 안내\", \"content\": \"내용\", \"summary\": \"지하 2층은 9월 말까지 공사\", \"status\": \"PUBLISHED\"}".formatted(notice.getId())))
                     .andExpect(status().isCreated())
                     .andReturn();
             publishedId = objectMapper.readTree(published.getResponse().getContentAsString()).get("postId").asLong();
@@ -204,7 +204,8 @@ class MessengerControllerTest {
             long companyRoomId = roomRepository.findFirstByType(com.company.cms.domain.messenger.entity.ChatRoomType.COMPANY).orElseThrow().getId();
             mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenB))
                     .andExpect(jsonPath("$[?(@.noticePostId == %d)].content".formatted(draftId)).value("📢 새 공지: 추석 연휴 근무 안내"))
-                    .andExpect(jsonPath("$[?(@.noticePostId == %d)]".formatted(publishedId)).exists());
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(publishedId)).value("지하 2층은 9월 말까지 공사"))
+                    .andExpect(jsonPath("$[?(@.noticePostId == %d)].noticeSummary".formatted(draftId)).value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
         } finally {
             for (Long postId : new Long[] {draftId, publishedId}) {
                 if (postId == null) continue;
