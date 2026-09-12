@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../api/client";
+import { LinkifiedText } from "../LinkifiedText";
 import { usePoll } from "../../lib/usePoll";
 import { LogoLoader } from "../LogoLoader";
 import { getCachedChatUsers, getCachedMessages, getCachedRooms, loadChatUsers, loadRooms, setCachedMessages, setCachedRooms } from "./chatCache";
@@ -372,7 +373,7 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
                     backgroundColor: message.mine ? "var(--color-primary)" : "var(--color-button-bg)",
                   }}
                 >
-                  {message.content}
+                  <LinkifiedText text={message.content} />
                 </span>
                 <span style={{ ...mutedText, fontSize: 10, flexShrink: 0 }}>{formatMessageTime(message.createdAt)}</span>
               </div>

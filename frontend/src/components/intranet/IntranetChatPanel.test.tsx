@@ -142,3 +142,29 @@ describe("IntranetChatPanel", () => {
     expect(screen.getByText("마지막 접속 3시간 전")).toBeInTheDocument();
   });
 });
+
+describe("IntranetChatPanel 메시지 속 링크", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetChatCaches();
+    api.fetchRooms.mockResolvedValue([company]);
+  });
+
+  it("바깥 주소는 새 탭 링크로, 우리 사이트 주소는 앱 안 이동 링크로 그린다", async () => {
+    // jsdom 의 origin 은 http://localhost:3000
+    api.fetchMessages.mockResolvedValue([
+      message(30, "자료: https://example.com/docs. 공지는 http://localhost:3000/board/12 봐주세요", false),
+    ]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    const external = await screen.findByRole("link", { name: "https://example.com/docs" });
+    expect(external).toHaveAttribute("href", "https://example.com/docs");
+    expect(external).toHaveAttribute("target", "_blank");
+    expect(external).toHaveAttribute("rel", "noopener noreferrer");
+    const internal = screen.getByRole("link", { name: "http://localhost:3000/board/12" });
+    expect(internal).toHaveAttribute("href", "/board/12");
+    expect(internal).not.toHaveAttribute("target");
+    // 링크 앞뒤 글은 그대로 남는다
+    expect(screen.getByText(/봐주세요$/)).toBeInTheDocument();
+  });
+});
