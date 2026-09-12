@@ -140,3 +140,21 @@ export function formatMessageTime(iso: string): string {
   const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
   return sameDay ? time : `${date.getMonth() + 1}/${date.getDate()} ${time}`;
 }
+
+// 새 대화의 동료 목록 순서: 온라인인 사람이 먼저, 그다음 최근에 접속한 순, 접속 기록이 없는 사람은 끝. 같으면 이름순.
+export function sortChatUsers(users: ChatUser[]): ChatUser[] {
+  return [...users].sort((a, b) => {
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    const at = a.lastSeenAt ?? "";
+    const bt = b.lastSeenAt ?? "";
+    if (at !== bt) return at > bt ? -1 : 1;
+    return a.fullName.localeCompare(b.fullName, "ko");
+  });
+}
+
+// 이름 검색: 대소문자·앞뒤 공백을 무시하고 부분 일치. 검색어가 비면 전부 맞는 것으로 본다.
+export function matchesName(query: string, ...names: (string | null | undefined)[]): boolean {
+  const q = query.trim().toLowerCase();
+  if (q === "") return true;
+  return names.some((name) => (name ?? "").toLowerCase().includes(q));
+}

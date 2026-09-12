@@ -9,11 +9,13 @@ import {
   fetchMessages,
   formatMessageTime,
   formatPresence,
+  matchesName,
   openDirectRoom,
   reconcileMessages,
   sameMessages,
   sameRooms,
   sendMessage,
+  sortChatUsers,
   unreadCountsOf,
   type ChatMessage,
   type ChatRoomSummary,
@@ -27,6 +29,17 @@ const DEFAULT_MESSAGES_POLL_MS = 3000;
 
 const mutedText: CSSProperties = { fontSize: 12, color: "var(--color-text-muted)" };
 const iconButton: CSSProperties = { border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 4 };
+const searchInput: CSSProperties = {
+  width: "100%",
+  boxSizing: "border-box",
+  padding: "7px 10px",
+  fontSize: 13,
+  borderRadius: 8,
+  border: "1px solid var(--color-border)",
+  backgroundColor: "var(--color-bg)",
+  color: "var(--color-text)",
+  fontFamily: "inherit",
+};
 const listButton: CSSProperties = {
   width: "100%",
   display: "flex",
@@ -67,6 +80,8 @@ export function IntranetChatPanel({
   const [openRoom, setOpenRoom] = useState<ChatRoomSummary | null>(null);
   const [picking, setPicking] = useState(false);
   const [users, setUsers] = useState<ChatUser[] | null>(null);
+  // 이름 검색어. 목록 ↔ 새 대화를 오갈 때 비운다
+  const [query, setQuery] = useState("");
   // 안 읽은 총합은 바뀌었을 때만 버튼에 알린다 (폴링마다 부모가 다시 그리지 않게)
   const onUnreadRef = useRef(onUnreadChange);
   useEffect(() => {
@@ -108,6 +123,7 @@ export function IntranetChatPanel({
 
   async function startPicking() {
     setPicking(true);
+    setQuery("");
     // 최근에 받아 둔 목록이 있으면 먼저 보여주고, 오래됐으면 loadChatUsers 가 새로 받아 온다
     setUsers(getCachedChatUsers());
     try {
@@ -133,6 +149,10 @@ export function IntranetChatPanel({
     }
   }
 
+  // 검색어로 거른 목록. 동료는 최근 접속 순으로 놓는다 (온라인 → 최근 접속 → 기록 없음)
+  const visibleRooms = (rooms ?? []).filter((room) => matchesName(query, room.name));
+  const visibleUsers = sortChatUsers(users ?? []).filter((user) => matchesName(query, user.fullName, user.department));
+
   if (openRoom) {
     return (
       // key 로 방마다 새 인스턴스를 쓴다: 다른 방으로 바뀔 때 이전 방의 메시지·스크롤·폴링이 섞이지 않게
@@ -151,7 +171,14 @@ export function IntranetChatPanel({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 14px", borderBottom: "1px solid var(--color-border)" }}>
         <strong style={{ fontSize: 14, color: "var(--color-text)" }}>{picking ? "새 대화" : "사내 채팅"}</strong>
         {picking ? (
-          <button type="button" onClick={() => setPicking(false)} style={{ ...iconButton, fontSize: 13 }}>
+          <button
+            type="button"
+            onClick={() => {
+              setPicking(false);
+              setQuery("");
+            }}
+            style={{ ...iconButton, fontSize: 13 }}
+          >
             목록으로
           </button>
         ) : (
@@ -166,6 +193,16 @@ export function IntranetChatPanel({
         )}
       </div>
       {error && <p style={{ margin: 0, padding: "8px 14px", fontSize: 12, color: "var(--color-danger)" }}>{error}</p>}
+      <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--color-border)" }}>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={picking ? "이름·부서 검색" : "이름 검색"}
+          aria-label={picking ? "동료 검색" : "대화방 검색"}
+          style={searchInput}
+        />
+      </div>
 
       <div style={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
         {picking ? (
@@ -173,8 +210,10 @@ export function IntranetChatPanel({
             <LogoLoader size={28} style={{ padding: "28px 0" }} />
           ) : users.length === 0 ? (
             <p style={{ ...mutedText, padding: 14 }}>대화할 수 있는 동료가 없습니다.</p>
+          ) : visibleUsers.length === 0 ? (
+            <p style={{ ...mutedText, padding: 14 }}>"{query.trim()}"에 맞는 동료가 없습니다.</p>
           ) : (
-            users.map((user) => (
+            visibleUsers.map((user) => (
               <button key={user.id} type="button" onClick={() => void pickUser(user)} style={listButton} aria-label={`${user.fullName}와 대화`}>
                 <Avatar name={user.fullName} online={user.online} />
                 <span style={{ minWidth: 0, flex: 1 }}>
@@ -189,8 +228,10 @@ export function IntranetChatPanel({
           )
         ) : rooms === null ? (
           <LogoLoader size={28} style={{ padding: "28px 0" }} />
+        ) : visibleRooms.length === 0 ? (
+          <p style={{ ...mutedText, padding: 14 }}>"{query.trim()}"에 맞는 대화방이 없습니다.</p>
         ) : (
-          rooms.map((room) => (
+          visibleRooms.map((room) => (
             <button key={room.id} type="button" onClick={() => setOpenRoom(room)} style={listButton} aria-label={`${room.name} 대화방 열기`}>
               <Avatar name={room.type === "COMPANY" ? "전" : room.name} highlight={room.type === "COMPANY"} />
               <span style={{ flex: 1, minWidth: 0 }}>

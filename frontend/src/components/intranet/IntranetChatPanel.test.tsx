@@ -168,3 +168,50 @@ describe("IntranetChatPanel 메시지 속 링크", () => {
     expect(screen.getByText(/봐주세요$/)).toBeInTheDocument();
   });
 });
+
+describe("IntranetChatPanel 검색·정렬", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetChatCaches();
+    api.fetchRooms.mockResolvedValue([company, direct, { ...direct, id: 4, name: "이대리", otherUserId: 8 }]);
+    // 서버는 이름순으로 주지만 화면은 온라인 → 최근 접속 순으로 놓아야 한다
+    api.fetchChatUsers.mockResolvedValue([
+      { id: 7, fullName: "김직원", department: "개발팀", online: false, lastSeenAt: "2026-09-10T09:00:00" },
+      { id: 8, fullName: "이대리", department: "영업팀", online: true, lastSeenAt: "2026-09-12T09:00:00" },
+      { id: 9, fullName: "박팀장", department: null, online: false, lastSeenAt: null },
+      { id: 10, fullName: "최사원", department: "개발팀", online: false, lastSeenAt: "2026-09-11T09:00:00" },
+    ]);
+  });
+
+  it("대화방 목록을 이름으로 거른다", async () => {
+    renderPanel();
+    await screen.findByRole("button", { name: "전체 대화방 열기" });
+    await userEvent.type(screen.getByRole("searchbox", { name: "대화방 검색" }), "대리");
+    expect(screen.getByRole("button", { name: "이대리 대화방 열기" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "전체 대화방 열기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "김직원 대화방 열기" })).toBeNull();
+    await userEvent.type(screen.getByRole("searchbox", { name: "대화방 검색" }), "없음");
+    expect(screen.getByText('"대리없음"에 맞는 대화방이 없습니다.')).toBeInTheDocument();
+  });
+
+  it("새 대화의 동료는 온라인 → 최근 접속 순이고, 이름·부서로 검색된다", async () => {
+    renderPanel();
+    await screen.findByRole("button", { name: "전체 대화방 열기" });
+    await userEvent.click(screen.getByRole("button", { name: "+ 새 대화" }));
+    await screen.findByRole("button", { name: "박팀장와 대화" });
+    const names = screen.getAllByRole("button", { name: /와 대화$/ }).map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(["이대리와 대화", "최사원와 대화", "김직원와 대화", "박팀장와 대화"]);
+
+    const search = screen.getByRole("searchbox", { name: "동료 검색" });
+    await userEvent.type(search, "개발");
+    expect(screen.getAllByRole("button", { name: /와 대화$/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["최사원와 대화", "김직원와 대화"]);
+    await userEvent.clear(search);
+    await userEvent.type(search, "없는사람");
+    expect(screen.getByText('"없는사람"에 맞는 동료가 없습니다.')).toBeInTheDocument();
+
+    // 목록으로 돌아가면 검색어는 비워진다
+    await userEvent.click(screen.getByRole("button", { name: "목록으로" }));
+    expect(screen.getByRole("searchbox", { name: "대화방 검색" })).toHaveValue("");
+    expect(screen.getByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+  });
+});

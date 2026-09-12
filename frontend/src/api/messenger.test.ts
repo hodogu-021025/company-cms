@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPresence, reconcileMessages, type ChatMessage } from "./messenger";
+import { formatPresence, matchesName, reconcileMessages, sortChatUsers, type ChatMessage, type ChatUser } from "./messenger";
 
 const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null });
 
@@ -52,5 +52,37 @@ describe("formatPresence", () => {
 
   it("접속 기록이 없으면 그렇다고 적는다", () => {
     expect(formatPresence(false, null, now)).toBe("접속 기록 없음");
+  });
+});
+
+describe("sortChatUsers", () => {
+  const user = (id: number, fullName: string, online: boolean, lastSeenAt: string | null): ChatUser => ({ id, fullName, department: null, online, lastSeenAt });
+
+  it("온라인 → 최근 접속 순 → 접속 기록 없음, 같으면 이름순", () => {
+    const sorted = sortChatUsers([
+      user(1, "이대리", false, "2026-09-10T09:00:00"),
+      user(2, "박팀장", false, null),
+      user(3, "김직원", true, "2026-09-12T09:00:00"),
+      user(4, "최사원", false, "2026-09-11T09:00:00"),
+      user(5, "강과장", false, null),
+      user(6, "홍대표", true, "2026-09-12T08:00:00"),
+    ]);
+    expect(sorted.map((u) => u.fullName)).toEqual(["김직원", "홍대표", "최사원", "이대리", "강과장", "박팀장"]);
+  });
+
+  it("원본 배열은 바꾸지 않는다", () => {
+    const list = [user(1, "b", false, null), user(2, "a", false, null)];
+    sortChatUsers(list);
+    expect(list.map((u) => u.fullName)).toEqual(["b", "a"]);
+  });
+});
+
+describe("matchesName", () => {
+  it("빈 검색어는 전부 맞고, 부분 일치·대소문자·공백을 너그럽게 본다", () => {
+    expect(matchesName("", "김직원")).toBe(true);
+    expect(matchesName("  직원 ", "김직원")).toBe(true);
+    expect(matchesName("kim", "Kim Lee")).toBe(true);
+    expect(matchesName("개발", "김직원", "개발팀")).toBe(true);
+    expect(matchesName("박", "김직원", null)).toBe(false);
   });
 });
