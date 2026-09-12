@@ -7,6 +7,7 @@ import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { formatBytes } from "../lib/format";
+import { LinkifiedText } from "../components/LinkifiedText";
 
 import { LogoLoader } from "../components/LogoLoader";
 const actionButtonStyle: CSSProperties = {
@@ -171,7 +172,9 @@ export function PostDetailPage() {
           )}
         </div>
 
-        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.7, marginBottom: 32 }}>{post.content}</div>
+        <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.7, marginBottom: 32 }}>
+          <LinkifiedText text={post.content} linkStyle={{ color: "var(--color-primary)" }} />
+        </div>
 
         <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16 }}>
           <h2 style={{ fontSize: 15, margin: "0 0 12px" }}>첨부파일</h2>

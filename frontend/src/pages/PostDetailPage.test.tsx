@@ -74,3 +74,25 @@ describe("PostDetailPage 돌아갈 목록", () => {
     await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/notices"));
   });
 });
+
+describe("PostDetailPage 본문 링크", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("본문 속 주소는 링크로 그린다 (우리 사이트 주소는 앱 안 이동)", async () => {
+    api.apiJson.mockImplementation((url: string) => {
+      if (url === "/posts/5") return Promise.resolve({ ...post(BOARD_CATEGORY), content: "참고 https://example.com/a 와 http://localhost:3000/board/7 입니다" });
+      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    render(
+      <MemoryRouter initialEntries={["/board/5"]}>
+        <Routes>
+          <Route path="/board/:id" element={<PostDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const external = await screen.findByRole("link", { name: "https://example.com/a" });
+    expect(external).toHaveAttribute("target", "_blank");
+    expect(screen.getByRole("link", { name: "http://localhost:3000/board/7" })).toHaveAttribute("href", "/board/7");
+  });
+});
