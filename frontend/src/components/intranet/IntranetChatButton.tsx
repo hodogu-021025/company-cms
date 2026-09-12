@@ -6,6 +6,7 @@ import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
 import { usePoll } from "../../lib/usePoll";
+import { chatAlertSound } from "./chatAlertSound";
 import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel, UnreadBadge } from "./IntranetChatPanel";
 
@@ -56,6 +57,7 @@ function readSavedTop(): number {
 // 인트라넷 오른쪽에 고정되는 사내 채팅 버튼. 직원·관리자에게만, 인트라넷 화면에서만 보인다.
 // 위아래로 끌어서 원하는 높이에 둘 수 있고(가로는 오른쪽 고정), 그 높이는 브라우저에 기억된다.
 // 누르면 사내 채팅 패널(IntranetChatPanel)이 열리고, 닫혀 있는 동안은 안 읽은 공지·메시지 수를 배지로 보여준다.
+// 안 읽은 수가 늘어나면(새 공지·새 메시지) 알림음을 울린다.
 export function IntranetChatButton() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
@@ -73,11 +75,22 @@ export function IntranetChatButton() {
     setUnread(NO_UNREAD);
     setOpen(false);
   }
+  // 직전에 본 안 읽은 수. 공지나 메시지가 그때보다 늘어나면 알림음을 울린다.
+  // 페이지를 막 열었을 때의 첫 값과 다른 계정으로 바뀐 뒤의 첫 값은 기준만 잡고 울리지 않는다.
+  const lastUnreadRef = useRef<{ userId: number | null; counts: UnreadCounts } | null>(null);
+  function applyUnread(counts: UnreadCounts) {
+    const previous = lastUnreadRef.current;
+    lastUnreadRef.current = { userId, counts };
+    setUnread(counts);
+    if (previous !== null && previous.userId === userId && (counts.notices > previous.counts.notices || counts.messages > previous.counts.messages)) {
+      chatAlertSound.play();
+    }
+  }
   // 탭이 숨겨져 있으면 쉬고, 다시 보이면 바로 한 번 읽는다 (usePoll)
   usePoll(
     (isLatest) =>
       fetchUnreadCounts()
-        .then((counts) => isLatest() && setUnread(counts))
+        .then((counts) => isLatest() && applyUnread(counts))
         .catch(() => {
           // 배지는 부가 기능이라 실패해도 버튼은 그대로 동작한다
         }),
@@ -226,7 +239,7 @@ export function IntranetChatButton() {
             overflow: "hidden",
           }}
         >
-          <IntranetChatPanel onUnreadChange={setUnread} />
+          <IntranetChatPanel onUnreadChange={applyUnread} />
         </section>
       )}
     </>

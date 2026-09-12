@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,9 @@ const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROL
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
 vi.mock("../LogoLoader", () => ({ LogoLoader: () => null }));
+
+const sound = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("./chatAlertSound", () => ({ chatAlertSound: sound }));
 
 // 채팅 API 는 여기서 검사하지 않는다 (패널은 IntranetChatPanel.test 에서). 방 목록 미리 받기가 hover 에서 나가는지만 본다
 const api = vi.hoisted(() => ({ fetchUnreadCounts: vi.fn(), fetchRooms: vi.fn() }));
@@ -104,5 +107,40 @@ describe("IntranetChatButton", () => {
     expect(button.style.top).toBe("80px");
     fireEvent.pointerUp(button, { pointerId: 3, clientY: -500 });
     expect(localStorage.getItem("intranetChatButtonTop")).toBe("80");
+  });
+});
+
+describe("IntranetChatButton 알림음", () => {
+  it("안 읽은 공지·메시지가 늘어날 때만 울리고, 첫 값이나 줄어들 때는 울리지 않는다", async () => {
+    vi.useFakeTimers();
+    try {
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 1, notices: 0 });
+      renderAt("/intranet");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByLabelText("안 읽은 메시지 1건")).toBeInTheDocument();
+      expect(sound.play).not.toHaveBeenCalled(); // 페이지를 막 열었을 때의 값은 기준일 뿐
+
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 2, notices: 0 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(sound.play).toHaveBeenCalledTimes(1); // 메시지가 하나 더 왔다
+
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 0, notices: 0 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(sound.play).toHaveBeenCalledTimes(1); // 읽어서 줄어든 건 알림이 아니다
+
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 0, notices: 1 });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(sound.play).toHaveBeenCalledTimes(2); // 새 공지
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
