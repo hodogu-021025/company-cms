@@ -87,3 +87,64 @@ describe("PostWritePage 카테고리(말머리)", () => {
     expect(screen.queryByRole("radio", { name: "공지" })).toBeNull();
   });
 });
+
+describe("PostWritePage 첨부파일", () => {
+  const calls = () => api.apiJson.mock.calls as [string, RequestInit | undefined][];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.apiJson.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/categories") return Promise.resolve([{ id: 4, slug: "employee-board" }]);
+      if (url === "/posts" && init?.method === "POST") return Promise.resolve({ postId: 9 });
+      if (url === "/posts/9/attachments") return Promise.resolve(undefined);
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+  });
+
+  it("새 글은 파일을 골라 두었다가 등록 직후 차례로 올린다 (제거한 파일은 빼고)", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderAt("/board/new");
+    expect(screen.getByText("등록할 때 함께 올라갑니다.")).toBeInTheDocument();
+
+    const picker = screen.getByLabelText("+ 파일 첨부");
+    const a = new File(["a"], "a.png", { type: "image/png" });
+    const b = new File(["bb"], "b.pdf", { type: "application/pdf" });
+    await userEvent.upload(picker, [a, b]);
+    // 같은 파일을 다시 골라도 한 번만 남는다
+    await userEvent.upload(picker, [a]);
+    expect(screen.getAllByText(/^(a\.png|b\.pdf) \(/)).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "a.png 제거" }));
+    expect(screen.queryByText(/^a\.png/)).toBeNull();
+
+    await userEvent.type(screen.getByLabelText("제목 *"), "첨부 글");
+    await userEvent.type(screen.getByLabelText("내용 *"), "내용");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
+
+    const uploads = calls().filter(([url]) => url === "/posts/9/attachments");
+    expect(uploads).toHaveLength(1);
+    const body = uploads[0][1]?.body as FormData;
+    expect((body.get("file") as File).name).toBe("b.pdf");
+    // 글 등록이 첨부보다 먼저다
+    const order = calls().map(([url]) => url);
+    expect(order.indexOf("/posts")).toBeLessThan(order.indexOf("/posts/9/attachments"));
+  });
+
+  it("첨부가 실패하면 글은 남기고 수정 화면으로 보내 다시 올리게 한다", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    api.apiJson.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/categories") return Promise.resolve([{ id: 4, slug: "employee-board" }]);
+      if (url === "/posts" && init?.method === "POST") return Promise.resolve({ postId: 9 });
+      if (url === "/posts/9/attachments") return Promise.reject(new Error("저장소 오류"));
+      if (url === "/posts/9") return Promise.resolve({ id: 9, title: "첨부 글", tag: "GENERAL", content: "내용", summary: null, categoryId: 4, categoryName: "게시판", authorId: 1, authorName: "나", status: "PUBLISHED", viewCount: 0, attachments: [], createdAt: "", updatedAt: "" });
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    renderAt("/board/new");
+    await userEvent.upload(screen.getByLabelText("+ 파일 첨부"), new File(["x"], "x.zip"));
+    await userEvent.type(screen.getByLabelText("제목 *"), "첨부 글");
+    await userEvent.type(screen.getByLabelText("내용 *"), "내용");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
+
+    expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("게시글 수정");
+    expect(screen.getByText(/글은 등록됐지만 첨부 1개를 올리지 못했습니다 \(x\.zip\)/)).toBeInTheDocument();
+  });
+});

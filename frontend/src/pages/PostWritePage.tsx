@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { AttachmentResponse, Category, PostDetailResponse, PostStatus, PostTag } from "../api/types";
 import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags";
@@ -28,11 +28,24 @@ export function PostWritePage() {
   const kind: PostKind = lockedSlug === NOTICE_CATEGORY_SLUG ? "notice" : "board";
   const [tag, setTag] = useState<PostTag>(() => defaultTag(kind));
   const [loading, setLoading] = useState(isEdit);
-  const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // 첨부파일은 글이 이미 있는 수정 화면에서만 올리고 지운다 (새 글은 등록 뒤 수정에서 첨부)
+  // 수정 화면: 이미 올라간 첨부 목록(바로 올리고 지운다). 새 글: 고른 파일을 들고 있다가 등록 직후 올린다.
   const [attachments, setAttachments] = useState<AttachmentResponse[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  // 등록 직후 첨부 업로드 진행 상황 ("첨부 올리는 중 1/3")
+  const [uploadStep, setUploadStep] = useState<string | null>(null);
+  // 새 글 등록 뒤 일부 첨부가 실패하면 수정 화면으로 보내며 그 사실을 알린다
+  const { state: routeState } = useLocation() as { state: { attachError?: string } | null };
+  const [error, setError] = useState<string | null>(null);
+  // /board/new → /board/:id/edit 로 넘어올 때 같은 컴포넌트가 그대로 남을 수 있어(초기 state 가 다시 계산되지 않음)
+  // 렌더 중에 비교해서 한 번만 반영한다
+  const attachError = routeState?.attachError ?? null;
+  const [seenAttachError, setSeenAttachError] = useState<string | null>(null);
+  if (attachError !== null && attachError !== seenAttachError) {
+    setSeenAttachError(attachError);
+    setError(attachError);
+  }
 
   // 카테고리는 화면에서 고르지 않는다. 공지사항의 "공지 작성"(?category=notice)이면 공지, 아니면 게시판(employee-board) 카테고리에 쓴다.
   useEffect(() => {
@@ -74,22 +87,35 @@ export function PostWritePage() {
       .catch(() => setError("첨부파일 목록을 다시 불러오지 못했습니다."));
   }, [id, isEdit]);
 
+  function uploadFile(postId: string | number, file: File) {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiJson<void>(`/posts/${postId}/attachments`, { method: "POST", body: formData });
+  }
+
   async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (!file || !isEdit) return;
+    if (files.length === 0) return;
+    if (!isEdit) {
+      // 새 글: 등록할 때 함께 올린다. 같은 파일(이름·크기)을 두 번 고르면 하나만 둔다
+      setPendingFiles((current) => [...current, ...files.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size))]);
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      await apiJson<void>(`/posts/${id}/attachments`, { method: "POST", body: formData });
-      reloadAttachments();
+      for (const file of files) await uploadFile(id, file);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "첨부파일 업로드에 실패했습니다.");
     } finally {
+      reloadAttachments();
       setUploading(false);
     }
+  }
+
+  function removePending(index: number) {
+    setPendingFiles((current) => current.filter((_, i) => i !== index));
   }
 
   async function handleDeleteAttachment(attachmentId: number) {
@@ -126,6 +152,23 @@ export function PostWritePage() {
             status,
           }),
         });
+        // 첨부는 글이 생긴 뒤 차례로 올린다. 실패한 파일이 있으면 수정 화면으로 보내 다시 올릴 수 있게 한다
+        const failed: string[] = [];
+        for (const [index, file] of pendingFiles.entries()) {
+          setUploadStep(`첨부 올리는 중 ${index + 1}/${pendingFiles.length}`);
+          try {
+            await uploadFile(postId, file);
+          } catch {
+            failed.push(file.name);
+          }
+        }
+        setUploadStep(null);
+        if (failed.length > 0) {
+          navigate(`/board/${postId}/edit${lockedSlug ? `?category=${lockedSlug}` : ""}`, {
+            state: { attachError: `글은 등록됐지만 첨부 ${failed.length}개를 올리지 못했습니다 (${failed.join(", ")}). 여기서 다시 올려 주세요.` },
+          });
+          return;
+        }
         navigate(`/board/${postId}`);
       }
     } catch (err) {
@@ -211,11 +254,27 @@ export function PostWritePage() {
           </div>
         )}
 
-        {isEdit && (
-          <div style={{ marginBottom: 16 }}>
-            <label style={labelStyle}>첨부파일</label>
-            <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
-              {attachments.map((attachment) => (
+        <div style={{ marginBottom: 16 }}>
+          <label style={labelStyle}>첨부파일</label>
+          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
+            {!isEdit &&
+              pendingFiles.map((file, index) => (
+                <li key={`${file.name}-${file.size}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--color-text)" }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {file.name} ({formatBytes(file.size)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => removePending(index)}
+                    aria-label={`${file.name} 제거`}
+                    style={{ flexShrink: 0, padding: "4px 10px", fontSize: 12, border: "1px solid var(--color-border)", borderRadius: 6, backgroundColor: "transparent", color: "var(--color-text-muted)", cursor: "pointer" }}
+                  >
+                    제거
+                  </button>
+                </li>
+              ))}
+            {isEdit &&
+              attachments.map((attachment) => (
                 <li key={attachment.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--color-text)" }}>
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {attachment.originalFilename} ({formatBytes(attachment.fileSize)})
@@ -229,14 +288,15 @@ export function PostWritePage() {
                   </button>
                 </li>
               ))}
-              {attachments.length === 0 && <li style={{ fontSize: 13, color: "var(--color-text-muted)" }}>첨부파일이 없습니다.</li>}
-            </ul>
-            <label style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", cursor: uploading ? "default" : "pointer" }}>
-              {uploading ? "업로드 중..." : "+ 파일 첨부"}
-              <input type="file" onChange={handleUpload} disabled={uploading} style={{ display: "none" }} />
-            </label>
-          </div>
-        )}
+            {(isEdit ? attachments.length : pendingFiles.length) === 0 && (
+              <li style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{isEdit ? "첨부파일이 없습니다." : "등록할 때 함께 올라갑니다."}</li>
+            )}
+          </ul>
+          <label style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", cursor: uploading ? "default" : "pointer" }}>
+            {uploading ? "업로드 중..." : "+ 파일 첨부"}
+            <input type="file" multiple onChange={handleUpload} disabled={uploading || submitting} style={{ display: "none" }} />
+          </label>
+        </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 
@@ -255,7 +315,7 @@ export function PostWritePage() {
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          {submitting ? "저장 중..." : isEdit ? "수정 완료" : "등록"}
+          {submitting ? (uploadStep ?? "저장 중...") : isEdit ? "수정 완료" : "등록"}
         </button>
       </form>
     </div>
