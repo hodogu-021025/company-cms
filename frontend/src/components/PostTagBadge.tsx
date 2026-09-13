@@ -49,7 +49,7 @@ export function NewBadge() {
         fontWeight: 800,
         lineHeight: "16px",
         color: "#fff",
-        backgroundColor: "var(--color-danger)",
+        backgroundColor: "var(--color-primary)",
         verticalAlign: "middle",
       }}
     >
