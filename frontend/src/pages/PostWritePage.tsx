@@ -5,8 +5,9 @@ import type { AttachmentResponse, Category, PostDetailResponse, PostStatus, Post
 import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags";
 import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { AttachmentDropzone } from "../components/AttachmentDropzone";
+import { SelectMenu } from "../components/SelectMenu";
 import { Header } from "../components/Header";
-import { inputStyle, labelStyle, selectStyle } from "../styles/shared";
+import { inputStyle, labelStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
 
@@ -194,13 +195,7 @@ export function PostWritePage() {
           <legend style={labelStyle}>카테고리 *</legend>
           {kind === "notice" ? (
             // 공지는 드롭다운으로 고른다 (공지 / 중요 / 이벤트)
-            <select aria-label="카테고리" value={tag} onChange={(e) => setTag(e.target.value as PostTag)} style={{ ...selectStyle, minWidth: 160 }}>
-              {tagsFor(kind).map((option) => (
-                <option key={option} value={option}>
-                  {POST_TAGS[option].label}
-                </option>
-              ))}
-            </select>
+            <SelectMenu ariaLabel="카테고리" value={tag} onChange={setTag} options={tagsFor(kind).map((option) => ({ value: option, label: POST_TAGS[option].label }))} />
           ) : (
             <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
               {tagsFor(kind).map((option) => (

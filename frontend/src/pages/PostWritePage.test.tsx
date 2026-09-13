@@ -65,13 +65,15 @@ describe("PostWritePage 카테고리(말머리)", () => {
   it("공지 작성은 공지·중요·이벤트 중 고르고(기본 공지), 고른 말머리를 함께 보낸다", async () => {
     const { default: userEvent } = await import("@testing-library/user-event");
     renderAt("/board/new?category=notice");
-    // 공지는 드롭다운: 공지(기본) / 중요 / 이벤트
+    // 공지는 드롭다운(관리 메뉴와 같은 카드형): 공지(기본) / 중요 / 이벤트
     const select = screen.getByRole("combobox", { name: "카테고리" });
-    expect(select).toHaveValue("NOTICE");
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["공지", "중요", "이벤트"]);
+    expect(select).toHaveTextContent("공지");
     expect(screen.queryByRole("radio", { name: "중요" })).toBeNull();
-
-    await userEvent.selectOptions(select, "IMPORTANT");
+    await userEvent.click(select);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["공지", "중요", "이벤트"]);
+    await userEvent.click(screen.getByRole("option", { name: "중요" }));
+    expect(select).toHaveTextContent("중요");
+    expect(screen.queryByRole("listbox")).toBeNull(); // 고르면 닫힌다
     await userEvent.type(screen.getByLabelText("제목 *"), "서버 점검");
     await userEvent.type(screen.getByLabelText("내용 *"), "내용");
     await userEvent.click(screen.getByRole("button", { name: "등록" }));

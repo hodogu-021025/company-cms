@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from "react";
+import { selectStyle } from "../styles/shared";
+
+// 헤더의 "관리 ▾" 메뉴와 같은 모양의 드롭다운 선택 상자. 누르면 아래에 카드가 뜨고 항목을 고르면 닫힌다.
+// 바깥 클릭·Esc 로 닫힌다. 브라우저 기본 <select> 대신 쓰며 값은 부모가 들고 있다.
+export interface SelectMenuOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export function SelectMenu<T extends string>({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  minWidth = 160,
+  disabled = false,
+}: {
+  value: T;
+  options: SelectMenuOption<T>[];
+  onChange: (value: T) => void;
+  ariaLabel: string;
+  minWidth?: number;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const current = options.find((option) => option.value === value);
+
+  useEffect(() => {
+    if (!open) return;
+    function onMouseDown(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onMouseDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} style={{ position: "relative", display: "inline-block" }}>
+      <button
+        type="button"
+        role="combobox"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? `${ariaLabel}-listbox` : undefined}
+        disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
+        style={{
+          ...selectStyle,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          minWidth,
+          fontFamily: "inherit",
+          textAlign: "left",
+          cursor: disabled ? "default" : "pointer",
+          opacity: disabled ? 0.6 : 1,
+        }}
+      >
+        <span>{current?.label ?? ""}</span>
+        <span aria-hidden style={{ fontSize: 12, color: "var(--color-text-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
+          ▾
+        </span>
+      </button>
+
+      {open && (
+        <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 120, paddingTop: 6 }}>
+          <ul
+            id={`${ariaLabel}-listbox`}
+            role="listbox"
+            aria-label={ariaLabel}
+            style={{
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+              display: "flex",
+              flexDirection: "column",
+              minWidth,
+              backgroundColor: "var(--color-surface)",
+              border: "1px solid var(--color-border)",
+              borderRadius: 10,
+              boxShadow: "0 8px 20px rgba(0, 0, 0, 0.08)",
+              overflow: "hidden",
+            }}
+          >
+            {options.map((option) => {
+              const selected = option.value === value;
+              return (
+                <li key={option.value} role="presentation">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => {
+                      onChange(option.value);
+                      setOpen(false);
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
+                    style={{
+                      width: "100%",
+                      padding: "9px 14px",
+                      fontSize: 13,
+                      fontFamily: "inherit",
+                      fontWeight: selected ? 700 : 500,
+                      color: selected ? "var(--color-primary)" : "var(--color-text)",
+                      textAlign: "left",
+                      whiteSpace: "nowrap",
+                      background: "transparent",
+                      border: "none",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
