@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
+import { AttachmentImage } from "../components/AttachmentImage";
+import { isImageAttachment } from "../lib/attachments";
 import { fetchNoticeCategoryId } from "../api/notices";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
 import { isIntranetPath } from "../data/navMenus";
@@ -177,6 +179,15 @@ export function PostDetailPage() {
         <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.7, marginBottom: 32 }}>
           <LinkifiedText text={post.content} linkStyle={{ color: "var(--color-primary)" }} />
         </div>
+
+        {/* 사진 첨부는 본문 아래에 바로 보여준다 (목록에서도 내려받을 수 있다) */}
+        {post.attachments.some(isImageAttachment) && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 16, marginBottom: 32 }}>
+            {post.attachments.filter(isImageAttachment).map((attachment) => (
+              <AttachmentImage key={attachment.id} attachment={attachment} />
+            ))}
+          </div>
+        )}
 
         <div style={{ borderTop: "1px solid var(--color-border)", paddingTop: 16 }}>
           <h2 style={{ fontSize: 15, margin: "0 0 12px" }}>첨부파일</h2>

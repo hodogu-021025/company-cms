@@ -104,7 +104,8 @@ export async function apiJson<T>(path: string, options: RequestInit = {}): Promi
 
 // <a href>로 바로 못 거는 이유: 접근 토큰을 쿠키가 아니라 메모리(Authorization 헤더)로만 들고 있어서,
 // 일반 브라우저 네비게이션에는 토큰이 안 실린다. PUBLIC 카테고리는 그래도 되지만 EMPLOYEE 이상은 401이 난다.
-export async function downloadFile(path: string, filename: string): Promise<void> {
+// 인증 헤더를 붙여 파일을 받아 온다 (첨부 다운로드, 본문 속 이미지 표시). <img src> 는 헤더를 못 붙이므로 이걸 거친다.
+export async function fetchBlob(path: string): Promise<Blob> {
   const response = await apiFetch(path);
   if (!response.ok) {
     // 서버가 이유를 보내주면(권한 없음 / 파일 없음 등) 그대로 보여준다
@@ -117,7 +118,11 @@ export async function downloadFile(path: string, filename: string): Promise<void
     }
     throw new ApiError(message, response.status);
   }
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function downloadFile(path: string, filename: string): Promise<void> {
+  const blob = await fetchBlob(path);
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;

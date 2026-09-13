@@ -6,10 +6,10 @@ vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
 
-const api = vi.hoisted(() => ({ apiJson: vi.fn(), downloadFile: vi.fn() }));
+const api = vi.hoisted(() => ({ apiJson: vi.fn(), downloadFile: vi.fn(), fetchBlob: vi.fn() }));
 vi.mock("../api/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/client")>();
-  return { ...actual, apiJson: api.apiJson, downloadFile: api.downloadFile };
+  return { ...actual, apiJson: api.apiJson, downloadFile: api.downloadFile, fetchBlob: api.fetchBlob };
 });
 
 import { PostDetailPage } from "./PostDetailPage";
@@ -124,5 +124,46 @@ describe("PostDetailPage 익명게시판", () => {
 
     renderAnonymous("작성자", 1);
     expect(await screen.findByText(/^익명 \(작성자\) · /)).toBeInTheDocument();
+  });
+});
+
+describe("PostDetailPage 사진 첨부", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // jsdom 에는 object URL 이 없다
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+    api.fetchBlob.mockResolvedValue(new Blob(["img"], { type: "image/png" }));
+  });
+
+  it("이미지 첨부는 본문 아래에 사진으로 보이고, 문서 첨부는 목록에만 남는다", async () => {
+    api.apiJson.mockImplementation((url: string) => {
+      if (url === "/posts/5")
+        return Promise.resolve({
+          ...post(BOARD_CATEGORY),
+          attachments: [
+            { id: 1, originalFilename: "현장.jpg", downloadUrl: "/attachments/1/download", fileSize: 1200, contentType: "image/jpeg" },
+            { id: 2, originalFilename: "보고서.pdf", downloadUrl: "/attachments/2/download", fileSize: 3000, contentType: "application/pdf" },
+            { id: 3, originalFilename: "스캔.PNG", downloadUrl: "/attachments/3/download", fileSize: 900, contentType: null },
+          ],
+        });
+      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    render(
+      <MemoryRouter initialEntries={["/board/5"]}>
+        <Routes>
+          <Route path="/board/:id" element={<PostDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const photo = await screen.findByRole("img", { name: "현장.jpg" });
+    expect(photo).toHaveAttribute("src", "blob:photo");
+    expect(await screen.findByRole("img", { name: "스캔.PNG" })).toBeInTheDocument(); // contentType 이 없어도 확장자로 판단
+    expect(screen.queryByRole("img", { name: "보고서.pdf" })).toBeNull();
+    expect(api.fetchBlob).toHaveBeenCalledWith("/attachments/1/download");
+    // 목록에는 셋 다 남아 내려받을 수 있다
+    expect(screen.getByRole("button", { name: /현장\.jpg/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /보고서\.pdf/ })).toBeInTheDocument();
   });
 });
