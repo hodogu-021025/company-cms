@@ -195,14 +195,25 @@ export function PostWritePage() {
 
         <fieldset style={{ marginBottom: 16, padding: 0, border: "none" }}>
           <legend style={labelStyle}>카테고리 *</legend>
-          <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
-            {tagsFor(kind).map((option) => (
-              <label key={option} style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
-                <input type="radio" name="tag" value={option} checked={tag === option} onChange={() => setTag(option)} />
-                {POST_TAGS[option].label}
-              </label>
-            ))}
-          </div>
+          {kind === "notice" ? (
+            // 공지는 드롭다운으로 고른다 (공지 / 중요 / 이벤트)
+            <select aria-label="카테고리" value={tag} onChange={(e) => setTag(e.target.value as PostTag)} style={{ ...inputStyle, width: "auto", minWidth: 160, cursor: "pointer" }}>
+              {tagsFor(kind).map((option) => (
+                <option key={option} value={option}>
+                  {POST_TAGS[option].label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
+              {tagsFor(kind).map((option) => (
+                <label key={option} style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
+                  <input type="radio" name="tag" value={option} checked={tag === option} onChange={() => setTag(option)} />
+                  {POST_TAGS[option].label}
+                </label>
+              ))}
+            </div>
+          )}
         </fieldset>
 
         <div style={{ marginBottom: 16 }}>

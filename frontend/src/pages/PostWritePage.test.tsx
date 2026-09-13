@@ -65,12 +65,13 @@ describe("PostWritePage 카테고리(말머리)", () => {
   it("공지 작성은 공지·중요·이벤트 중 고르고(기본 공지), 고른 말머리를 함께 보낸다", async () => {
     const { default: userEvent } = await import("@testing-library/user-event");
     renderAt("/board/new?category=notice");
-    expect(screen.getByRole("radio", { name: "공지" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "중요" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "이벤트" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "일반게시판" })).toBeNull();
+    // 공지는 드롭다운: 공지(기본) / 중요 / 이벤트
+    const select = screen.getByRole("combobox", { name: "카테고리" });
+    expect(select).toHaveValue("NOTICE");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["공지", "중요", "이벤트"]);
+    expect(screen.queryByRole("radio", { name: "중요" })).toBeNull();
 
-    await userEvent.click(screen.getByRole("radio", { name: "중요" }));
+    await userEvent.selectOptions(select, "IMPORTANT");
     await userEvent.type(screen.getByLabelText("제목 *"), "서버 점검");
     await userEvent.type(screen.getByLabelText("내용 *"), "내용");
     await userEvent.click(screen.getByRole("button", { name: "등록" }));
@@ -80,8 +81,9 @@ describe("PostWritePage 카테고리(말머리)", () => {
     expect(JSON.parse(call![1].body as string)).toMatchObject({ categoryId: 3, title: "서버 점검", tag: "IMPORTANT" });
   });
 
-  it("게시글 작성은 일반게시판·익명게시판 중 고른다 (기본 일반게시판)", () => {
+  it("게시글 작성은 일반게시판·익명게시판 라디오 중 고른다 (기본 일반게시판)", () => {
     renderAt("/board/new");
+    expect(screen.queryByRole("combobox", { name: "카테고리" })).toBeNull();
     expect(screen.getByRole("radio", { name: "일반게시판" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "익명게시판" })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: "공지" })).toBeNull();
