@@ -155,3 +155,18 @@ describe("PostWritePage 첨부파일", () => {
     expect(screen.getByText(/글은 등록됐지만 첨부 1개를 올리지 못했습니다 \(x\.zip\)/)).toBeInTheDocument();
   });
 });
+
+describe("PostWritePage 탭에서 넘어온 말머리", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.apiJson.mockReturnValue(new Promise(() => {}));
+  });
+
+  it("?tag=ANONYMOUS 로 들어오면 익명게시판이 미리 골라지고, 공지 화면에는 게시판 말머리를 넘겨도 무시한다", () => {
+    const first = renderAt("/board/new?tag=ANONYMOUS");
+    expect(screen.getByRole("combobox", { name: "카테고리" })).toHaveTextContent("익명게시판");
+    first.unmount();
+    renderAt("/board/new?category=notice&tag=ANONYMOUS");
+    expect(screen.getByRole("combobox", { name: "카테고리" })).toHaveTextContent("공지");
+  });
+});

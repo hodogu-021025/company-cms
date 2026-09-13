@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toDateKey } from "../../api/schedules";
@@ -77,5 +77,31 @@ describe("IntranetHomePage 일정 칸", () => {
     expect(screen.getByText("박팀장")).toBeInTheDocument();
     // 날짜 칸은 링크가 아니라 버튼이다
     expect(screen.queryByRole("link", { name: /일정 보기/ })).toBeNull();
+  });
+});
+
+describe("IntranetHomePage 게시판 칸", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.fetchNotices.mockResolvedValue([]);
+    api.fetchSchedules.mockResolvedValue([]);
+    api.fetchBoardPosts.mockImplementation((_size: number, tag: string) =>
+      Promise.resolve([
+        { id: tag === "GENERAL" ? 1 : 2, title: tag === "GENERAL" ? "일반 글" : "익명 글", tag, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "게시판", categoryAccessLevel: "EMPLOYEE", authorName: tag === "GENERAL" ? "김직원" : "익명" },
+      ]),
+    );
+  });
+
+  it("일반게시판과 익명게시판을 따로 보여주고, 더 보기는 각자의 탭으로 간다", async () => {
+    renderPage();
+    expect(await screen.findByText("일반 글")).toBeInTheDocument();
+    expect(screen.getByText("익명 글")).toBeInTheDocument();
+    expect(api.fetchBoardPosts).toHaveBeenCalledWith(5, "GENERAL");
+    expect(api.fetchBoardPosts).toHaveBeenCalledWith(5, "ANONYMOUS");
+    const general = screen.getByRole("heading", { name: "일반게시판" }).closest("section")!;
+    const anonymous = screen.getByRole("heading", { name: "익명게시판" }).closest("section")!;
+    expect(within(general).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/board");
+    expect(within(anonymous).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/board?tab=anonymous");
+    expect(within(anonymous).getByText(/^익명 · /)).toBeInTheDocument();
   });
 });

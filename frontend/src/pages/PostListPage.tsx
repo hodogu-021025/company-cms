@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent } from "react";
-import { Link } from "react-router-dom";
-import type { PageResponse, PostSummary } from "../api/types";
+import { Link, useSearchParams } from "react-router-dom";
+import type { PageResponse, PostSummary, PostTag } from "../api/types";
 import { fetchBoardPage } from "../api/notices";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
@@ -8,7 +8,7 @@ import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
 import { PostTagBadge } from "../components/PostTagBadge";
-import { displayAuthor } from "../data/postTags";
+import { POST_TAGS, displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
 const cardStyle = hoverLinkCardStyle;
@@ -22,28 +22,45 @@ function unhoverCard(e: MouseEvent<HTMLElement>) {
   e.currentTarget.style.boxShadow = "none";
 }
 
+// 게시판 탭. URL 의 ?tab= 으로 기억해 상세를 봤다가 돌아와도 같은 탭이다 (기본 일반게시판)
+const BOARD_TABS: { key: string; tag: PostTag }[] = [
+  { key: "general", tag: "GENERAL" },
+  { key: "anonymous", tag: "ANONYMOUS" },
+];
+
 export function PostListPage() {
   const { loading: authLoading, user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = BOARD_TABS.find((tab) => tab.key === searchParams.get("tab")) ?? BOARD_TABS[0];
+  const tag = activeTab.tag;
+  function switchTab(key: string) {
+    setSearchParams((prev) => {
+      if (key === BOARD_TABS[0].key) prev.delete("tab");
+      else prev.set("tab", key);
+      prev.delete("page"); // 탭을 바꾸면 첫 페이지부터
+      return prev;
+    });
+  }
   // 게시판 카테고리(slug=employee-board)의 글만 10개씩 번호 페이지로 보여준다. 공지는 공지사항 목록에서 따로 본다.
   // 현재 페이지는 URL(?page=)에 둔다. 상세를 봤다가 뒤로 가도 같은 페이지로 돌아온다.
   const { page, goToPage } = usePageParam();
   // 어떤 조건(페이지·로그인 사용자)으로 받아온 결과인지 key를 함께 저장해, 현재 조건과 key가
   // 다르면 로딩 중으로 본다. 조건을 빠르게 바꿨을 때 늦게 도착한 이전 응답이 새 결과를 덮어쓰는 것도 cancelled로 막는다.
   const [result, setResult] = useState<{ key: string; page: PageResponse<PostSummary> | null; error: string | null } | null>(null);
-  const key = `${page}|${user?.userId ?? "anon"}`;
+  const key = `${tag}|${page}|${user?.userId ?? "anon"}`;
 
   useEffect(() => {
     // authLoading이 끝나기 전(=로그인 복원용 refresh 완료 전)에 조회하면
     // 아직 액세스 토큰이 없는 상태로 요청이 나가 권한별 카테고리/게시글이 덜 보인다.
     if (authLoading) return;
     let cancelled = false;
-    fetchBoardPage(page)
+    fetchBoardPage(page, tag)
       .then((res) => !cancelled && setResult({ key, page: res, error: null }))
       .catch(() => !cancelled && setResult({ key, page: null, error: "게시글 목록을 불러오지 못했습니다." }));
     return () => {
       cancelled = true;
     };
-  }, [authLoading, page, key]);
+  }, [authLoading, page, tag, key]);
 
   const loading = authLoading || result?.key !== key;
   const posts = loading ? [] : (result?.page?.content ?? []);
@@ -73,7 +90,7 @@ export function PostListPage() {
                 내 글
               </Link>
               <Link
-                to="/board/new"
+                to={`/board/new?tag=${tag}`}
                 className="outline-primary-button"
                 style={{
                   padding: "10px 20px",
@@ -91,6 +108,37 @@ export function PostListPage() {
               </Link>
             </div>
           )}
+        </div>
+
+        {/* 일반게시판 / 익명게시판 탭. 각 탭은 자기 말머리 글만 보여준다 */}
+        <div role="tablist" aria-label="게시판 종류" style={{ display: "flex", gap: 4, marginBottom: 20, borderBottom: "1px solid var(--color-border)" }}>
+          {BOARD_TABS.map((tab) => {
+            const selected = tab.key === activeTab.key;
+            const color = POST_TAGS[tab.tag].color ?? "var(--color-primary)";
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => switchTab(tab.key)}
+                style={{
+                  padding: "10px 16px",
+                  fontSize: 14,
+                  fontWeight: selected ? 700 : 500,
+                  fontFamily: "inherit",
+                  color: selected ? color : "var(--color-text-muted)",
+                  background: "transparent",
+                  border: "none",
+                  borderBottom: `2px solid ${selected ? color : "transparent"}`,
+                  marginBottom: -1,
+                  cursor: "pointer",
+                }}
+              >
+                {POST_TAGS[tab.tag].label}
+              </button>
+            );
+          })}
         </div>
 
         {loading && <LogoLoader />}

@@ -1,24 +1,26 @@
 import { apiJson } from "./client";
-import type { Category, PageResponse, PostSummary } from "./types";
+import type { Category, PageResponse, PostSummary, PostTag } from "./types";
 
 // 공지사항·게시판 목록 화면의 한 페이지 크기
 export const LIST_PAGE_SIZE = 10;
 
 const EMPTY_PAGE: PageResponse<PostSummary> = { content: [], page: 0, size: LIST_PAGE_SIZE, totalElements: 0, totalPages: 0 };
 
-// 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순.
-async function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE): Promise<PageResponse<PostSummary>> {
+// 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순. tag 를 주면 그 말머리 글만.
+async function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag): Promise<PageResponse<PostSummary>> {
   const categoryId = await fetchCategoryIdBySlug(slug);
   if (categoryId === null) return EMPTY_PAGE;
-  return apiJson<PageResponse<PostSummary>>(`/posts/page?categoryId=${categoryId}&page=${page}&size=${size}`);
+  const tagParam = tag ? `&tag=${tag}` : "";
+  return apiJson<PageResponse<PostSummary>>(`/posts/page?categoryId=${categoryId}&page=${page}&size=${size}${tagParam}`);
 }
 
 export function fetchNoticePage(page: number, size?: number): Promise<PageResponse<PostSummary>> {
   return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size);
 }
 
-export function fetchBoardPage(page: number, size?: number): Promise<PageResponse<PostSummary>> {
-  return fetchPostPage(BOARD_CATEGORY_SLUG, page, size);
+// 게시판은 일반게시판 / 익명게시판 탭으로 나뉘어 있어 말머리를 함께 넘긴다
+export function fetchBoardPage(page: number, tag?: PostTag, size?: number): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(BOARD_CATEGORY_SLUG, page, size, tag);
 }
 
 // 내 글(임시저장 포함, 임시저장이 먼저). 로그인 필요.
@@ -41,11 +43,9 @@ export async function fetchNoticeCategoryId(): Promise<number | null> {
   return fetchCategoryIdBySlug(NOTICE_CATEGORY_SLUG);
 }
 
-export async function fetchBoardPosts(size?: number): Promise<PostSummary[]> {
-  const categoryId = await fetchCategoryIdBySlug(BOARD_CATEGORY_SLUG);
-  if (categoryId === null) return [];
-  const sizeParam = size ? `&size=${size}` : "";
-  return apiJson<PostSummary[]>(`/posts?categoryId=${categoryId}${sizeParam}`);
+// 게시판 미리보기(인트라넷 메인). 말머리별로 앞에서 size 개: 고정글 먼저, 그 다음 최신순.
+export async function fetchBoardPosts(size: number, tag?: PostTag): Promise<PostSummary[]> {
+  return (await fetchPostPage(BOARD_CATEGORY_SLUG, 0, size, tag)).content;
 }
 
 export async function fetchNotices(size?: number): Promise<PostSummary[]> {

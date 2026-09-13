@@ -15,16 +15,19 @@ const PREVIEW_COUNT = 5;
 
 export function IntranetHomePage() {
   const [notices, setNotices] = useState<PostSummary[] | null>(null);
-  const [posts, setPosts] = useState<PostSummary[] | null>(null);
+  // 게시판은 일반게시판 / 익명게시판을 따로 보여준다
+  const [generalPosts, setGeneralPosts] = useState<PostSummary[] | null>(null);
+  const [anonymousPosts, setAnonymousPosts] = useState<PostSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchNotices(PREVIEW_COUNT), fetchBoardPosts(PREVIEW_COUNT)])
-      .then(([noticeList, postList]) => {
+    Promise.all([fetchNotices(PREVIEW_COUNT), fetchBoardPosts(PREVIEW_COUNT, "GENERAL"), fetchBoardPosts(PREVIEW_COUNT, "ANONYMOUS")])
+      .then(([noticeList, generalList, anonymousList]) => {
         if (cancelled) return;
         setNotices(noticeList);
-        setPosts(postList);
+        setGeneralPosts(generalList);
+        setAnonymousPosts(anonymousList);
       })
       .catch(() => !cancelled && setError("인트라넷 정보를 불러오지 못했습니다."));
     return () => {
@@ -42,9 +45,14 @@ export function IntranetHomePage() {
           {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
         </Section>
 
-        <Section title="게시글" moreTo="/board">
-          {posts === null ? <LogoLoader /> : <PostRows posts={posts} emptyText="등록된 게시글이 없습니다." />}
-        </Section>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 24 }}>
+          <Section title="일반게시판" moreTo="/board">
+            {generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}
+          </Section>
+          <Section title="익명게시판" moreTo="/board?tab=anonymous">
+            {anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}
+          </Section>
+        </div>
 
         <Section title="이번주 일정" moreTo="/intranet/schedule">
           <WeekSchedule />

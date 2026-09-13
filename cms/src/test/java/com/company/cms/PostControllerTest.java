@@ -460,6 +460,12 @@ class PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].tag").value("ANONYMOUS"))
                 .andExpect(jsonPath("$.content[0].authorName").value("익명"));
+        // 말머리로 거른다 (일반게시판 탭에는 안 보이고 익명게시판 탭에만 보인다)
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).param("tag", "GENERAL"))
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(postId)).doesNotExist());
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).param("tag", "ANONYMOUS"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(postId));
 
         // 다른 사원·비회원에게는 작성자가 숨겨진다
         mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + login(otherEmployee.getUsername())))

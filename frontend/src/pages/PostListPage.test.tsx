@@ -52,11 +52,11 @@ describe("PostListPage 페이지 나눔", () => {
     );
     expect(await screen.findByText("게시글 1")).toBeInTheDocument();
     expect(screen.getByText("고정")).toBeInTheDocument();
-    expect(api.fetchBoardPage).toHaveBeenCalledWith(0);
+    expect(api.fetchBoardPage).toHaveBeenCalledWith(0, "GENERAL");
 
     await userEvent.click(screen.getByRole("button", { name: "다음 페이지" }));
     expect(await screen.findByText("게시글 11")).toBeInTheDocument();
-    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1);
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL");
     expect(screen.queryByText("게시글 1")).toBeNull();
   });
 
@@ -101,5 +101,32 @@ describe("PostListPage 말머리 카드", () => {
     expect(anonymous).toHaveTextContent("익명게시판");
     expect(anonymous.style.backgroundColor).toBe("rgb(220, 38, 38)");
     expect(screen.getByText("익명 · 조회 0")).toBeInTheDocument();
+  });
+});
+
+describe("PostListPage 게시판 탭", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchBoardPage.mockImplementation((page: number) => Promise.resolve(pageOf(page, 2)));
+  });
+
+  it("기본은 일반게시판이고, 익명게시판 탭을 누르면 그 말머리 글을 첫 페이지부터 읽는다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/board?page=2"]}>
+        <PostListPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText("게시글 11");
+    expect(screen.getByRole("tab", { name: "일반게시판" })).toHaveAttribute("aria-selected", "true");
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL");
+    expect(screen.getByRole("link", { name: "글 작성" })).toHaveAttribute("href", "/board/new?tag=GENERAL");
+
+    await userEvent.click(screen.getByRole("tab", { name: "익명게시판" }));
+    await screen.findByText("게시글 1");
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(0, "ANONYMOUS");
+    expect(screen.getByRole("tab", { name: "익명게시판" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("link", { name: "글 작성" })).toHaveAttribute("href", "/board/new?tag=ANONYMOUS");
   });
 });

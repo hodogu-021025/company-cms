@@ -3,6 +3,7 @@ package com.company.cms.domain.post.repository;
 import com.company.cms.domain.post.dto.PostSummary;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.entity.Post;
+import com.company.cms.domain.post.entity.PostTag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -119,6 +120,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // 번호 기반 페이지 목록(공지사항·게시판 화면용). 고정글이 먼저, 그 다음 최신순.
     // 커서 목록(findPostsByCursor)과 달리 전체 건수를 함께 세어 페이지 번호를 그릴 수 있다.
+    // tag 를 주면 그 말머리(일반게시판/익명게시판 등)만 센다.
     @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
             p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
@@ -131,6 +133,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
+          AND (:tag IS NULL OR p.tag = :tag)
         ORDER BY p.isPinned DESC, p.id DESC
         """,
         countQuery = """
@@ -139,9 +142,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
+          AND (:tag IS NULL OR p.tag = :tag)
         """)
     Page<PostSummary> findPage(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
                                @Param("categoryId") Long categoryId,
+                               @Param("tag") PostTag tag,
                                Pageable pageable);
 
     // 계정 삭제 가능 여부 판단용: 게시글 작성자로 남아 있으면 삭제할 수 없다 (posts.author_id NOT NULL)

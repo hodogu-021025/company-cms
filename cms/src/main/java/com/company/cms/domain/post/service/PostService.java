@@ -134,8 +134,9 @@ public class PostService {
     }
 
     // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
-    public Page<PostSummary> pagePosts(Long categoryId, int page, int size, Set<String> viewerRoles) {
-        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, pageRequest(page, size));
+    // tag 를 주면 그 말머리 글만 (게시판의 일반게시판/익명게시판 탭).
+    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, int page, int size, Set<String> viewerRoles) {
+        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, pageRequest(page, size));
     }
 
     private static Pageable pageRequest(int page, int size) {

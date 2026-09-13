@@ -27,7 +27,9 @@ export function PostWritePage() {
   const [status, setStatus] = useState<PostStatus>("PUBLISHED");
   // 세부 카테고리(말머리). 공지: 공지/중요/이벤트, 게시판: 일반게시판/익명게시판. 새 글은 첫 항목이 기본.
   const kind: PostKind = lockedSlug === NOTICE_CATEGORY_SLUG ? "notice" : "board";
-  const [tag, setTag] = useState<PostTag>(() => defaultTag(kind));
+  // 게시판 탭에서 "글 작성"으로 들어오면 ?tag= 로 그 탭의 말머리가 미리 골라진다
+  const requestedTag = searchParams.get("tag");
+  const [tag, setTag] = useState<PostTag>(() => (tagsFor(kind).includes(requestedTag as PostTag) ? (requestedTag as PostTag) : defaultTag(kind)));
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   // 수정 화면: 이미 올라간 첨부 목록(바로 올리고 지운다). 새 글: 고른 파일을 들고 있다가 등록 직후 올린다.
