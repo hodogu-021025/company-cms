@@ -23,6 +23,7 @@ function post(categoryId: number) {
     title: "글 제목",
     content: "본문",
     categoryId,
+    tag: categoryId === NOTICE_CATEGORY ? "NOTICE" : "GENERAL",
     categoryName: categoryId === NOTICE_CATEGORY ? "공지사항" : "게시판",
     authorId: 1,
     authorName: "작성자",
@@ -94,5 +95,34 @@ describe("PostDetailPage 본문 링크", () => {
     const external = await screen.findByRole("link", { name: "https://example.com/a" });
     expect(external).toHaveAttribute("target", "_blank");
     expect(screen.getByRole("link", { name: "http://localhost:3000/board/7" })).toHaveAttribute("href", "/board/7");
+  });
+});
+
+describe("PostDetailPage 익명게시판", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function renderAnonymous(authorName: string, authorId: number | null) {
+    api.apiJson.mockImplementation((url: string) => {
+      if (url === "/posts/5") return Promise.resolve({ ...post(BOARD_CATEGORY), tag: "ANONYMOUS", authorName, authorId });
+      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+    return render(
+      <MemoryRouter initialEntries={["/board/5"]}>
+        <Routes>
+          <Route path="/board/:id" element={<PostDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it("다른 사람에게는 익명으로, 본인·관리자에게는 '익명 (실명)'으로 보인다", async () => {
+    const first = renderAnonymous("익명", null);
+    expect(await screen.findByTestId("post-tag-ANONYMOUS")).toHaveTextContent("익명게시판");
+    expect(screen.getByText(/^익명 · /)).toBeInTheDocument();
+    first.unmount();
+
+    renderAnonymous("작성자", 1);
+    expect(await screen.findByText(/^익명 \(작성자\) · /)).toBeInTheDocument();
   });
 });

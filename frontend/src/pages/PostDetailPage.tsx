@@ -8,6 +8,8 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { formatBytes } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
+import { PostTagBadge } from "../components/PostTagBadge";
+import { displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
 const actionButtonStyle: CSSProperties = {
@@ -138,7 +140,7 @@ export function PostDetailPage() {
         </div>
         <h1 style={{ margin: "0 0 12px" }}>
           {post.pinned ? "📌 " : ""}
-          {post.title}
+          <PostTagBadge tag={post.tag} size={18} /> {post.title}
         </h1>
         <div
           style={{
@@ -151,7 +153,7 @@ export function PostDetailPage() {
           }}
         >
           <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-            {post.authorName} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "미게시"} · 조회{" "}
+            {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "미게시"} · 조회{" "}
             {post.viewCount}
           </div>
           {canManage && (

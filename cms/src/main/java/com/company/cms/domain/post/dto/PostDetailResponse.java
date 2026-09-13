@@ -2,6 +2,7 @@ package com.company.cms.domain.post.dto;
 
 import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.entity.PostTag;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.List;
 public record PostDetailResponse(
         Long id,
         String title,
+        PostTag tag,
         String content,
         String summary,
         Long viewCount,
@@ -17,15 +19,21 @@ public record PostDetailResponse(
         LocalDateTime publishedAt,
         Long categoryId,
         String categoryName,
+        // 익명게시판 글은 본인·관리자가 아니면 null / "익명"
         Long authorId,
         String authorName,
         List<AttachmentResponse> attachments
 ) {
 
-    public static PostDetailResponse from(Post post) {
+    public static final String ANONYMOUS_AUTHOR = "익명";
+
+    public static PostDetailResponse from(Post post, Long viewerId, boolean viewerIsAdmin) {
+        boolean owner = viewerId != null && viewerId.equals(post.getAuthor().getId());
+        boolean hideAuthor = post.isAnonymous() && !owner && !viewerIsAdmin;
         return new PostDetailResponse(
                 post.getId(),
                 post.getTitle(),
+                post.getTag(),
                 post.getContent(),
                 post.getSummary(),
                 post.getViewCount(),
@@ -34,8 +42,8 @@ public record PostDetailResponse(
                 post.getPublishedAt(),
                 post.getCategory().getId(),
                 post.getCategory().getName(),
-                post.getAuthor().getId(),
-                post.getAuthor().getFullName(),
+                hideAuthor ? null : post.getAuthor().getId(),
+                hideAuthor ? ANONYMOUS_AUTHOR : post.getAuthor().getFullName(),
                 post.getAttachments().stream().map(AttachmentResponse::from).toList()
         );
     }

@@ -38,9 +38,13 @@ export interface Category {
 
 export type PostStatus = "DRAFT" | "PUBLISHED";
 
+// 세부 카테고리(말머리). 공지: NOTICE/IMPORTANT/EVENT, 게시판: GENERAL/ANONYMOUS (data/postTags.ts 에 표시 정보)
+export type PostTag = "NOTICE" | "IMPORTANT" | "EVENT" | "GENERAL" | "ANONYMOUS";
+
 export interface PostSummary {
   id: number;
   title: string;
+  tag: PostTag;
   summary: string | null;
   viewCount: number;
   pinned: boolean;
@@ -61,6 +65,7 @@ export interface AttachmentResponse {
 export interface PostDetailResponse {
   id: number;
   title: string;
+  tag: PostTag;
   content: string;
   summary: string | null;
   viewCount: number;
@@ -69,7 +74,8 @@ export interface PostDetailResponse {
   publishedAt: string | null;
   categoryId: number;
   categoryName: string;
-  authorId: number;
+  // 익명게시판 글은 본인·관리자가 아니면 null / "익명"
+  authorId: number | null;
   authorName: string;
   attachments: AttachmentResponse[];
 }

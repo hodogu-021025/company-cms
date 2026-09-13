@@ -83,7 +83,7 @@ class PostAttachmentServiceTest {
                 .sortOrder(1)
                 .build());
 
-        postId = postService.createPost(author.getId(), category.getId(), "제목", "내용", "요약", PostStatus.PUBLISHED);
+        postId = postService.createPost(author.getId(), category.getId(), "제목", null, "내용", "요약", PostStatus.PUBLISHED);
         createdPostIds.add(postId);
     }
 

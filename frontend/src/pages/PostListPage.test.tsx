@@ -24,6 +24,7 @@ function pageOf(page: number, totalPages: number) {
       viewCount: 0,
       pinned: page === 0 && i === 0,
       publishedAt: "2026-09-11T10:00:00",
+      tag: "GENERAL",
       categoryName: "게시판",
       categoryAccessLevel: "EMPLOYEE",
       authorName: "김직원",
@@ -68,5 +69,37 @@ describe("PostListPage 페이지 나눔", () => {
     );
     expect(await screen.findByText("등록된 게시글이 없습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "페이지 이동" })).toBeNull();
+  });
+});
+
+describe("PostListPage 말머리 카드", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    const base = pageOf(0, 1);
+    api.fetchBoardPage.mockResolvedValue({
+      ...base,
+      content: [
+        { ...base.content[0], id: 1, title: "일반 글", tag: "GENERAL", pinned: false },
+        { ...base.content[1], id: 2, title: "익명 글", tag: "ANONYMOUS", authorName: "익명" },
+      ],
+      totalElements: 2,
+    });
+  });
+
+  it("일반게시판은 파란 카드, 익명게시판은 빨간 카드가 제목 앞에 붙고 작성자는 익명이다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/board"]}>
+        <PostListPage />
+      </MemoryRouter>,
+    );
+    const general = await screen.findByTestId("post-tag-GENERAL");
+    expect(general).toHaveTextContent("일반게시판");
+    expect(general.style.backgroundColor).toBe("rgb(37, 99, 235)");
+    const anonymous = screen.getByTestId("post-tag-ANONYMOUS");
+    expect(anonymous).toHaveTextContent("익명게시판");
+    expect(anonymous.style.backgroundColor).toBe("rgb(220, 38, 38)");
+    expect(screen.getByText("익명 · 조회 0")).toBeInTheDocument();
   });
 });

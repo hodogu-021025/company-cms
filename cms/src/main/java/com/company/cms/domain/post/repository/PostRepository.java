@@ -38,8 +38,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 이어 쓸 임시저장 글이 먼저 오고, 그 안에서는 최신순. 번호 페이지로 잘라 읽는다.
     @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
-            p.category.name, p.category.accessLevel, p.author.fullName)
+            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
         JOIN p.category
         JOIN p.author
@@ -53,8 +54,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // content(LONGTEXT)는 목록에 필요 없으므로 DTO로 프로젝션해 로드하지 않음
     @Query("""
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
-            p.category.name, p.category.accessLevel, p.author.fullName)
+            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
         JOIN p.category
         JOIN p.author
@@ -73,8 +75,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 키워드 검색은 FULLTEXT 인덱스 추가 후 별도 메서드로 구현 예정.
     @Query("""
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
-            p.category.name, p.category.accessLevel, p.author.fullName)
+            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
         JOIN p.category
         JOIN p.author
@@ -95,8 +98,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 정렬은 관련도가 아니라 id DESC로 고정 — 커서 기반(No-Offset) 페이징이 성립하려면 정렬 기준이 커서 컬럼과 일치해야 하기 때문에,
     // 검색 결과에서는 고정글 우선 노출을 적용하지 않고 순수 최신순으로만 반환한다.
     @Query(value = """
-        SELECT p.post_id, p.title, p.summary, p.view_count, p.is_pinned, p.published_at,
-               c.name, c.access_level, u.full_name
+        SELECT p.post_id, p.title, p.tag, p.summary, p.view_count, p.is_pinned, p.published_at,
+               c.name, c.access_level, CASE WHEN p.tag = 'ANONYMOUS' THEN '익명' ELSE u.full_name END
         FROM posts p
         JOIN categories c ON c.category_id = p.category_id
         JOIN users u ON u.user_id = p.author_id
@@ -118,8 +121,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 커서 목록(findPostsByCursor)과 달리 전체 건수를 함께 세어 페이지 번호를 그릴 수 있다.
     @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.summary, p.viewCount, p.isPinned, p.publishedAt,
-            p.category.name, p.category.accessLevel, p.author.fullName)
+            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
         JOIN p.category
         JOIN p.author

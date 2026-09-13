@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
+import { PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 export function NoticesPage() {
@@ -69,7 +70,7 @@ export function NoticesPage() {
                 <Link to={`${detailBase}/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
                   <strong>
                     {post.pinned ? "📌 " : ""}
-                    {post.title}
+                    <PostTagBadge tag={post.tag} /> {post.title}
                   </strong>
                   {post.summary && (
                     <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--color-text-muted)" }}>

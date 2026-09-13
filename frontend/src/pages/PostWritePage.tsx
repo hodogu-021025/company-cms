@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
-import type { AttachmentResponse, Category, PostDetailResponse, PostStatus } from "../api/types";
+import type { AttachmentResponse, Category, PostDetailResponse, PostStatus, PostTag } from "../api/types";
+import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags";
 import { formatBytes } from "../lib/format";
 import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { Header } from "../components/Header";
@@ -23,6 +24,9 @@ export function PostWritePage() {
   const [content, setContent] = useState("");
   const [summary, setSummary] = useState("");
   const [status, setStatus] = useState<PostStatus>("PUBLISHED");
+  // 세부 카테고리(말머리). 공지: 공지/중요/이벤트, 게시판: 일반게시판/익명게시판. 새 글은 첫 항목이 기본.
+  const kind: PostKind = lockedSlug === NOTICE_CATEGORY_SLUG ? "notice" : "board";
+  const [tag, setTag] = useState<PostTag>(() => defaultTag(kind));
   const [loading, setLoading] = useState(isEdit);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -45,7 +49,7 @@ export function PostWritePage() {
 
   // 화면 제목은 URL(?category=notice)만 보고 바로 정한다. 카테고리 목록을 받은 뒤에 정하면
   // 그 사이 "게시글 작성"이 잠깐 보였다가 "공지 작성"으로 바뀐다. 공지와 게시글은 별개 화면이다.
-  const kind = lockedSlug === NOTICE_CATEGORY_SLUG ? "공지" : "게시글";
+  const kindLabel = kind === "notice" ? "공지" : "게시글";
 
   useEffect(() => {
     if (!isEdit) return;
@@ -56,6 +60,7 @@ export function PostWritePage() {
         setSummary(post.summary ?? "");
         setCategoryId(String(post.categoryId));
         setStatus(post.status);
+        setTag(post.tag);
         setAttachments(post.attachments);
       })
       .catch(() => setError("게시글을 불러오지 못했습니다."))
@@ -106,7 +111,7 @@ export function PostWritePage() {
       if (isEdit) {
         await apiJson<void>(`/posts/${id}`, {
           method: "PUT",
-          body: JSON.stringify({ title, content, summary: summary || null }),
+          body: JSON.stringify({ title, tag, content, summary: summary || null }),
         });
         navigate(`/board/${id}`);
       } else {
@@ -115,6 +120,7 @@ export function PostWritePage() {
           body: JSON.stringify({
             categoryId: Number(categoryId),
             title,
+            tag,
             content,
             summary: summary || null,
             status,
@@ -142,7 +148,19 @@ export function PostWritePage() {
     <div>
       <Header />
       <form onSubmit={handleSubmit} style={{ maxWidth: 640, margin: "40px auto" }}>
-        <h1>{`${kind} ${isEdit ? "수정" : "작성"}`}</h1>
+        <h1>{`${kindLabel} ${isEdit ? "수정" : "작성"}`}</h1>
+
+        <fieldset style={{ marginBottom: 16, padding: 0, border: "none" }}>
+          <legend style={labelStyle}>카테고리 *</legend>
+          <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
+            {tagsFor(kind).map((option) => (
+              <label key={option} style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
+                <input type="radio" name="tag" value={option} checked={tag === option} onChange={() => setTag(option)} />
+                {POST_TAGS[option].label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="title" style={labelStyle}>

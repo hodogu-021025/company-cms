@@ -408,6 +408,83 @@ class PostControllerTest {
                 .andExpect(content().bytes("internal-only-bytes".getBytes()));
     }
 
+    @Test
+    void 말머리는_카테고리에_맞는_것만_달_수_있고_비우면_기본값이다() throws Exception {
+        String token = login(employee.getUsername());
+        // 게시판(공지가 아닌) 카테고리: 비우면 일반게시판
+        Long plain = createPublished(token, "말머리 없음");
+        mockMvc.perform(get("/api/posts/" + plain).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tag").value("GENERAL"));
+
+        // 공지 말머리(중요)는 게시판 글에 달 수 없다
+        mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "잘못된 말머리", "tag": "IMPORTANT", "content": "내용", "summary": null, "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andExpect(status().isBadRequest());
+
+        // 수정으로 바꿀 때도 같은 규칙, 말머리를 안 보내면 그대로
+        mockMvc.perform(put("/api/posts/" + plain)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"수정\", \"tag\": \"EVENT\", \"content\": \"내용\", \"summary\": null}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/posts/" + plain)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"수정\", \"content\": \"내용\", \"summary\": null}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/posts/" + plain).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.tag").value("GENERAL"));
+    }
+
+    @Test
+    void 익명게시판_글은_본인과_관리자에게만_작성자가_보인다() throws Exception {
+        String authorToken = login(employee.getUsername());
+        MvcResult created = mockMvc.perform(post("/api/posts")
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"categoryId": %d, "title": "익명 글", "tag": "ANONYMOUS", "content": "내용", "summary": null, "status": "PUBLISHED"}
+                                """.formatted(category.getId())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        Long postId = ((Number) objectMapper.readTree(created.getResponse().getContentAsString()).get("postId").numberValue()).longValue();
+        createdPostIds.add(postId);
+
+        // 목록에서는 누구에게나 "익명"
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].tag").value("ANONYMOUS"))
+                .andExpect(jsonPath("$.content[0].authorName").value("익명"));
+
+        // 다른 사원·비회원에게는 작성자가 숨겨진다
+        mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + login(otherEmployee.getUsername())))
+                .andExpect(jsonPath("$.authorName").value("익명"))
+                .andExpect(jsonPath("$.authorId").value(org.hamcrest.Matchers.nullValue()));
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.authorName").value("익명"));
+
+        // 본인과 관리자는 실명을 본다 (본인은 수정·삭제 버튼을 위해 authorId 도 받는다)
+        mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + authorToken))
+                .andExpect(jsonPath("$.authorName").value(employee.getFullName()))
+                .andExpect(jsonPath("$.authorId").value(employee.getId()));
+        mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(jsonPath("$.authorName").value(employee.getFullName()));
+
+        // 일반게시판으로 바꾸면 다시 실명
+        mockMvc.perform(put("/api/posts/" + postId)
+                        .header("Authorization", "Bearer " + authorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\": \"익명 글\", \"tag\": \"GENERAL\", \"content\": \"내용\", \"summary\": null}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/posts/" + postId))
+                .andExpect(jsonPath("$.authorName").value(employee.getFullName()));
+    }
+
     private String login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

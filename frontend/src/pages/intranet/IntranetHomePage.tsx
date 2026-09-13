@@ -4,6 +4,8 @@ import { fetchBoardPosts, fetchNotices } from "../../api/notices";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
+import { PostTagBadge } from "../../components/PostTagBadge";
+import { displayAuthor } from "../../data/postTags";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { panelCardStyle } from "../../styles/shared";
@@ -78,10 +80,11 @@ function PostRows({ posts, emptyText, showCategory = false }: { posts: PostSumma
             <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
               {showCategory && <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>[{post.categoryName}]</span>}
+              <PostTagBadge tag={post.tag} size={12} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
             </span>
             <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
-              {post.authorName} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "-"}
+              {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "-"}
             </span>
           </Link>
         </li>

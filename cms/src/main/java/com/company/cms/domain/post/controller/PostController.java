@@ -77,7 +77,8 @@ public class PostController {
             @PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Post post = postService.getPost(id, rolesOf(currentUser));
-        return ResponseEntity.ok(PostDetailResponse.from(post));
+        // 익명게시판 글의 작성자는 본인·관리자에게만 보인다
+        return ResponseEntity.ok(PostDetailResponse.from(post, currentUser == null ? null : currentUser.userId(), currentUser != null && currentUser.isAdmin()));
     }
 
     @PostMapping
@@ -85,7 +86,7 @@ public class PostController {
             @Valid @RequestBody PostCreateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Long postId = postService.createPost(currentUser.userId(), request.categoryId(),
-                request.title(), request.content(), request.summary(), request.status());
+                request.title(), request.tag(), request.content(), request.summary(), request.status());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("postId", postId));
     }
 
@@ -95,7 +96,7 @@ public class PostController {
             @Valid @RequestBody PostUpdateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         postService.updatePost(id, currentUser.userId(), currentUser.isAdmin(),
-                request.title(), request.content(), request.summary());
+                request.title(), request.tag(), request.content(), request.summary());
         return ResponseEntity.noContent().build();
     }
 

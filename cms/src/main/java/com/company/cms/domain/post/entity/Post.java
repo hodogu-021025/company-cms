@@ -34,6 +34,11 @@ public class Post extends BaseTimeEntity {
     @Column(name = "title", length = 255, nullable = false)
     private String title;
 
+    // 세부 카테고리(말머리). 공지: NOTICE/IMPORTANT/EVENT, 게시판: GENERAL/ANONYMOUS
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tag", length = 20, nullable = false)
+    private PostTag tag;
+
     @Lob
     @Column(name = "content", columnDefinition = "LONGTEXT", nullable = false)
     private String content;
@@ -61,10 +66,11 @@ public class Post extends BaseTimeEntity {
     private List<PostAttachment> attachments = new ArrayList<>();
 
     @Builder
-    public Post(Category category, User author, String title, String content, String summary, PostStatus status) {
+    public Post(Category category, User author, String title, PostTag tag, String content, String summary, PostStatus status) {
         this.category = category;
         this.author = author;
         this.title = title;
+        this.tag = (tag != null) ? tag : PostTag.GENERAL;
         this.content = content;
         this.summary = summary;
         this.viewCount = 0L;
@@ -89,10 +95,17 @@ public class Post extends BaseTimeEntity {
         this.deletedAt = LocalDateTime.now();
     }
 
-    public void update(String title, String content, String summary) {
+    // tag 가 null 이면 말머리는 그대로 둔다
+    public void update(String title, PostTag tag, String content, String summary) {
         this.title = title;
+        if (tag != null) this.tag = tag;
         this.content = content;
         this.summary = summary;
+    }
+
+    // 익명게시판 글은 작성자를 숨긴다 (본인과 관리자에게만 보인다)
+    public boolean isAnonymous() {
+        return tag == PostTag.ANONYMOUS;
     }
 
     public void pin() {

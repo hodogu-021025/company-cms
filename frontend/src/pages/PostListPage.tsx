@@ -7,6 +7,8 @@ import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
+import { PostTagBadge } from "../components/PostTagBadge";
+import { displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
 const cardStyle = hoverLinkCardStyle;
@@ -113,6 +115,8 @@ export function PostListPage() {
             <li key={post.id}>
               <Link to={`/board/${post.id}`} style={cardStyle} onMouseEnter={hoverCard} onMouseLeave={unhoverCard}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                  {/* 일반게시판 파란색, 익명게시판 빨간색 카드 */}
+                  <PostTagBadge tag={post.tag} />
                   {post.pinned && (
                     <span
                       style={{
@@ -144,7 +148,7 @@ export function PostListPage() {
                   </p>
                 )}
                 <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 10 }}>
-                  {post.authorName} · 조회 {post.viewCount}
+                  {displayAuthor(post.tag, post.authorName)} · 조회 {post.viewCount}
                 </div>
               </Link>
             </li>

@@ -7,6 +7,7 @@ import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
+import { PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 const cardStyle = hoverLinkCardStyle;
@@ -77,6 +78,7 @@ export function MyPostsPage() {
                       <span style={{ fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)" }}>
                         {post.categoryName}
                       </span>
+                      <PostTagBadge tag={post.tag} />
                       {isDraft && (
                         <span
                           style={{

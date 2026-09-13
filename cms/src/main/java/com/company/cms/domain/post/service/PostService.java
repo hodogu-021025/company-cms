@@ -5,6 +5,7 @@ import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.entity.PostTag;
 import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.post.event.NoticeUpdatedEvent;
@@ -46,16 +47,19 @@ public class PostService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public Long createPost(Long authorId, Long categoryId, String title, String content, String summary, PostStatus status) {
+    public Long createPost(Long authorId, Long categoryId, String title, PostTag tag, String content, String summary, PostStatus status) {
         User author = userRepository.findById(authorId)
                 .orElseThrow(() -> new EntityNotFoundException("작성자를 찾을 수 없습니다."));
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new EntityNotFoundException("카테고리를 찾을 수 없습니다."));
+        // 말머리는 카테고리에 맞는 것만 단다 (공지: 공지/중요/이벤트, 게시판: 일반/익명)
+        PostTag resolvedTag = PostTag.resolve(tag, isNotice(category));
 
         Post post = Post.builder()
                 .category(category)
                 .author(author)
                 .title(title)
+                .tag(resolvedTag)
                 .content(content)
                 .summary(summary)
                 .status(status)
@@ -81,8 +85,17 @@ public class PostService {
     // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다
     private void announceIfNotice(Post post) {
         if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
-            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), post.getTitle(), post.getSummary()));
+            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), chatTitle(post), post.getSummary()));
         }
+    }
+
+    private static boolean isNotice(Category category) {
+        return NOTICE_CATEGORY_SLUG.equals(category.getSlug());
+    }
+
+    // 채팅 알림 카드에 보이는 제목. 중요·이벤트 공지는 "[중요] 제목"처럼 말머리를 앞에 붙인다 (기본 "공지"는 붙이지 않는다)
+    private static String chatTitle(Post post) {
+        return post.getTag() == PostTag.NOTICE ? post.getTitle() : "[" + post.getTag().label() + "] " + post.getTitle();
     }
 
     @Transactional
@@ -148,13 +161,14 @@ public class PostService {
         return new PostSummary(
                 ((Number) row[0]).longValue(),
                 (String) row[1],
-                (String) row[2],
-                ((Number) row[3]).longValue(),
-                toBoolean(row[4]),
-                toLocalDateTime(row[5]),
-                (String) row[6],
-                CategoryAccessLevel.valueOf((String) row[7]),
-                (String) row[8]
+                PostTag.valueOf((String) row[2]),
+                (String) row[3],
+                ((Number) row[4]).longValue(),
+                toBoolean(row[5]),
+                toLocalDateTime(row[6]),
+                (String) row[7],
+                CategoryAccessLevel.valueOf((String) row[8]),
+                (String) row[9]
         );
     }
 
@@ -179,15 +193,16 @@ public class PostService {
     }
 
     @Transactional
-    public void updatePost(Long postId, Long requesterId, boolean isAdmin, String title, String content, String summary) {
+    public void updatePost(Long postId, Long requesterId, boolean isAdmin, String title, PostTag tag, String content, String summary) {
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
-        post.update(title, content, summary);
+        // 말머리를 바꾸면 카테고리에 맞는지 확인하고, 안 보내면 그대로 둔다
+        post.update(title, tag == null ? null : PostTag.resolve(tag, isNotice(post.getCategory())), content, summary);
         // 게시된 공지의 제목·요약이 바뀌면 채팅의 알림 카드도 따라가게 한다
         if (post.getStatus() == PostStatus.PUBLISHED && NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
-            eventPublisher.publishEvent(new NoticeUpdatedEvent(post.getId(), post.getTitle(), post.getSummary()));
+            eventPublisher.publishEvent(new NoticeUpdatedEvent(post.getId(), chatTitle(post), post.getSummary()));
         }
     }
 

@@ -24,6 +24,7 @@ function pageOf(page: number, totalPages: number) {
       viewCount: 0,
       pinned: false,
       publishedAt: "2026-09-11T10:00:00",
+      tag: "NOTICE",
       categoryName: "공지사항",
       categoryAccessLevel: "PUBLIC",
       authorName: "관리자",
@@ -68,5 +69,36 @@ describe("NoticesPage 페이지 나눔", () => {
     );
     expect(await screen.findByText("공지 1")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "페이지 이동" })).toBeNull();
+  });
+});
+
+describe("NoticesPage 말머리", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    const base = pageOf(0, 1);
+    api.fetchNoticePage.mockResolvedValue({
+      ...base,
+      content: [
+        { ...base.content[0], id: 1, title: "정기 점검", tag: "IMPORTANT" },
+        { ...base.content[1], id: 2, title: "창립 기념 행사", tag: "EVENT" },
+        { ...base.content[2], id: 3, title: "일반 안내", tag: "NOTICE" },
+      ],
+    });
+  });
+
+  it("제목 앞에 [중요]·[이벤트]·[공지] 말머리가 붙는다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/notices"]}>
+        <NoticesPage />
+      </MemoryRouter>,
+    );
+    const important = await screen.findByTestId("post-tag-IMPORTANT");
+    expect(important).toHaveTextContent("[중요]");
+    expect(important.style.color).toBe("var(--color-danger)");
+    expect(screen.getByTestId("post-tag-EVENT")).toHaveTextContent("[이벤트]");
+    expect(screen.getByTestId("post-tag-NOTICE")).toHaveTextContent("[공지]");
+    expect(screen.getByText("정기 점검").closest("strong")).toHaveTextContent("[중요] 정기 점검");
   });
 });
