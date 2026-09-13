@@ -43,7 +43,7 @@ export function IntranetHomePage() {
         </Section>
 
         <Section title="게시글" moreTo="/board">
-          {posts === null ? <LogoLoader /> : <PostRows posts={posts} emptyText="등록된 게시글이 없습니다." showCategory />}
+          {posts === null ? <LogoLoader /> : <PostRows posts={posts} emptyText="등록된 게시글이 없습니다." />}
         </Section>
 
         <Section title="이번주 일정" moreTo="/intranet/schedule">
@@ -68,7 +68,7 @@ function Section({ title, moreTo, children }: { title: string; moreTo: string; c
   );
 }
 
-function PostRows({ posts, emptyText, showCategory = false }: { posts: PostSummary[]; emptyText: string; showCategory?: boolean }) {
+function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: string }) {
   if (posts.length === 0) {
     return <p style={emptyStyle}>{emptyText}</p>;
   }
@@ -79,7 +79,6 @@ function PostRows({ posts, emptyText, showCategory = false }: { posts: PostSumma
           <Link to={`/board/${post.id}`} className="intranet-row" style={rowStyle}>
             <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
-              {showCategory && <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>[{post.categoryName}]</span>}
               <PostTagBadge tag={post.tag} size={12} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
             </span>
