@@ -12,7 +12,7 @@ export interface PostTagInfo {
 }
 
 export const POST_TAGS: Record<PostTag, PostTagInfo> = {
-  NOTICE: { label: "공지", kind: "notice", color: null },
+  NOTICE: { label: "공지", kind: "notice", color: "var(--color-text)" },
   IMPORTANT: { label: "중요", kind: "notice", color: "var(--color-danger)" },
   EVENT: { label: "이벤트", kind: "notice", color: "var(--color-primary)" },
   // 게시판 목록의 카드 색: 일반게시판 파란색, 익명게시판 빨간색
