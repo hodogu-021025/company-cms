@@ -14,8 +14,9 @@ async function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, 
   return apiJson<PageResponse<PostSummary>>(`/posts/page?categoryId=${categoryId}&page=${page}&size=${size}${tagParam}`);
 }
 
-export function fetchNoticePage(page: number, size?: number): Promise<PageResponse<PostSummary>> {
-  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size);
+// 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체)
+export function fetchNoticePage(page: number, tag?: PostTag, size?: number): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size, tag);
 }
 
 // 게시판은 일반게시판 / 익명게시판 탭으로 나뉘어 있어 말머리를 함께 넘긴다

@@ -51,12 +51,12 @@ describe("NoticesPage 페이지 나눔", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("공지 11")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(1);
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(1, undefined);
     expect(screen.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
 
     await userEvent.click(screen.getByRole("button", { name: "3" }));
     expect(await screen.findByText("공지 21")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2, undefined);
     expect(window.scrollTo).toHaveBeenCalled();
   });
 
@@ -100,5 +100,30 @@ describe("NoticesPage 말머리", () => {
     expect(screen.getByTestId("post-tag-EVENT")).toHaveTextContent("[이벤트]");
     expect(screen.getByTestId("post-tag-NOTICE")).toHaveTextContent("[공지]");
     expect(screen.getByText("정기 점검").closest("strong")).toHaveTextContent("[중요] 정기 점검");
+  });
+});
+
+describe("NoticesPage 탭", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchNoticePage.mockImplementation((page: number) => Promise.resolve(pageOf(page, 2)));
+  });
+
+  it("전체가 기본이고, 중요 탭을 누르면 그 말머리만 첫 페이지부터 읽는다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/notices?page=2"]}>
+        <NoticesPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText("공지 11");
+    expect(screen.getByRole("tab", { name: "전체" })).toHaveAttribute("aria-selected", "true");
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(1, undefined);
+
+    await userEvent.click(screen.getByRole("tab", { name: "중요" }));
+    await screen.findByText("공지 1");
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT");
+    expect(screen.getByRole("tab", { name: "중요" })).toHaveAttribute("aria-selected", "true");
   });
 });

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { isIntranetPath } from "../data/navMenus";
 import { fetchNoticePage } from "../api/notices";
-import { isEmployee, type PageResponse, type PostSummary } from "../api/types";
+import { isEmployee, type PageResponse, type PostSummary, type PostTag } from "../api/types";
+import { POST_TAGS } from "../data/postTags";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
@@ -10,25 +11,47 @@ import { usePageParam } from "../lib/paging";
 import { PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
+// 공지 탭. 전체가 기본이고 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다. URL 의 ?tab= 에 남는다.
+const NOTICE_TABS: { key: string; tag: PostTag | null; label: string }[] = [
+  { key: "all", tag: null, label: "전체" },
+  { key: "notice", tag: "NOTICE", label: POST_TAGS.NOTICE.label },
+  { key: "important", tag: "IMPORTANT", label: POST_TAGS.IMPORTANT.label },
+  { key: "event", tag: "EVENT", label: POST_TAGS.EVENT.label },
+];
+
 export function NoticesPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = NOTICE_TABS.find((tab) => tab.key === searchParams.get("tab")) ?? NOTICE_TABS[0];
+  const tag = activeTab.tag;
+  function switchTab(key: string) {
+    setSearchParams((prev) => {
+      if (key === NOTICE_TABS[0].key) prev.delete("tab");
+      else prev.set("tab", key);
+      prev.delete("page"); // 탭을 바꾸면 첫 페이지부터
+      return prev;
+    });
+  }
   // 같은 화면을 공개 사이트(/notices)와 인트라넷(/intranet/notices)이 함께 쓴다. 상세 링크만 다르다.
   const { pathname } = useLocation();
   const detailBase = isIntranetPath(pathname) ? "/board" : "/notices";
   // 현재 페이지는 URL(?page=)에 둔다. 10개씩 끊어 읽는다.
   const { page, goToPage } = usePageParam();
-  const [result, setResult] = useState<PageResponse<PostSummary> | null>(null);
+  // 어떤 탭·페이지의 결과인지 key 를 함께 두어, 탭을 바꾸면 이전 결과 대신 로딩 아이콘을 보인다
+  const [loaded, setLoaded] = useState<{ key: string; page: PageResponse<PostSummary> } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const key = `${tag ?? "all"}|${page}`;
 
   useEffect(() => {
     let cancelled = false;
-    fetchNoticePage(page)
-      .then((res) => !cancelled && setResult(res))
+    fetchNoticePage(page, tag ?? undefined)
+      .then((res) => !cancelled && setLoaded({ key, page: res }))
       .catch(() => !cancelled && setError("공지사항을 불러오지 못했습니다."));
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, tag, key]);
+  const result = loaded?.key === key ? loaded.page : null;
 
   const posts = result?.content ?? null;
 
@@ -41,7 +64,7 @@ export function NoticesPage() {
           {/* 공지는 여기서만 쓴다. 글쓰기 화면이 카테고리를 공지사항으로 고정한 채 열린다 */}
           {isEmployee(user) && (
             <Link
-              to="/board/new?category=notice"
+              to={`/board/new?category=notice${tag ? `&tag=${tag}` : ""}`}
               className="outline-primary-button"
               style={{
                 padding: "10px 20px",
@@ -58,6 +81,37 @@ export function NoticesPage() {
               공지 작성
             </Link>
           )}
+        </div>
+
+        {/* 전체 / 공지 / 중요 / 이벤트 탭 */}
+        <div role="tablist" aria-label="공지 종류" style={{ display: "flex", gap: 4, marginBottom: 8, borderBottom: "1px solid var(--color-border)" }}>
+          {NOTICE_TABS.map((tab) => {
+            const selected = tab.key === activeTab.key;
+            const color = (tab.tag && POST_TAGS[tab.tag].color) || "var(--color-primary)";
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => switchTab(tab.key)}
+                style={{
+                  padding: "10px 16px",
+                  fontSize: 14,
+                  fontWeight: selected ? 700 : 500,
+                  fontFamily: "inherit",
+                  color: selected ? color : "var(--color-text-muted)",
+                  background: "transparent",
+                  border: "none",
+                  borderBottom: `2px solid ${selected ? color : "transparent"}`,
+                  marginBottom: -1,
+                  cursor: "pointer",
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
         </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
