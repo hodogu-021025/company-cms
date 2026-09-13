@@ -30,10 +30,11 @@ function message(id: number, content: string, mine: boolean, noticePostId: numbe
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
-function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void) {
+// 기존 검사는 관리자 기준(전체 방에도 쓸 수 있다). 직원 화면은 admin=false 로 따로 본다
+function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void, admin = true) {
   return render(
     <MemoryRouter>
-      <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={1e9} onUnreadChange={onUnreadChange} />
+      <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={1e9} onUnreadChange={onUnreadChange} admin={admin} />
     </MemoryRouter>,
   );
 }
@@ -213,5 +214,33 @@ describe("IntranetChatPanel 검색·정렬", () => {
     await userEvent.click(screen.getByRole("button", { name: "목록으로" }));
     expect(screen.getByRole("searchbox", { name: "대화방 검색" })).toHaveValue("");
     expect(screen.getByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+  });
+});
+
+describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetChatCaches();
+    api.fetchRooms.mockResolvedValue([company, direct]);
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
+  });
+
+  it("직원에게는 전체 방 입력창 대신 안내가 보이고, 1:1 방에서는 쓸 수 있다", async () => {
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    expect(screen.getByText("전체 방에는 관리자만 글을 쓸 수 있습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "메시지 입력" })).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
+  });
+
+  it("관리자에게는 전체 방 입력창이 그대로 보인다", async () => {
+    renderPanel(undefined, true);
+    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
+    expect(screen.queryByText("전체 방에는 관리자만 글을 쓸 수 있습니다.")).toBeNull();
   });
 });

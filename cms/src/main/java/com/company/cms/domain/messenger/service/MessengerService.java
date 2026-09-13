@@ -133,8 +133,12 @@ public class MessengerService {
         return messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList();
     }
 
-    public ChatMessageResponse send(Long roomId, Long userId, String content) {
+    public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content) {
         ChatRoomMember membership = requireMembership(roomId, userId);
+        // 전체 방은 공지용이라 관리자만 글을 쓴다. 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
+        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
+            throw new AccessDeniedException("전체 방에는 관리자만 글을 쓸 수 있습니다.");
+        }
         // 참여 기록에 사용자가 함께 실려 오므로 보낸 사람을 다시 읽지 않는다
         ChatMessage message = messageRepository.save(new ChatMessage(membership.getRoom(), membership.getUser(), content.strip()));
         membership.markReadUpTo(message.getId());

@@ -62,12 +62,14 @@ class MessengerControllerTest {
     private User member;
     private User employeeA;
     private User employeeB;
+    private User admin;
 
     @BeforeEach
     void setUp() {
         member = createUser("chat_member", findOrCreateRole("ROLE_MEMBER", "회원"));
         employeeA = createUser("chat_employee_a", findOrCreateRole("ROLE_EMPLOYEE", "사원"));
         employeeB = createUser("chat_employee_b", findOrCreateRole("ROLE_EMPLOYEE", "사원"));
+        admin = createUser("chat_admin", findOrCreateRole("ROLE_ADMIN", "관리자"));
     }
 
     @AfterEach
@@ -77,6 +79,7 @@ class MessengerControllerTest {
         deleteUser(member);
         deleteUser(employeeA);
         deleteUser(employeeB);
+        deleteUser(admin);
     }
 
     @Test
@@ -269,6 +272,39 @@ class MessengerControllerTest {
                 .andExpect(jsonPath("$.type").value("DIRECT"))
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    @Test
+    void 전체_방에는_관리자만_글을_쓸_수_있다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String adminToken = login(admin.getUsername());
+        // 방 목록을 한 번 읽어 전체 방에 참여시킨다
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+        long companyRoomId = roomRepository.findFirstByType(com.company.cms.domain.messenger.entity.ChatRoomType.COMPANY).orElseThrow().getId();
+
+        // 직원은 거절
+        mockMvc.perform(post("/api/intranet/chat/rooms/" + companyRoomId + "/messages")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"직원이 쓴 글\"}"))
+                .andExpect(status().isForbidden());
+
+        // 관리자는 가능하고, 직원에게 안 읽은 메시지로 잡힌다
+        MvcResult sent = mockMvc.perform(post("/api/intranet/chat/rooms/" + companyRoomId + "/messages")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"전체 공지입니다\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long messageId = objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+        try {
+            mockMvc.perform(get("/api/intranet/chat/rooms/" + companyRoomId + "/messages").header("Authorization", "Bearer " + tokenA))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.id == %d)].content".formatted(messageId)).value("전체 공지입니다"));
+        } finally {
+            messageRepository.deleteById(messageId);
+        }
     }
 
     private String login(String username) throws Exception {

@@ -68,9 +68,12 @@ export function IntranetChatPanel({
   roomsPollMs = DEFAULT_ROOMS_POLL_MS,
   messagesPollMs = DEFAULT_MESSAGES_POLL_MS,
   onUnreadChange,
+  admin = false,
 }: {
   roomsPollMs?: number;
   messagesPollMs?: number;
+  // 관리자만 전체 방에 글을 쓸 수 있다 (서버도 같은 규칙으로 거절한다)
+  admin?: boolean;
   // 방 목록을 읽을 때마다 안 읽은 수(일반/공지)를 알려 준다 (버튼 배지용)
   onUnreadChange?: (counts: UnreadCounts) => void;
 }) {
@@ -160,6 +163,7 @@ export function IntranetChatPanel({
         key={openRoom.id}
         room={openRoom}
         pollMs={messagesPollMs}
+        canWrite={openRoom.type !== "COMPANY" || admin}
         // 목록으로 돌아가면 위 effect 가 목록을 다시 읽는다
         onBack={() => setOpenRoom(null)}
       />
@@ -252,7 +256,7 @@ export function IntranetChatPanel({
   );
 }
 
-function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: number; onBack: () => void }) {
+function RoomView({ room, pollMs, canWrite, onBack }: { room: ChatRoomSummary; pollMs: number; canWrite: boolean; onBack: () => void }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(() => getCachedMessages(room.id));
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -424,6 +428,10 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
       </div>
 
       {error && <p style={{ margin: 0, padding: "4px 12px", fontSize: 12, color: "var(--color-danger)" }}>{error}</p>}
+      {!canWrite && (
+        <p style={{ ...mutedText, margin: 0, padding: "12px 14px", borderTop: "1px solid var(--color-border)", textAlign: "center" }}>전체 방에는 관리자만 글을 쓸 수 있습니다.</p>
+      )}
+      {canWrite && (
       <form onSubmit={submit} style={{ display: "flex", gap: 8, padding: "10px 12px", borderTop: "1px solid var(--color-border)" }}>
         <input
           ref={inputRef}
@@ -462,6 +470,7 @@ function RoomView({ room, pollMs, onBack }: { room: ChatRoomSummary; pollMs: num
           보내기
         </button>
       </form>
+      )}
     </div>
   );
 }

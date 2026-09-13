@@ -62,7 +62,7 @@ public class MessengerController {
             @PathVariable Long roomId,
             @Valid @RequestBody SendMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), request.content()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), currentUser.isAdmin(), request.content()));
     }
 
     // unread = 전체, messages = 일반 메시지, notices = 공지 알림 (버튼의 두 배지)
