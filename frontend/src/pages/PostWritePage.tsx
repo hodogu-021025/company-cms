@@ -193,19 +193,8 @@ export function PostWritePage() {
 
         <fieldset style={{ marginBottom: 16, padding: 0, border: "none" }}>
           <legend style={labelStyle}>카테고리 *</legend>
-          {kind === "notice" ? (
-            // 공지는 드롭다운으로 고른다 (공지 / 중요 / 이벤트)
-            <SelectMenu ariaLabel="카테고리" value={tag} onChange={setTag} options={tagsFor(kind).map((option) => ({ value: option, label: POST_TAGS[option].label }))} />
-          ) : (
-            <div style={{ display: "flex", gap: 16, fontSize: 14, color: "var(--color-text)" }}>
-              {tagsFor(kind).map((option) => (
-                <label key={option} style={{ fontWeight: 400, display: "flex", alignItems: "center", gap: 4 }}>
-                  <input type="radio" name="tag" value={option} checked={tag === option} onChange={() => setTag(option)} />
-                  {POST_TAGS[option].label}
-                </label>
-              ))}
-            </div>
-          )}
+          {/* 공지(공지 / 중요 / 이벤트)와 게시글(일반게시판 / 익명게시판) 모두 같은 카드형 드롭다운으로 고른다 */}
+          <SelectMenu ariaLabel="카테고리" value={tag} onChange={setTag} options={tagsFor(kind).map((option) => ({ value: option, label: POST_TAGS[option].label }))} />
         </fieldset>
 
         <div style={{ marginBottom: 16 }}>

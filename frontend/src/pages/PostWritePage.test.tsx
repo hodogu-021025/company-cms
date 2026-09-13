@@ -83,12 +83,15 @@ describe("PostWritePage 카테고리(말머리)", () => {
     expect(JSON.parse(call![1].body as string)).toMatchObject({ categoryId: 3, title: "서버 점검", tag: "IMPORTANT" });
   });
 
-  it("게시글 작성은 일반게시판·익명게시판 라디오 중 고른다 (기본 일반게시판)", () => {
+  it("게시글 작성도 같은 드롭다운으로 일반게시판·익명게시판 중 고른다 (기본 일반게시판)", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
     renderAt("/board/new");
-    expect(screen.queryByRole("combobox", { name: "카테고리" })).toBeNull();
-    expect(screen.getByRole("radio", { name: "일반게시판" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "익명게시판" })).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "공지" })).toBeNull();
+    const select = screen.getByRole("combobox", { name: "카테고리" });
+    expect(select).toHaveTextContent("일반게시판");
+    await userEvent.click(select);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["일반게시판", "익명게시판"]);
+    await userEvent.click(screen.getByRole("option", { name: "익명게시판" }));
+    expect(select).toHaveTextContent("익명게시판");
   });
 });
 
