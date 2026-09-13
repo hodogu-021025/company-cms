@@ -37,6 +37,7 @@ export function PostTagBadge({ tag, size = 13 }: { tag: PostTag; size?: number }
 export function NewBadge() {
   return (
     <span
+      className="new-badge"
       aria-label="새 글"
       title="아직 읽지 않은 새 글"
       style={{

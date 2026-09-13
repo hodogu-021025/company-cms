@@ -822,9 +822,18 @@ body {
   background-color: rgba(37, 99, 235, 0.08) !important;
 }
 
-/* 인트라넷 메인의 글 목록 줄: 커서를 올리면 제목이 파랗게 */
-.intranet-row:hover span span:last-child {
+/* 인트라넷 메인의 글 목록 줄: 커서를 올리면 제목이 파랗게 (N 배지 등 다른 span 은 그대로) */
+.intranet-row:hover .intranet-row-title {
   color: var(--color-primary) !important;
+}
+
+/* 새 글 N 배지: 커서를 올리면 색이 바뀌는 대신 살짝 눌리는 느낌 */
+.new-badge {
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+.new-badge:hover {
+  transform: translateY(1px) scale(0.94);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 /* 속이 빈 파란 테두리 버튼(글 작성·공지 작성): 커서를 올리면 연한 파란 배경 */

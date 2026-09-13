@@ -89,7 +89,7 @@ function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: strin
             <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
               <PostTagBadge tag={post.tag} size={12} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
+              <span className="intranet-row-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
               {post.unread && <NewBadge />}
             </span>
             <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
