@@ -88,7 +88,7 @@ describe("PostListPage 말머리 카드", () => {
     });
   });
 
-  it("일반게시판은 파란 카드, 익명게시판은 빨간 카드가 제목 앞에 붙고 작성자는 익명이다", async () => {
+  it("일반게시판은 파란 테두리, 익명게시판은 빨간 테두리 카드(속은 비어 있음)가 제목 앞에 붙고 작성자는 익명이다", async () => {
     render(
       <MemoryRouter initialEntries={["/board"]}>
         <PostListPage />
@@ -96,10 +96,13 @@ describe("PostListPage 말머리 카드", () => {
     );
     const general = await screen.findByTestId("post-tag-GENERAL");
     expect(general).toHaveTextContent("일반게시판");
-    expect(general.style.backgroundColor).toBe("rgb(37, 99, 235)");
+    expect(general.style.borderColor).toBe("rgb(37, 99, 235)");
+    expect(general.style.color).toBe("rgb(37, 99, 235)");
+    expect(general.style.backgroundColor).toBe("transparent");
     const anonymous = screen.getByTestId("post-tag-ANONYMOUS");
     expect(anonymous).toHaveTextContent("익명게시판");
-    expect(anonymous.style.backgroundColor).toBe("rgb(220, 38, 38)");
+    expect(anonymous.style.borderColor).toBe("rgb(220, 38, 38)");
+    expect(anonymous.style.color).toBe("rgb(220, 38, 38)");
     expect(screen.getByText("익명 · 조회 0")).toBeInTheDocument();
   });
 });

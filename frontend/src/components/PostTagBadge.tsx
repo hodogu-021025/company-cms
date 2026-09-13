@@ -3,7 +3,7 @@ import type { PostTag } from "../api/types";
 import { POST_TAGS, tagPrefix } from "../data/postTags";
 
 // 제목 앞에 붙는 말머리. 공지 말머리는 "[중요]" 글자로(중요·이벤트는 색을 입혀서),
-// 게시판 말머리는 배경색이 있는 작은 카드로 그린다 (일반게시판 파란색, 익명게시판 빨간색).
+// 게시판 말머리는 속이 비고 테두리·글자에만 색이 있는 작은 카드로 그린다 (일반게시판 파란색, 익명게시판 빨간색).
 export function PostTagBadge({ tag, size = 13 }: { tag: PostTag; size?: number }) {
   const info = POST_TAGS[tag];
   if (info.kind === "board") {
@@ -15,8 +15,9 @@ export function PostTagBadge({ tag, size = 13 }: { tag: PostTag; size?: number }
       fontSize: Math.max(size - 2, 10),
       fontWeight: 700,
       lineHeight: 1.4,
-      color: "#fff",
-      backgroundColor: info.color ?? "var(--color-text-muted)",
+      color: info.color ?? "var(--color-text-muted)",
+      backgroundColor: "transparent",
+      border: `1px solid ${info.color ?? "var(--color-text-muted)"}`,
       verticalAlign: "middle",
     };
     return (
