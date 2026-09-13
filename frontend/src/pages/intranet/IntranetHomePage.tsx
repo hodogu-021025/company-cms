@@ -1,10 +1,11 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { formatDate } from "../../lib/format";
 import { Link } from "react-router-dom";
 import { fetchBoardPosts, fetchNotices } from "../../api/notices";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
-import { PostTagBadge } from "../../components/PostTagBadge";
+import { NewBadge, PostTagBadge } from "../../components/PostTagBadge";
 import { displayAuthor } from "../../data/postTags";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
@@ -89,9 +90,10 @@ function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: strin
               {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
               <PostTagBadge tag={post.tag} size={12} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
+              {post.unread && <NewBadge />}
             </span>
             <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
-              {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "-"}
+              {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? formatDate(post.publishedAt) : "-"}
             </span>
           </Link>
         </li>

@@ -15,7 +15,7 @@ vi.mock("../api/notices", async (importOriginal) => {
 import { MyPostsPage } from "./MyPostsPage";
 
 function post(id: number, title: string, draft: boolean) {
-  return { id, title, tag: "GENERAL" as const, summary: null, viewCount: 3, pinned: false, publishedAt: draft ? null : "2026-09-11T10:00:00", categoryName: "게시판", categoryAccessLevel: "EMPLOYEE", authorName: "나" };
+  return { id, title, tag: "GENERAL" as const, summary: null, viewCount: 3, pinned: false, publishedAt: draft ? null : "2026-09-11T10:00:00", categoryName: "게시판", categoryAccessLevel: "EMPLOYEE", unread: false, authorName: "나" };
 }
 
 describe("MyPostsPage", () => {

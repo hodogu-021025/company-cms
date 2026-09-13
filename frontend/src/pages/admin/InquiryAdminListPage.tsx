@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { formatDate } from "../../lib/format";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiJson } from "../../api/client";
 import type { InquiryStatus, InquirySummary, PageResponse } from "../../api/types";
@@ -127,7 +128,7 @@ export function InquiryAdminListPage() {
                       </span>
                     </td>
                     <td style={tdStyle}>{inquiry.assignedUserName ?? "-"}</td>
-                    <td style={tdStyle}>{new Date(inquiry.createdAt).toLocaleDateString()}</td>
+                    <td style={tdStyle}>{formatDate(inquiry.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

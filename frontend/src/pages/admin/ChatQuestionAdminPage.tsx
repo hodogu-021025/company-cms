@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { formatDateTime } from "../../lib/format";
 import {
   createChatRule,
   deleteChatRule,
@@ -162,7 +163,7 @@ export function ChatQuestionAdminPage() {
                           <tr key={row.normalizedQuestion} style={{ borderTop: "1px solid var(--color-border)" }}>
                             <td style={{ ...tdStyle, wordBreak: "break-word" }}>{row.sampleQuestion}</td>
                             <td style={{ ...tdStyle, textAlign: "right", fontWeight: 700 }}>{row.count}</td>
-                            <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{new Date(row.lastAskedAt).toLocaleString()}</td>
+                            <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{formatDateTime(row.lastAskedAt)}</td>
                             <td style={{ ...tdStyle, textAlign: "right" }}>
                               <span style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end" }}>
                                 <button

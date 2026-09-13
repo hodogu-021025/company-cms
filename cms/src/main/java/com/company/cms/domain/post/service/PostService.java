@@ -10,6 +10,7 @@ import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.post.repository.CategoryRepository;
+import com.company.cms.domain.post.repository.PostReadRepository;
 import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -37,11 +39,14 @@ public class PostService {
     public static final int DEFAULT_LIST_PAGE_SIZE = 10;
     private static final int MAX_PAGE_SIZE = 50;
     private static final int PINNED_LIMIT = 5;
+    // 목록의 N 표시: 게시된 지 이 기간 안이고 아직 열어 보지 않은 글
+    private static final java.time.Duration NEW_WINDOW = java.time.Duration.ofDays(7);
 
     // 공지사항 카테고리(프론트 api/notices.ts 의 NOTICE_CATEGORY_SLUG 와 같은 값)
     public static final String NOTICE_CATEGORY_SLUG = "notice";
 
     private final PostRepository postRepository;
+    private final PostReadRepository postReadRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -98,18 +103,33 @@ public class PostService {
         return post.getTag() == PostTag.NOTICE ? post.getTitle() : "[" + post.getTag().label() + "] " + post.getTitle();
     }
 
+    // 열어 보면 로그인한 사용자의 읽음 기록을 남긴다 (목록의 N 표시가 사라진다)
     @Transactional
-    public Post getPost(Long postId, Set<String> viewerRoles) {
+    public Post getPost(Long postId, Set<String> viewerRoles, Long viewerId) {
         Post post = postRepository.findByIdWithAttachments(postId)
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
         post.increaseViewCount();
+        if (viewerId != null) postReadRepository.insertIgnore(postId, viewerId);
 
         return post;
     }
 
-    public List<PostSummary> listPosts(Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
+    // 로그인한 사용자에게는 "최근에 게시됐고 아직 열어 보지 않은 글"에 unread 를 켠다. 읽음 기록은 SQL 한 번으로 모아 본다.
+    private List<PostSummary> markUnread(List<PostSummary> posts, Long viewerId) {
+        if (viewerId == null || posts.isEmpty()) return posts;
+        LocalDateTime since = LocalDateTime.now().minus(NEW_WINDOW);
+        List<Long> candidates = posts.stream()
+                .filter(p -> p.publishedAt() != null && p.publishedAt().isAfter(since))
+                .map(PostSummary::id)
+                .toList();
+        if (candidates.isEmpty()) return posts;
+        Set<Long> read = new HashSet<>(postReadRepository.findReadPostIds(viewerId, candidates));
+        return posts.stream().map(p -> p.withUnread(candidates.contains(p.id()) && !read.contains(p.id()))).toList();
+    }
+
+    public List<PostSummary> listPosts(Long categoryId, Long cursorId, int size, Set<String> viewerRoles, Long viewerId) {
         List<CategoryAccessLevel> allowedLevels = allowedAccessLevels(viewerRoles);
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
 
@@ -117,7 +137,7 @@ public class PostService {
 
         // 고정글은 커서 페이징 대상이 아니라 첫 페이지(cursorId == null)에서만 상단에 얹어 보여준다.
         if (cursorId != null) {
-            return generalPosts;
+            return markUnread(generalPosts, viewerId);
         }
 
         List<PostSummary> pinnedPosts =
@@ -125,7 +145,7 @@ public class PostService {
 
         List<PostSummary> result = new ArrayList<>(pinnedPosts);
         result.addAll(generalPosts);
-        return result;
+        return markUnread(result, viewerId);
     }
 
     // "내 글": 임시저장 글이 먼저, 그 다음 최신순. page(0부터)/size 로 잘라 읽는다.
@@ -135,8 +155,10 @@ public class PostService {
 
     // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
     // tag 를 주면 그 말머리 글만 (게시판의 일반게시판/익명게시판 탭).
-    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, int page, int size, Set<String> viewerRoles) {
-        return postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, pageRequest(page, size));
+    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, int page, int size, Set<String> viewerRoles, Long viewerId) {
+        Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, pageRequest(page, size));
+        List<PostSummary> marked = markUnread(found.getContent(), viewerId);
+        return marked == found.getContent() ? found : new org.springframework.data.domain.PageImpl<>(marked, found.getPageable(), found.getTotalElements());
     }
 
     private static Pageable pageRequest(int page, int size) {
@@ -144,7 +166,7 @@ public class PostService {
     }
 
     // 키워드 검색: 관련도가 아닌 최신순(id DESC) 커서 페이징이므로 고정글 우선 노출은 적용하지 않는다.
-    public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles) {
+    public List<PostSummary> searchPosts(String keyword, Long categoryId, Long cursorId, int size, Set<String> viewerRoles, Long viewerId) {
         if (keyword == null || keyword.isBlank()) {
             throw new IllegalArgumentException("검색어를 입력해주세요.");
         }
@@ -152,10 +174,10 @@ public class PostService {
         List<String> allowedLevelNames = allowedAccessLevels(viewerRoles).stream().map(Enum::name).toList();
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
 
-        return postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, pageable)
+        return markUnread(postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, pageable)
                 .stream()
                 .map(this::toPostSummary)
-                .toList();
+                .toList(), viewerId);
     }
 
     private PostSummary toPostSummary(Object[] row) {

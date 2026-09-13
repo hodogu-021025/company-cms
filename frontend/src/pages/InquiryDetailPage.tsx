@@ -5,7 +5,7 @@ import { isEmployee, type InquiryDetailResponse } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { INQUIRY_STATUS_COLOR, INQUIRY_STATUS_LABEL } from "../data/inquiryStatus";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 import { panelCardStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
@@ -105,7 +105,7 @@ export function InquiryDetailPage() {
 
             <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginBottom: 8 }}>
               {inquiry.inquirerName} · {inquiry.email} · {inquiry.phone ?? "-"} ·{" "}
-              {new Date(inquiry.createdAt).toLocaleDateString()}
+              {formatDate(inquiry.createdAt)}
             </div>
 
             {(inquiry.isOwner || inquiry.canDelete) && (
@@ -177,7 +177,7 @@ export function InquiryDetailPage() {
                 {inquiry.answers.map((answer) => (
                   <div key={answer.id} style={{ marginBottom: 12 }}>
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginBottom: 4 }}>
-                      {answer.authorName} · {new Date(answer.answeredAt).toLocaleDateString()}
+                      {answer.authorName} · {formatDate(answer.answeredAt)}
                     </div>
                     <p style={{ whiteSpace: "pre-wrap", color: "var(--color-text)", lineHeight: 1.6, margin: 0 }}>
                       {answer.answerContent}

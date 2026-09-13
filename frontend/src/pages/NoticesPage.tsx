@@ -8,7 +8,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
-import { PostTagBadge } from "../components/PostTagBadge";
+import { NewBadge, PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 // 공지 탭. 전체가 기본이고 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다. URL 의 ?tab= 에 남는다.
@@ -125,6 +125,7 @@ export function NoticesPage() {
                   <strong>
                     {post.pinned ? "📌 " : ""}
                     <PostTagBadge tag={post.tag} /> {post.title}
+                    {post.unread && <NewBadge />}
                   </strong>
                   {post.summary && (
                     <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--color-text-muted)" }}>

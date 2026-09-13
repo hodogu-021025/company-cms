@@ -26,7 +26,7 @@ function pageOf(page: number, totalPages: number) {
       publishedAt: "2026-09-11T10:00:00",
       tag: "GENERAL",
       categoryName: "게시판",
-      categoryAccessLevel: "EMPLOYEE",
+      categoryAccessLevel: "EMPLOYEE", unread: false,
       authorName: "김직원",
     })),
     page,

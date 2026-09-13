@@ -6,7 +6,7 @@ import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../ap
 import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
-import { formatBytes } from "../lib/format";
+import { formatBytes, formatDate } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { PostTagBadge } from "../components/PostTagBadge";
 import { displayAuthor } from "../data/postTags";
@@ -153,7 +153,7 @@ export function PostDetailPage() {
           }}
         >
           <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-            {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? new Date(post.publishedAt).toLocaleDateString() : "미게시"} · 조회{" "}
+            {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? formatDate(post.publishedAt) : "미게시"} · 조회{" "}
             {post.viewCount}
           </div>
           {canManage && (

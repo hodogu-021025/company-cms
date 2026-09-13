@@ -52,6 +52,8 @@ export interface PostSummary {
   categoryName: string;
   categoryAccessLevel: CategoryAccessLevel;
   authorName: string;
+  // 로그인한 사용자가 아직 열어 보지 않은 최근 글 (목록의 N 표시). 비회원에게는 항상 false
+  unread: boolean;
 }
 
 export interface AttachmentResponse {

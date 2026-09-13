@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { formatDate } from "../lib/format";
 import { Link } from "react-router-dom";
 import { fetchNotices } from "../api/notices";
 import type { PostSummary } from "../api/types";
@@ -249,7 +250,7 @@ export function HomePage() {
                       <span style={{ fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{notice.title}</span>
                     </span>
                     <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
-                      {notice.publishedAt ? new Date(notice.publishedAt).toLocaleDateString() : ""}
+                      {notice.publishedAt ? formatDate(notice.publishedAt) : ""}
                     </span>
                   </Link>
                 </li>

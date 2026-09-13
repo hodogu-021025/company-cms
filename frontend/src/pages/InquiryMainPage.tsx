@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDate } from "../lib/format";
 import { Link } from "react-router-dom";
 import { apiJson } from "../api/client";
 import type { InquiryStatus, InquirySummary } from "../api/types";
@@ -118,7 +119,7 @@ export function InquiryMainPage() {
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 }}>
-                        {new Date(inquiry.createdAt).toLocaleDateString()}
+                        {formatDate(inquiry.createdAt)}
                         {inquiry.assignedUserName && ` · 담당자: ${inquiry.assignedUserName}`}
                       </div>
                     </Link>

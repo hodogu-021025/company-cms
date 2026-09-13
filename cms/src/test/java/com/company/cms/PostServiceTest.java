@@ -93,7 +93,7 @@ class PostServiceTest {
     void 게시글_조회시_조회수가_증가하고_공개게시판은_비회원도_볼_수_있다() {
         Long postId = createPost(publicCategory);
 
-        Post post = postService.getPost(postId, Set.of());
+        Post post = postService.getPost(postId, Set.of(), null);
 
         assertEquals(1L, post.getViewCount());
     }
@@ -102,14 +102,14 @@ class PostServiceTest {
     void 사내게시판은_비회원이_조회할_수_없다() {
         Long postId = createPost(employeeCategory);
 
-        assertThrows(AccessDeniedException.class, () -> postService.getPost(postId, Set.of()));
+        assertThrows(AccessDeniedException.class, () -> postService.getPost(postId, Set.of(), null));
     }
 
     @Test
     void 사내게시판은_사원이면_조회할_수_있다() {
         Long postId = createPost(employeeCategory);
 
-        Post post = postService.getPost(postId, Set.of("ROLE_EMPLOYEE"));
+        Post post = postService.getPost(postId, Set.of("ROLE_EMPLOYEE"), null);
 
         assertEquals(1L, post.getViewCount());
     }
@@ -119,7 +119,7 @@ class PostServiceTest {
         createPost(publicCategory);
         createPost(employeeCategory);
 
-        List<PostSummary> posts = postService.listPosts(null, null, 10, Set.of());
+        List<PostSummary> posts = postService.listPosts(null, null, 10, Set.of(), null);
 
         assertTrue(posts.stream().allMatch(p -> p.categoryAccessLevel() == CategoryAccessLevel.PUBLIC));
     }
@@ -131,7 +131,7 @@ class PostServiceTest {
         Long third = createPost(publicCategory);
         postService.pin(first, true);
 
-        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of());
+        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of(), null);
 
         assertEquals(first, posts.get(0).id());
         assertEquals(third, posts.get(1).id());
@@ -151,10 +151,10 @@ class PostServiceTest {
         Long second = createPost(publicCategory);
         Long third = createPost(publicCategory);
 
-        List<PostSummary> firstPage = postService.listPosts(publicCategory.getId(), null, 2, Set.of());
+        List<PostSummary> firstPage = postService.listPosts(publicCategory.getId(), null, 2, Set.of(), null);
         assertEquals(List.of(third, second), firstPage.stream().map(PostSummary::id).toList());
 
-        List<PostSummary> secondPage = postService.listPosts(publicCategory.getId(), second, 2, Set.of());
+        List<PostSummary> secondPage = postService.listPosts(publicCategory.getId(), second, 2, Set.of(), null);
         assertEquals(List.of(first), secondPage.stream().map(PostSummary::id).toList());
     }
 
@@ -174,7 +174,7 @@ class PostServiceTest {
         Long cursor = null;
         int totalReturned = 0;
         for (int i = 0; i < 10; i++) {
-            List<PostSummary> page = postService.listPosts(publicCategory.getId(), cursor, 2, Set.of());
+            List<PostSummary> page = postService.listPosts(publicCategory.getId(), cursor, 2, Set.of(), null);
             if (page.isEmpty()) {
                 break;
             }
@@ -227,7 +227,7 @@ class PostServiceTest {
 
         postService.deletePost(postId, author.getId(), false);
 
-        assertThrows(EntityNotFoundException.class, () -> postService.getPost(postId, Set.of()));
+        assertThrows(EntityNotFoundException.class, () -> postService.getPost(postId, Set.of(), null));
         Post post = postRepository.findById(postId).orElseThrow();
         assertFalse(post.getDeletedAt() == null);
     }
@@ -240,7 +240,7 @@ class PostServiceTest {
         assertEquals(PostStatus.DRAFT, post.getStatus());
         assertTrue(post.getPublishedAt() == null);
 
-        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of());
+        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of(), null);
         assertTrue(posts.stream().noneMatch(p -> p.id().equals(postId)));
     }
 
@@ -254,7 +254,7 @@ class PostServiceTest {
         assertEquals(PostStatus.PUBLISHED, post.getStatus());
         assertTrue(post.getPublishedAt() != null);
 
-        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of());
+        List<PostSummary> posts = postService.listPosts(publicCategory.getId(), null, 10, Set.of(), null);
         assertTrue(posts.stream().anyMatch(p -> p.id().equals(postId)));
     }
 
@@ -270,7 +270,7 @@ class PostServiceTest {
         Long matched = createPostWithContent(publicCategory, "분기별 실적 발표 안내", "내용입니다");
         createPostWithContent(publicCategory, "전혀 다른 글", "상관없는 내용입니다");
 
-        List<PostSummary> results = postService.searchPosts("실적", publicCategory.getId(), null, 10, Set.of());
+        List<PostSummary> results = postService.searchPosts("실적", publicCategory.getId(), null, 10, Set.of(), null);
 
         assertTrue(results.stream().anyMatch(p -> p.id().equals(matched)));
         assertEquals(1, results.size());
@@ -280,7 +280,7 @@ class PostServiceTest {
     void 본문에_포함된_키워드로도_검색된다() {
         Long matched = createPostWithContent(publicCategory, "제목", "분기별 실적이 크게 개선되었습니다");
 
-        List<PostSummary> results = postService.searchPosts("실적", publicCategory.getId(), null, 10, Set.of());
+        List<PostSummary> results = postService.searchPosts("실적", publicCategory.getId(), null, 10, Set.of(), null);
 
         assertTrue(results.stream().anyMatch(p -> p.id().equals(matched)));
     }
@@ -289,7 +289,7 @@ class PostServiceTest {
     void 접근권한이_없는_카테고리의_글은_검색결과에서_제외된다() {
         createPostWithContent(employeeCategory, "사내 실적 보고서", "내용");
 
-        List<PostSummary> results = postService.searchPosts("실적", null, null, 10, Set.of());
+        List<PostSummary> results = postService.searchPosts("실적", null, null, 10, Set.of(), null);
 
         assertTrue(results.isEmpty());
     }
@@ -297,7 +297,7 @@ class PostServiceTest {
     @Test
     void 빈_키워드로_검색하면_예외가_발생한다() {
         assertThrows(IllegalArgumentException.class, () ->
-                postService.searchPosts("  ", null, null, 10, Set.of()));
+                postService.searchPosts("  ", null, null, 10, Set.of(), null));
     }
 
     private Long createPost(Category category) {

@@ -491,6 +491,28 @@ class PostControllerTest {
                 .andExpect(jsonPath("$.authorName").value(employee.getFullName()));
     }
 
+    @Test
+    void 새_글은_읽기_전까지_unread_이고_열어_보면_사라진다() throws Exception {
+        String authorToken = login(employee.getUsername());
+        String readerToken = login(otherEmployee.getUsername());
+        Long postId = createPublished(authorToken, "새 공지");
+
+        // 비회원에게는 표시하지 않는다
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())))
+                .andExpect(jsonPath("$.content[0].unread").value(false));
+        // 다른 사원에게는 새 글
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.content[0].unread").value(true));
+        // 열어 보면 읽음 기록이 남고 N 이 사라진다 (두 번 열어도 문제없다)
+        mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + readerToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/posts/" + postId).header("Authorization", "Bearer " + readerToken)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$.content[0].unread").value(false));
+        // 작성자는 아직 열어 보지 않았으니 새 글로 보인다
+        mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + authorToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(postId)).value(true));
+    }
+
     private String login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

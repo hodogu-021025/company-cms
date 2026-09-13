@@ -87,7 +87,7 @@ describe("IntranetHomePage 게시판 칸", () => {
     api.fetchSchedules.mockResolvedValue([]);
     api.fetchBoardPosts.mockImplementation((_size: number, tag: string) =>
       Promise.resolve([
-        { id: tag === "GENERAL" ? 1 : 2, title: tag === "GENERAL" ? "일반 글" : "익명 글", tag, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "게시판", categoryAccessLevel: "EMPLOYEE", authorName: tag === "GENERAL" ? "김직원" : "익명" },
+        { id: tag === "GENERAL" ? 1 : 2, title: tag === "GENERAL" ? "일반 글" : "익명 글", tag, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "게시판", categoryAccessLevel: "EMPLOYEE", unread: false, authorName: tag === "GENERAL" ? "김직원" : "익명" },
       ]),
     );
   });

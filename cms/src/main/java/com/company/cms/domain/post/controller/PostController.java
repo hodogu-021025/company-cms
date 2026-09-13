@@ -49,9 +49,9 @@ public class PostController {
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Set<String> roles = rolesOf(currentUser);
         if (keyword != null && !keyword.isBlank()) {
-            return ResponseEntity.ok(postService.searchPosts(keyword, categoryId, cursor, size, roles));
+            return ResponseEntity.ok(postService.searchPosts(keyword, categoryId, cursor, size, roles, viewerId(currentUser)));
         }
-        return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles));
+        return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles, viewerId(currentUser)));
     }
 
     // 번호 페이지 목록(공지사항·게시판 화면). 커서 목록(GET /api/posts)은 미리보기·더보기 용도로 그대로 둔다.
@@ -62,7 +62,7 @@ public class PostController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, page, size, rolesOf(currentUser)), Function.identity()));
+        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
     }
 
     // 내 글(임시저장 포함). 임시저장 글이 먼저 오고, 번호 페이지로 잘라 준다.
@@ -78,7 +78,7 @@ public class PostController {
     public ResponseEntity<PostDetailResponse> get(
             @PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        Post post = postService.getPost(id, rolesOf(currentUser));
+        Post post = postService.getPost(id, rolesOf(currentUser), viewerId(currentUser));
         // 익명게시판 글의 작성자는 본인·관리자에게만 보인다
         return ResponseEntity.ok(PostDetailResponse.from(post, currentUser == null ? null : currentUser.userId(), currentUser != null && currentUser.isAdmin()));
     }
@@ -130,5 +130,9 @@ public class PostController {
 
     private Set<String> rolesOf(AuthenticatedUser currentUser) {
         return currentUser == null ? Set.of() : currentUser.roles();
+    }
+
+    private static Long viewerId(AuthenticatedUser currentUser) {
+        return currentUser == null ? null : currentUser.userId();
     }
 }

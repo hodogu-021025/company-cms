@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,6 +25,7 @@ function pageOf(page: number, totalPages: number) {
       pinned: false,
       publishedAt: "2026-09-11T10:00:00",
       tag: "NOTICE",
+      unread: false,
       categoryName: "공지사항",
       categoryAccessLevel: "PUBLIC",
       authorName: "관리자",
@@ -125,5 +126,32 @@ describe("NoticesPage 탭", () => {
     await screen.findByText("공지 1");
     expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT");
     expect(screen.getByRole("tab", { name: "중요" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("NoticesPage 새 글 표시", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    const base = pageOf(0, 1);
+    api.fetchNoticePage.mockResolvedValue({
+      ...base,
+      content: [
+        { ...base.content[0], id: 1, title: "아직 안 읽은 공지", unread: true },
+        { ...base.content[1], id: 2, title: "읽은 공지", unread: false },
+      ],
+    });
+  });
+
+  it("읽지 않은 새 공지 제목 옆에만 N 이 붙는다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/notices"]}>
+        <NoticesPage />
+      </MemoryRouter>,
+    );
+    const fresh = (await screen.findByText("아직 안 읽은 공지")).closest("strong")!;
+    expect(within(fresh).getByLabelText("새 글")).toHaveTextContent("N");
+    expect(within(screen.getByText("읽은 공지").closest("strong")!).queryByLabelText("새 글")).toBeNull();
   });
 });
