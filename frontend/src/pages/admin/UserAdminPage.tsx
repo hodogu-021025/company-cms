@@ -6,6 +6,7 @@ import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { PasswordInput } from "../../components/PasswordInput";
 import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
+import { selectStyle } from "../../styles/shared";
 
 const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_ADMIN: "관리자" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "정상", LOCKED: "잠김", INACTIVE: "비활성" };
@@ -117,7 +118,7 @@ export function UserAdminPage() {
               value={tierFilter}
               onChange={(e) => setTierFilter(e.target.value as RoleTier | "all")}
               aria-label="권한별 보기"
-              style={{ ...inputStyle, width: "auto", padding: "8px 10px", cursor: "pointer" }}
+              style={selectStyle}
             >
               <option value="all">전체</option>
               {TIER_ORDER.map((tier) => (

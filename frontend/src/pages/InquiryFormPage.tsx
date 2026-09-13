@@ -1,9 +1,9 @@
-import { useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
+import { AttachmentDropzone } from "../components/AttachmentDropzone";
 import { Header } from "../components/Header";
-import { formatBytes } from "../lib/format";
 import { labelStyle as sharedLabelStyle, largeInputStyle } from "../styles/shared";
 
 interface InquiryFormFields {
@@ -22,7 +22,6 @@ const EMPTY_FORM: InquiryFormFields = {
   message: "",
 };
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 const labelStyle: CSSProperties = { ...sharedLabelStyle, marginBottom: 8 };
 const inputStyle = largeInputStyle;
@@ -48,38 +47,12 @@ export function InquiryFormPage() {
       : EMPTY_FORM,
   );
   const [files, setFiles] = useState<File[]>([]);
-  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [inquiryId, setInquiryId] = useState<number | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function updateField(field: keyof InquiryFormFields, value: string) {
     setForm((prev) => ({ ...prev, [field]: value }));
-  }
-
-  function addFiles(incoming: FileList | null) {
-    if (!incoming || incoming.length === 0) return;
-    setError(null);
-    // incoming(=input.files)은 input이 살아있는 참조라, 이후에 input.value를 초기화하면
-    // 같이 비어버린다. 그 전에 배열로 한 번만 복사해서 그 스냅샷을 계속 사용해야 한다.
-    const snapshot = Array.from(incoming);
-    const oversized = snapshot.some((file) => file.size > MAX_FILE_SIZE);
-    if (oversized) {
-      setError("20MB를 초과하는 파일은 첨부할 수 없습니다.");
-      return;
-    }
-    setFiles((prev) => [...prev, ...snapshot]);
-  }
-
-  function removeFile(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
-  }
-
-  function handleDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    setDragOver(false);
-    addFiles(e.dataTransfer.files);
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -212,81 +185,16 @@ export function InquiryFormPage() {
           />
         </div>
 
-        <div style={{ marginBottom: 24 }}>
-          <label style={labelStyle}>첨부 파일</label>
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
-            onDrop={handleDrop}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "14px 16px",
-              border: `1px ${dragOver ? "solid" : "solid"} ${dragOver ? "var(--color-primary)" : "var(--color-border)"}`,
-              borderRadius: 10,
-              backgroundColor: dragOver ? "var(--color-button-bg)" : "var(--color-bg)",
-              cursor: "pointer",
-              transition: "border-color 0.2s, background-color 0.2s",
-            }}
-          >
-            <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-              첨부할 파일을 업로드하거나 마우스로 끌어다 놓으세요. (20MB 이하의 문서 및 이미지 등록 가능)
-            </span>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = "";
-            }}
-            style={{ display: "none" }}
-          />
-
-          {files.length > 0 && (
-            <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0" }}>
-              {files.map((file, index) => (
-                <li
-                  key={`${file.name}-${index}`}
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    padding: "8px 12px",
-                    fontSize: 13,
-                    color: "var(--color-text)",
-                    border: "1px solid var(--color-border)",
-                    borderRadius: 8,
-                    marginBottom: 6,
-                  }}
-                >
-                  <span>
-                    {file.name} ({formatBytes(file.size)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeFile(index)}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: "var(--color-danger)",
-                      cursor: "pointer",
-                      fontSize: 13,
-                    }}
-                  >
-                    삭제
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <AttachmentDropzone
+          items={files.map((file, index) => ({ key: `${file.name}-${index}`, name: file.name, size: file.size }))}
+          onAdd={(added) => {
+            setError(null);
+            setFiles((prev) => [...prev, ...added]);
+          }}
+          onRemove={(item) => setFiles((prev) => prev.filter((file, index) => `${file.name}-${index}` !== item.key))}
+          onError={setError}
+          disabled={submitting}
+        />
 
         {error && <p style={{ color: "var(--color-danger)", fontSize: 13 }}>{error}</p>}
 

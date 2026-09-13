@@ -106,16 +106,16 @@ describe("PostWritePage 첨부파일", () => {
   it("새 글은 파일을 골라 두었다가 등록 직후 차례로 올린다 (제거한 파일은 빼고)", async () => {
     const { default: userEvent } = await import("@testing-library/user-event");
     renderAt("/board/new");
-    expect(screen.getByText("등록할 때 함께 올라갑니다.")).toBeInTheDocument();
-
-    const picker = screen.getByLabelText("+ 파일 첨부");
+    // 문의 작성과 같은 첨부 양식(끌어다 놓기 상자 + 숨은 파일 입력)
+    expect(screen.getByRole("button", { name: "첨부파일 선택" })).toBeInTheDocument();
+    const picker = screen.getByLabelText("첨부파일 파일");
     const a = new File(["a"], "a.png", { type: "image/png" });
     const b = new File(["bb"], "b.pdf", { type: "application/pdf" });
     await userEvent.upload(picker, [a, b]);
     // 같은 파일을 다시 골라도 한 번만 남는다
     await userEvent.upload(picker, [a]);
     expect(screen.getAllByText(/^(a\.png|b\.pdf) \(/)).toHaveLength(2);
-    await userEvent.click(screen.getByRole("button", { name: "a.png 제거" }));
+    await userEvent.click(screen.getByRole("button", { name: "a.png 삭제" }));
     expect(screen.queryByText(/^a\.png/)).toBeNull();
 
     await userEvent.type(screen.getByLabelText("제목 *"), "첨부 글");
@@ -141,7 +141,7 @@ describe("PostWritePage 첨부파일", () => {
       return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderAt("/board/new");
-    await userEvent.upload(screen.getByLabelText("+ 파일 첨부"), new File(["x"], "x.zip"));
+    await userEvent.upload(screen.getByLabelText("첨부파일 파일"), new File(["x"], "x.zip"));
     await userEvent.type(screen.getByLabelText("제목 *"), "첨부 글");
     await userEvent.type(screen.getByLabelText("내용 *"), "내용");
     await userEvent.click(screen.getByRole("button", { name: "등록" }));

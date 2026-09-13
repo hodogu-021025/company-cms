@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import type { AttachmentResponse, Category, PostDetailResponse, PostStatus, PostTag } from "../api/types";
 import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags";
-import { formatBytes } from "../lib/format";
 import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
+import { AttachmentDropzone } from "../components/AttachmentDropzone";
 import { Header } from "../components/Header";
-import { inputStyle, labelStyle } from "../styles/shared";
+import { inputStyle, labelStyle, selectStyle } from "../styles/shared";
 
 import { LogoLoader } from "../components/LogoLoader";
 
@@ -93,10 +93,7 @@ export function PostWritePage() {
     return apiJson<void>(`/posts/${postId}/attachments`, { method: "POST", body: formData });
   }
 
-  async function handleUpload(e: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = "";
-    if (files.length === 0) return;
+  async function handleAddFiles(files: File[]) {
     if (!isEdit) {
       // 새 글: 등록할 때 함께 올린다. 같은 파일(이름·크기)을 두 번 고르면 하나만 둔다
       setPendingFiles((current) => [...current, ...files.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size))]);
@@ -114,8 +111,8 @@ export function PostWritePage() {
     }
   }
 
-  function removePending(index: number) {
-    setPendingFiles((current) => current.filter((_, i) => i !== index));
+  function removePending(key: string) {
+    setPendingFiles((current) => current.filter((f) => `${f.name}-${f.size}` !== key));
   }
 
   async function handleDeleteAttachment(attachmentId: number) {
@@ -197,7 +194,7 @@ export function PostWritePage() {
           <legend style={labelStyle}>카테고리 *</legend>
           {kind === "notice" ? (
             // 공지는 드롭다운으로 고른다 (공지 / 중요 / 이벤트)
-            <select aria-label="카테고리" value={tag} onChange={(e) => setTag(e.target.value as PostTag)} style={{ ...inputStyle, width: "auto", minWidth: 160, cursor: "pointer" }}>
+            <select aria-label="카테고리" value={tag} onChange={(e) => setTag(e.target.value as PostTag)} style={{ ...selectStyle, minWidth: 160 }}>
               {tagsFor(kind).map((option) => (
                 <option key={option} value={option}>
                   {POST_TAGS[option].label}
@@ -265,49 +262,16 @@ export function PostWritePage() {
           </div>
         )}
 
-        <div style={{ marginBottom: 16 }}>
-          <label style={labelStyle}>첨부파일</label>
-          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 8px", display: "flex", flexDirection: "column", gap: 6 }}>
-            {!isEdit &&
-              pendingFiles.map((file, index) => (
-                <li key={`${file.name}-${file.size}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--color-text)" }}>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {file.name} ({formatBytes(file.size)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removePending(index)}
-                    aria-label={`${file.name} 제거`}
-                    style={{ flexShrink: 0, padding: "4px 10px", fontSize: 12, border: "1px solid var(--color-border)", borderRadius: 6, backgroundColor: "transparent", color: "var(--color-text-muted)", cursor: "pointer" }}
-                  >
-                    제거
-                  </button>
-                </li>
-              ))}
-            {isEdit &&
-              attachments.map((attachment) => (
-                <li key={attachment.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 14, color: "var(--color-text)" }}>
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {attachment.originalFilename} ({formatBytes(attachment.fileSize)})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteAttachment(attachment.id)}
-                    style={{ flexShrink: 0, padding: "4px 10px", fontSize: 12, border: "1px solid var(--color-danger)", borderRadius: 6, backgroundColor: "transparent", color: "var(--color-danger)", cursor: "pointer" }}
-                  >
-                    삭제
-                  </button>
-                </li>
-              ))}
-            {(isEdit ? attachments.length : pendingFiles.length) === 0 && (
-              <li style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{isEdit ? "첨부파일이 없습니다." : "등록할 때 함께 올라갑니다."}</li>
-            )}
-          </ul>
-          <label style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", cursor: uploading ? "default" : "pointer" }}>
-            {uploading ? "업로드 중..." : "+ 파일 첨부"}
-            <input type="file" multiple onChange={handleUpload} disabled={uploading || submitting} style={{ display: "none" }} />
-          </label>
-        </div>
+        {/* 문의 작성과 같은 첨부 양식. 새 글은 등록할 때 함께 올리고, 수정 화면은 고르는 즉시 올린다 */}
+        <AttachmentDropzone
+          label="첨부파일"
+          disabled={uploading || submitting}
+          items={isEdit ? attachments.map((a) => ({ key: a.id, name: a.originalFilename, size: a.fileSize })) : pendingFiles.map((f) => ({ key: `${f.name}-${f.size}`, name: f.name, size: f.size }))}
+          onAdd={(files) => void handleAddFiles(files)}
+          onRemove={(item) => (isEdit ? void handleDeleteAttachment(Number(item.key)) : removePending(String(item.key)))}
+          onError={setError}
+          emptyText={isEdit ? "첨부파일이 없습니다." : undefined}
+        />
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 

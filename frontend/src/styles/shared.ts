@@ -26,6 +26,14 @@ export const inputStyle: CSSProperties = {
   transition: "border-color 0.2s",
 };
 
+// 드롭다운 (계정 관리의 권한별 보기, 공지 카테고리 등). 입력창과 같은 테두리에 내용 너비만큼만 차지한다
+export const selectStyle: CSSProperties = {
+  ...inputStyle,
+  width: "auto",
+  padding: "8px 10px",
+  cursor: "pointer",
+};
+
 // 여백이 넓은 입력창 (문의 등록·수정 폼)
 export const largeInputStyle: CSSProperties = {
   ...inputStyle,
