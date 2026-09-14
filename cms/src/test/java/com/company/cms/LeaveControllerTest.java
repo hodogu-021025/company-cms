@@ -114,9 +114,9 @@ class LeaveControllerTest {
                 .andExpect(jsonPath("$.content[0].days").value(2.0))
                 .andExpect(jsonPath("$.content[0].cancelable").value(true));
 
-        // 결정권자에게는 봇 알림이 가지 않는다 (왼쪽 "휴가 신청 승인 필요" 카드로 본다)
+        // 결정권자에게는 봇 알림이 가지 않는다 (왼쪽 "휴가 신청 승인 필요" 카드로 본다). 봇 방은 늘 있지만 비어 있다
         mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + mgr))
-                .andExpect(jsonPath("$[?(@.bot == true)]").isEmpty());
+                .andExpect(jsonPath("$[?(@.bot == true)].lastMessage").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.nullValue())));
 
         // 겹치는 기간은 거절
         mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + emp).contentType(MediaType.APPLICATION_JSON)
