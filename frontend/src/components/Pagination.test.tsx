@@ -27,6 +27,15 @@ describe("Pagination", () => {
     expect(onChange.mock.calls.map((c) => c[0])).toEqual([3, 0, 2, 4]);
   });
 
+  it("활성이었다가 비활성으로 돌아간 번호의 테두리가 검게(currentcolor) 남지 않는다", () => {
+    // 같은 버튼이 active → inactive 로 바뀔 때 border 가 다시 기본 테두리 색으로 돌아와야 한다
+    const { rerender } = render(<Pagination page={1} totalPages={3} onChange={() => {}} />);
+    const two = screen.getByRole("button", { name: "2" });
+    expect(two.style.border).toBe("1px solid var(--color-primary)");
+    rerender(<Pagination page={2} totalPages={3} onChange={() => {}} />);
+    expect(screen.getByRole("button", { name: "2" }).style.border).toBe("1px solid var(--color-border)");
+  });
+
   it("첫 페이지에서는 이전·첫 페이지 버튼이 잠긴다", () => {
     render(<Pagination page={0} totalPages={3} onChange={() => {}} />);
     expect(screen.getByRole("button", { name: "이전 페이지" })).toBeDisabled();

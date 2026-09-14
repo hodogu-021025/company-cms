@@ -46,14 +46,13 @@ export function IntranetHomePage() {
           {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
         </Section>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 24 }}>
-          <Section title="일반게시판" moreTo="/board">
-            {generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}
-          </Section>
-          <Section title="익명게시판" moreTo="/board?tab=anonymous">
-            {anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}
-          </Section>
-        </div>
+        {/* 게시글은 카드 하나 안에서 왼쪽 일반 / 오른쪽 익명 두 열로 나눈다. 글마다 태그 배지가 붙어 소제목은 두지 않는다 */}
+        <Section title="게시글" moreTo="/board">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
+            <div aria-label="일반게시판">{generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}</div>
+            <div aria-label="익명게시판">{anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}</div>
+          </div>
+        </Section>
 
         <Section title="이번주 일정" moreTo="/intranet/schedule">
           <WeekSchedule />

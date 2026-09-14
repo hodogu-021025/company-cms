@@ -71,19 +71,23 @@ describe("SchedulePage", () => {
     expect(screen.queryByText("새 일정")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "11시까지 선택" }));
     const form = screen.getByText("새 일정").closest("form")!;
-    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("9");
-    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("12");
+    expect(within(form).getByRole("combobox", { name: "시작 시간" })).toHaveTextContent("09:00");
+    expect(within(form).getByRole("combobox", { name: "종료 시간" })).toHaveTextContent("12:00");
 
     // 폼이 열린 동안 고른 9~11시 칸(과 왼쪽 시간 칸)은 회색으로 남고, 그 밖은 아니다
     const picked = () => screen.getAllByRole("button", { name: /시에 일정 추가|시간 칸에서 일정 추가/ }).filter((b) => b.classList.contains("is-picking"));
     expect(picked().map((b) => b.getAttribute("aria-label"))).toEqual(["9시 시간 칸에서 일정 추가", "10시 시간 칸에서 일정 추가", "11시 시간 칸에서 일정 추가", "9시에 일정 추가", "10시에 일정 추가", "11시에 일정 추가"]);
     // 폼에서 종료 시간을 14:00 로 바꾸면 회색 범위도 9~13시로 늘어난다
-    await userEvent.selectOptions(within(form).getByLabelText("종료 시간"), "14");
+    const pickEnd = async (label: string) => {
+      await userEvent.click(within(form).getByRole("combobox", { name: "종료 시간" }));
+      await userEvent.click(within(screen.getByRole("listbox", { name: "종료 시간" })).getByRole("option", { name: label }));
+    };
+    await pickEnd("14:00");
     expect(picked()).toHaveLength(10);
-    await userEvent.selectOptions(within(form).getByLabelText("종료 시간"), "12");
-    const typeSelect = within(form).getByLabelText("일정 종류") as HTMLSelectElement;
-    expect([...typeSelect.options].map((o) => o.textContent)).toEqual(["개인일정", "팀일정", "회사일정"]);
-    await userEvent.selectOptions(typeSelect, "PERSONAL");
+    await pickEnd("12:00");
+    await userEvent.click(within(form).getByRole("combobox", { name: "일정 종류" }));
+    expect(within(screen.getByRole("listbox", { name: "일정 종류" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["개인일정", "팀일정", "회사일정"]);
+    await userEvent.click(screen.getByRole("option", { name: "개인일정" }));
 
     await userEvent.type(within(form).getByPlaceholderText("일정 제목"), "새 회의");
     await userEvent.click(within(form).getByRole("button", { name: "저장" }));
@@ -101,15 +105,15 @@ describe("SchedulePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "16시에 일정 추가" }));
     await userEvent.click(screen.getByRole("button", { name: "14시까지 선택" }));
     let form = screen.getByText("새 일정").closest("form")!;
-    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("14");
-    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("17");
+    expect(within(form).getByRole("combobox", { name: "시작 시간" })).toHaveTextContent("14:00");
+    expect(within(form).getByRole("combobox", { name: "종료 시간" })).toHaveTextContent("17:00");
     await userEvent.click(within(form).getByRole("button", { name: "취소" }));
 
     await userEvent.click(screen.getByRole("button", { name: "8시에 일정 추가" }));
     await userEvent.click(screen.getByRole("button", { name: "8시까지 선택" }));
     form = screen.getByText("새 일정").closest("form")!;
-    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("8");
-    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("9");
+    expect(within(form).getByRole("combobox", { name: "시작 시간" })).toHaveTextContent("08:00");
+    expect(within(form).getByRole("combobox", { name: "종료 시간" })).toHaveTextContent("09:00");
   });
 
   it("이미 일정이 있는 시간대도 왼쪽 시간 칸을 눌러 새 일정을 겹쳐 넣을 수 있다", async () => {
@@ -121,8 +125,8 @@ describe("SchedulePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "13시 시간 칸에서 일정 추가" }));
     await userEvent.click(screen.getByRole("button", { name: "14시까지 선택 (시간 칸)" }));
     const form = screen.getByText("새 일정").closest("form")!;
-    expect((within(form).getByLabelText("시작 시간") as HTMLSelectElement).value).toBe("13");
-    expect((within(form).getByLabelText("종료 시간") as HTMLSelectElement).value).toBe("15");
+    expect(within(form).getByRole("combobox", { name: "시작 시간" })).toHaveTextContent("13:00");
+    expect(within(form).getByRole("combobox", { name: "종료 시간" })).toHaveTextContent("15:00");
   });
 
   it("내가 등록한 일정에는 작성자 이름을 붙이지 않는다", async () => {

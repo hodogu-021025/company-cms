@@ -17,6 +17,7 @@ import {
 import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
+import { SelectMenu } from "../../components/SelectMenu";
 import { panelCardStyle } from "../../styles/shared";
 
 // 인트라넷 일정: 월간 달력. 일자 칸을 누르면 그 주 아래로 칸이 확장되어 0~23시 1시간 단위 슬롯이 나오고,
@@ -627,46 +628,34 @@ function ScheduleForm({
     <form onSubmit={handleSubmit} style={{ margin: "0 16px 16px", padding: 14, border: `1px solid ${SCHEDULE_TYPE_COLOR[type]}`, borderRadius: 8, display: "grid", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 14, color: "var(--color-text)" }}>{schedule ? (readOnly ? "일정 보기" : "일정 수정") : "새 일정"}</strong>
-        <select value={type} onChange={(e) => setType(e.target.value as ScheduleType)} disabled={readOnly} style={selectStyle} aria-label="일정 종류">
-          {(Object.keys(SCHEDULE_TYPE_LABEL) as ScheduleType[]).map((t) => (
-            <option key={t} value={t}>
-              {SCHEDULE_TYPE_LABEL[t]}
-            </option>
-          ))}
-        </select>
-        <select
-          value={startHour}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+        <SelectMenu ariaLabel="일정 종류" value={type} onChange={setType} disabled={readOnly} minWidth={110} options={(Object.keys(SCHEDULE_TYPE_LABEL) as ScheduleType[]).map((t) => ({ value: t, label: SCHEDULE_TYPE_LABEL[t] }))} />
+        <SelectMenu
+          ariaLabel="시작 시간"
+          value={String(startHour)}
+          disabled={readOnly}
+          minWidth={92}
+          options={HOURS.map((h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))}
+          onChange={(value) => {
+            const v = Number(value);
             const nextEnd = endHour <= v ? v + 1 : endHour;
             setStartHour(v);
             setEndHour(nextEnd);
             onRangeChange?.(v, nextEnd);
           }}
-          disabled={readOnly}
-          style={selectStyle}
-          aria-label="시작 시간"
-        >
-          {HOURS.map((h) => (
-            <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-          ))}
-        </select>
+        />
         <span style={{ color: "var(--color-text-muted)" }}>~</span>
-        <select
-          value={endHour}
-          onChange={(e) => {
-            const v = Number(e.target.value);
+        <SelectMenu
+          ariaLabel="종료 시간"
+          value={String(endHour)}
+          disabled={readOnly}
+          minWidth={92}
+          options={HOURS.filter((h) => h > startHour).concat(24).map((h) => ({ value: String(h), label: `${String(h).padStart(2, "0")}:00` }))}
+          onChange={(value) => {
+            const v = Number(value);
             setEndHour(v);
             onRangeChange?.(startHour, v);
           }}
-          disabled={readOnly}
-          style={selectStyle}
-          aria-label="종료 시간"
-        >
-          {HOURS.filter((h) => h > startHour).concat(24).map((h) => (
-            <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
-          ))}
-        </select>
+        />
         {schedule && ownerLabel(schedule, myUserId) && (
           <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>작성: {ownerLabel(schedule, myUserId)}</span>
         )}
@@ -719,15 +708,6 @@ const navButtonStyle: CSSProperties = {
   backgroundColor: "var(--color-surface)",
   color: "var(--color-text)",
   cursor: "pointer",
-};
-
-const selectStyle: CSSProperties = {
-  padding: "5px 8px",
-  fontSize: 13,
-  borderRadius: 6,
-  border: "1px solid var(--color-border)",
-  backgroundColor: "var(--color-bg)",
-  color: "var(--color-text)",
 };
 
 const fieldStyle: CSSProperties = {

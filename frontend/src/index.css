@@ -667,6 +667,14 @@ body {
   opacity: 0.4;
   cursor: default;
 }
+/* 클릭한 뒤 브라우저 기본 포커스 테두리(검은 선)가 남지 않게: 마우스 포커스는 표시 없음, 키보드 포커스만 파란 링 */
+.pagination-button:focus {
+  outline: none;
+}
+.pagination-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 
 /* 계정 관리 표의 세부사항 칸: 이름만 보이고, 커서를 올리거나 키보드 포커스하면 이름/이메일/전화번호 말풍선이 뜬다.
    말풍선은 컴포넌트가 계산한 뷰포트 좌표(fixed)에 놓여 표의 가로 스크롤 영역에 잘리지 않는다. */
@@ -900,30 +908,35 @@ body {
 }
 
 /* 인트라넷 "오늘 할 일" 카드: 왼쪽 여백에 고정. 본문(최대 1080px)과 겹치지 않는 넓은 화면에서만 보인다 */
-.today-card {
+/* 왼쪽 고정 영역: 오늘 할 일 카드와 휴가 승인 카드를 세로로 쌓는다 */
+.today-stack {
   display: none;
   position: fixed;
   /* 헤더(73px) + 인트라넷 메인의 위 여백(32px) = 공지사항 카드의 상단과 같은 높이 */
   top: 105px;
   left: 20px;
   width: 272px;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 5;
+}
+@media (min-width: 1560px) {
+  .today-stack {
+    display: flex;
+  }
+}
+.today-card {
   padding: 16px 16px 14px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: var(--color-surface);
   box-shadow: none;
-  z-index: 5;
   animation: today-card-in 0.25s ease both;
   transition: box-shadow 0.2s ease;
 }
 /* 그림자는 커서를 올렸을 때만 */
 .today-card:hover {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-}
-@media (min-width: 1560px) {
-  .today-card {
-    display: block;
-  }
 }
 @keyframes today-card-in {
   from {
@@ -952,6 +965,20 @@ body {
   animation: intranet-chat-in 0.2s ease both;
   transform-origin: top right;
 }
+/* 닫을 때는 열릴 때의 역순으로 위로 접히며 사라진다 */
+.intranet-chat-panel.is-closing {
+  animation: intranet-chat-out 0.2s ease both;
+}
+@keyframes intranet-chat-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
 @keyframes intranet-chat-in {
   from {
     opacity: 0;
@@ -963,7 +990,274 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .intranet-chat-panel {
+  .intranet-chat-panel,
+  .intranet-chat-panel.is-closing {
     animation: none;
+  }
+}
+
+/* 사내 채팅 입력창 안 오른쪽의 파일 첨부(+): 글자만 보이고, 커서를 올리면 파랗게 되며 45도 돌면서 커진다 */
+.chat-attach-button {
+  transform: translateY(-50%) rotate(0deg) scale(1);
+  transform-origin: center;
+  transition: color 0.15s ease, transform 0.2s ease;
+}
+.chat-attach-button:hover:not(:disabled),
+.chat-attach-button:focus-visible {
+  color: var(--color-primary) !important;
+  transform: translateY(-50%) rotate(45deg) scale(1.3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-attach-button {
+    transition: color 0.15s ease;
+  }
+  .chat-attach-button:hover:not(:disabled) {
+    transform: translateY(-50%);
+  }
+}
+
+/* 사내 채팅 사진: 작은 사진에 커서를 올리면 살짝 커지고, 크게 보기는 페이드로 나타난다 */
+.chat-image-thumb img {
+  transition: transform 0.2s ease;
+}
+.chat-image-thumb:hover img {
+  transform: scale(1.03);
+}
+.chat-image-viewer {
+  animation: chat-image-viewer-in 0.18s ease both;
+}
+@keyframes chat-image-viewer-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-image-viewer {
+    animation: none;
+  }
+  .chat-image-thumb:hover img {
+    transform: none;
+  }
+}
+
+/* 채팅 설정(⚙️) 버튼: 커서를 올리면 살짝 돌아간다 */
+.chat-settings-button {
+  transition: transform 0.25s ease, color 0.15s ease;
+}
+.chat-settings-button:hover {
+  transform: rotate(30deg);
+  color: var(--color-primary) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-settings-button:hover {
+    transform: none;
+  }
+}
+
+/* 사내 채팅 설정 상자: 한 줄에 [이름 · 토글 · 슬라이더]. 세 요소 모두 높이 22px 로 세로 중심을 맞춘다 */
+.chat-settings {
+  padding: 10px 14px;
+  overflow: hidden;
+  /* 아래로 펼쳐지며 나타나고, 닫을 때는 역순으로 접힌다 (높이·여백·투명도) */
+  animation: chat-settings-in 0.22s ease both;
+}
+.chat-settings.is-closing {
+  animation: chat-settings-out 0.2s ease both;
+}
+@keyframes chat-settings-in {
+  from {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+  to {
+    max-height: 60px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    opacity: 1;
+  }
+}
+@keyframes chat-settings-out {
+  from {
+    max-height: 60px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    opacity: 1;
+  }
+  to {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-settings,
+  .chat-settings.is-closing {
+    animation: none;
+  }
+}
+.chat-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 24px;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.chat-settings-row.is-disabled .chat-volume-slider {
+  opacity: 0.4;
+}
+.chat-settings-name {
+  white-space: nowrap;
+  line-height: 22px;
+  cursor: pointer;
+}
+/* 토글 스위치: 기본 체크박스는 숨기고 트랙·손잡이를 그린다 */
+.chat-toggle {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.chat-toggle input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  /* 뒤에 그려지는 트랙보다 위에 두어 클릭이 체크박스에 닿게 한다 */
+  z-index: 1;
+}
+.chat-toggle-track {
+  position: absolute;
+  inset: 0;
+  /* 그림용: 클릭은 아래 체크박스가 받는다 */
+  pointer-events: none;
+  border-radius: 999px;
+  background-color: var(--color-border);
+  transition: background-color 0.2s ease;
+}
+.chat-toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s ease;
+}
+.chat-toggle input:checked + .chat-toggle-track {
+  background-color: var(--color-primary);
+}
+.chat-toggle input:checked + .chat-toggle-track .chat-toggle-knob {
+  transform: translateX(18px);
+}
+.chat-toggle input:focus-visible + .chat-toggle-track {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+/* 슬라이더: 토글과 같은 파란색·같은 높이 */
+.chat-volume-slider {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.chat-volume-slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* 대화방 우클릭 메뉴 */
+.chat-room-menu {
+  animation: chat-room-menu-in 0.12s ease both;
+}
+@keyframes chat-room-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.chat-room-menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-room-menu-item:hover {
+  background-color: var(--color-button-bg);
+}
+
+/* 내 말풍선 옆 ⋯ 버튼: 줄에 커서를 올리거나 버튼에 포커스가 갈 때(또는 메뉴가 열려 있을 때)만 보인다 */
+.chat-message-more {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.chat-message-row:hover .chat-message-more,
+.chat-message-more:focus-visible,
+.chat-message-more[aria-expanded="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .chat-message-more {
+    opacity: 1;
+  }
+}
+
+/* 말풍선 안 수정 폼의 취소/저장 버튼 (파란 말풍선 위에 놓이므로 흰색 계열) */
+.chat-edit-button {
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.chat-edit-button-primary {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: transparent;
+}
+.chat-edit-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 휴가 페이지 상단(잔여 카드 + 신청 폼): 좁은 화면에서는 세로로 */
+@media (max-width: 720px) {
+  .leave-top {
+    grid-template-columns: minmax(0, 1fr) !important;
   }
 }

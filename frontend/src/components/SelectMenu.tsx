@@ -90,7 +90,9 @@ export function SelectMenu<T extends string>({
               border: "1px solid var(--color-border)",
               borderRadius: 10,
               boxShadow: "0 8px 20px rgba(0, 0, 0, 0.08)",
-              overflow: "hidden",
+              // 항목이 많으면(시간 24개 등) 카드 안에서 스크롤한다
+              maxHeight: 280,
+              overflowY: "auto",
             }}
           >
             {options.map((option) => {

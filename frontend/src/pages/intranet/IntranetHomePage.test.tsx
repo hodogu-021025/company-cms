@@ -92,16 +92,21 @@ describe("IntranetHomePage 게시판 칸", () => {
     );
   });
 
-  it("일반게시판과 익명게시판을 따로 보여주고, 더 보기는 각자의 탭으로 간다", async () => {
+  it("게시글 카드 하나 안에서 왼쪽 일반 / 오른쪽 익명 두 열로 나눠 보여준다 (소제목 없이 태그 배지로 구분)", async () => {
     renderPage();
     expect(await screen.findByText("일반 글")).toBeInTheDocument();
     expect(screen.getByText("익명 글")).toBeInTheDocument();
     expect(api.fetchBoardPosts).toHaveBeenCalledWith(5, "GENERAL");
     expect(api.fetchBoardPosts).toHaveBeenCalledWith(5, "ANONYMOUS");
-    const general = screen.getByRole("heading", { name: "일반게시판" }).closest("section")!;
-    const anonymous = screen.getByRole("heading", { name: "익명게시판" }).closest("section")!;
-    expect(within(general).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/board");
-    expect(within(anonymous).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/board?tab=anonymous");
+    const card = screen.getByRole("heading", { name: "게시글" }).closest("section")!;
+    expect(within(card).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/board");
+    const general = within(card).getByLabelText("일반게시판");
+    const anonymous = within(card).getByLabelText("익명게시판");
+    expect(within(general).getByText("일반 글")).toBeInTheDocument();
+    expect(within(anonymous).getByText("익명 글")).toBeInTheDocument();
     expect(within(anonymous).getByText(/^익명 · /)).toBeInTheDocument();
+    // 소제목·전체 링크 없이 카드 하나뿐
+    expect(screen.queryByRole("heading", { name: /게시판$/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "전체 ›" })).toBeNull();
   });
 });

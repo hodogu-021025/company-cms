@@ -71,10 +71,12 @@ const buttonStyle: CSSProperties = {
   cursor: "pointer",
 };
 
+// 활성/비활성이 같은 속성 키(border)를 쓰게 한다. borderColor 로 따로 덮어쓰면 비활성으로 돌아갈 때
+// React 가 borderColor 만 지우고 border 는 값이 같다고 다시 쓰지 않아 테두리가 currentcolor(검정)로 남는다.
 const activeStyle: CSSProperties = {
   ...buttonStyle,
   backgroundColor: "var(--color-primary)",
-  borderColor: "var(--color-primary)",
+  border: "1px solid var(--color-primary)",
   color: "var(--color-primary-text)",
   fontWeight: 700,
   cursor: "default",

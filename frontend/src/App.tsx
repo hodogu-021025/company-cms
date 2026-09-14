@@ -48,6 +48,13 @@ const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "Caree
 // props 를 받는 페이지라 lazyPage(프롭 없는 컴포넌트 전용) 대신 직접 감싼다
 const IntranetHomePage = lazyPage(() => import("./pages/intranet/IntranetHomePage"), "IntranetHomePage");
 const SchedulePage = lazyPage(() => import("./pages/intranet/SchedulePage"), "SchedulePage");
+const AttendancePage = lazyPage(() => import("./pages/intranet/AttendancePage"), "AttendancePage");
+const LeavePage = lazyPage(() => import("./pages/intranet/LeavePage"), "LeavePage");
+const LeaveApprovalPage = lazyPage(() => import("./pages/intranet/LeaveApprovalPage"), "LeaveApprovalPage");
+const MyDepartmentPage = lazyPage(() => import("./pages/intranet/MyDepartmentPage"), "MyDepartmentPage");
+const OrgChartPage = lazyPage(() => import("./pages/intranet/OrgChartPage"), "OrgChartPage");
+const DepartmentAdminPage = lazyPage(() => import("./pages/admin/DepartmentAdminPage"), "DepartmentAdminPage");
+const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"), "NotFoundPage");
 const IntranetPlaceholderPage = lazy(() => import("./pages/intranet/IntranetPlaceholderPage").then((m) => ({ default: m.IntranetPlaceholderPage })));
 const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
 
@@ -104,7 +111,11 @@ function App() {
               <Route path="/intranet/mypage" element={intranet(<MyPage />)} />
               <Route path="/intranet/notices" element={intranet(<NoticesPage />)} />
               <Route path="/intranet/schedule" element={intranet(<SchedulePage />)} />
-              <Route path="/intranet/attendance" element={intranet(<IntranetPlaceholderPage title="근태" description="출퇴근 기록과 휴가 신청·잔여 일수를 확인하는 화면입니다." />)} />
+              <Route path="/intranet/attendance" element={intranet(<AttendancePage />)} />
+              <Route path="/intranet/attendance/leave" element={intranet(<LeavePage />)} />
+              <Route path="/intranet/attendance/approvals" element={intranet(<LeaveApprovalPage />)} />
+              <Route path="/intranet/department" element={intranet(<MyDepartmentPage />)} />
+              <Route path="/intranet/department/chart" element={intranet(<OrgChartPage />)} />
               <Route path="/intranet/approval" element={intranet(<IntranetPlaceholderPage title="결재" description="기안 작성과 결재 진행 상황을 확인하는 전자 결재 화면입니다." />)} />
               <Route path="/inquiries" element={<InquiryMainPage />} />
               <Route path="/inquiries/new" element={authed(<InquiryFormPage />)} />
@@ -137,9 +148,13 @@ function App() {
                 }
               />
               {/* 인트라넷 안에서 연 관리 페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
+              <Route path="/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/users" element={<RequireAdmin><UserAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/inquiries" element={<RequireAdmin><InquiryAdminListPage /></RequireAdmin>} />
               <Route path="/intranet/admin/chat-questions" element={<RequireAdmin><ChatQuestionAdminPage /></RequireAdmin>} />
+              {/* 위 어느 경로에도 안 맞으면 404 (인트라넷 경로면 인트라넷 헤더 유지) */}
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>
           </div>
