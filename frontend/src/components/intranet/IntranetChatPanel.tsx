@@ -6,6 +6,7 @@ import { ApiError, downloadFile, fetchBlob } from "../../api/client";
 import { formatBytes } from "../../lib/format";
 import { LinkifiedText } from "../LinkifiedText";
 import { usePoll } from "../../lib/usePoll";
+import { announceNotificationsChanged } from "../../api/notifications";
 import { LogoLoader } from "../LogoLoader";
 import { getCachedChatUsers, getCachedMessages, getCachedRooms, loadChatUsers, loadRooms, setCachedMessages, setCachedRooms } from "./chatCache";
 import { chatAlertSound } from "./chatAlertSound";
@@ -506,6 +507,8 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
           loadedOnceRef.current = true;
           setError(null);
           if (latest === null) return;
+          // STAR Bot 방(휴가 알림)을 읽으면 서버가 알림 카드의 휴가 알림도 읽음 처리한다. 카드가 바로 다시 읽도록 알린다
+          if (room.bot) announceNotificationsChanged();
           setMessages((current) => {
             // 방을 연 뒤 첫 응답은 서버 창을 그대로 믿는다(캐시에만 남아 있던, 서버에서 지워진 옛 메시지를 털어낸다).
             // 그 뒤로는 화면과 겹쳐 맞춰 스크롤 위치와 오래된 메시지를 유지한다.

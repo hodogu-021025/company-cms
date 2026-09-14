@@ -302,6 +302,68 @@ class LeaveControllerTest {
                 .andExpect(jsonPath("$").isEmpty());
     }
 
+    @Test
+    void STAR_Bot_방과_알림_카드의_휴가_알림은_어느_쪽에서_읽어도_함께_읽음이_된다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String adm = login(admin.getUsername());
+
+        // 2099-07-07(화)~08(수) 연차 → 팀장 1차 승인: 봇 메시지 1건 + 카드 알림 1건
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-07-07\",\"endDate\":\"2099-07-08\",\"reason\":\"여행\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isOk());
+        long botRoomId = botRoomId(emp);
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(1));
+        expectBotUnread(emp, 1);
+
+        // 1) 채팅에서 봇 방을 읽으면 카드 알림도 읽음이 된다. 새 메시지 없이 다시 조회해도 그대로
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + emp)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp)).andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + emp)).andExpect(status().isOk());
+        expectBotUnread(emp, 0);
+
+        // 2) 관리자 최종 승인 → 카드에서 그 알림을 읽으면(마지막 휴가 알림) 봇 방도 읽음
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm)).andExpect(status().isOk());
+        expectBotUnread(emp, 1);
+        mockMvc.perform(post("/api/intranet/notifications/" + latestNotificationId(emp) + "/read").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isNoContent());
+        expectBotUnread(emp, 0);
+
+        // 3) 휴가 알림이 둘 남았을 때 하나만 읽으면 봇 방은 그대로, "모두 읽음"을 하면 함께 읽음 (07-14 화, 07-21 화 반려)
+        long second = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-07-14\",\"endDate\":\"2099-07-14\",\"reason\":\"병원\"}");
+        long third = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-07-21\",\"endDate\":\"2099-07-21\",\"reason\":\"이사\"}");
+        for (long leave : new long[] {second, third}) {
+            mockMvc.perform(post("/api/intranet/leaves/" + leave + "/reject").header("Authorization", "Bearer " + mgr)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"마감 주간\"}"))
+                    .andExpect(status().isOk());
+        }
+        expectBotUnread(emp, 2);
+        mockMvc.perform(post("/api/intranet/notifications/" + latestNotificationId(emp) + "/read").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isNoContent());
+        expectBotUnread(emp, 2);
+        mockMvc.perform(post("/api/intranet/notifications/read-all").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.updated").value(1));
+        expectBotUnread(emp, 0);
+    }
+
+    private long botRoomId(String token) throws Exception {
+        MvcResult rooms = mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + token)).andReturn();
+        for (var room : objectMapper.readTree(rooms.getResponse().getContentAsString())) {
+            if (room.get("bot").asBoolean()) return room.get("id").asLong();
+        }
+        throw new AssertionError("STAR Bot 방이 없습니다");
+    }
+
+    private void expectBotUnread(String token, int count) throws Exception {
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$[?(@.bot == true)].unreadCount").value(org.hamcrest.Matchers.contains(count)));
+    }
+
+    private long latestNotificationId(String token) throws Exception {
+        MvcResult listed = mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + token)).andReturn();
+        return objectMapper.readTree(listed.getResponse().getContentAsString()).get(0).get("id").asLong();
+    }
+
     private String login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -31,6 +31,7 @@ vi.mock("../../api/messenger", async (importOriginal) => {
 
 import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel } from "./IntranetChatPanel";
+import { NOTIFICATIONS_CHANGED_EVENT } from "../../api/notifications";
 
 const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1, pinned: false, bot: false };
 const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0, pinned: false, bot: false };
@@ -493,5 +494,43 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
     expect(screen.queryByText("공지 방에는 관리자만 글을 쓸 수 있습니다.")).toBeNull();
+  });
+});
+
+describe("IntranetChatPanel STAR Bot 방 읽음 연동", () => {
+  const botRoom: ChatRoomSummary = { ...direct, id: 9, name: "STAR Bot", otherUserId: 99, lastMessage: "x", bot: true, unreadCount: 1 };
+  const listener = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetChatCaches();
+    api.fetchRooms.mockResolvedValue([company, direct, botRoom]);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, listener);
+    return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, listener);
+  });
+
+  it("STAR Bot 방 메시지를 받아 오면 서버가 휴가 알림도 읽음 처리하므로 왼쪽 알림 카드에 다시 읽으라고 알린다", async () => {
+    api.fetchMessages.mockResolvedValue([{ ...message(41, "[알림]\n휴가 신청 승인", false), senderName: "STAR Bot" }]);
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "STAR Bot 대화방 열기" }));
+    await waitFor(() => expect(listener).toHaveBeenCalledTimes(1));
+    expect(api.fetchMessages).toHaveBeenCalledWith(9);
+  });
+
+  it("일반 1:1 방에서는 알리지 않는다", async () => {
+    api.fetchMessages.mockResolvedValue([message(42, "점심 같이 먹어요", false)]);
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    expect(await screen.findByText("점심 같이 먹어요")).toBeInTheDocument();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("바뀐 게 없어 서버가 304 로 답하면(null) 알리지 않는다", async () => {
+    api.fetchMessages.mockResolvedValue(null);
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "STAR Bot 대화방 열기" }));
+    await waitFor(() => expect(api.fetchMessages).toHaveBeenCalledWith(9));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(listener).not.toHaveBeenCalled();
   });
 });

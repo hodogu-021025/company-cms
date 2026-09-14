@@ -24,8 +24,13 @@ export const NOTIFICATION_COLOR: Record<NotificationType, string> = {
 // 읽음 처리하면 카드가 바로 다시 읽도록 알린다
 export const NOTIFICATIONS_CHANGED_EVENT = "notifications-changed";
 
-function notifyChanged<T>(value: T): T {
+// 알림 카드에게 "다시 읽어라"를 알린다. 채팅에서 STAR Bot 방을 읽었을 때도 부른다 (서버가 휴가 알림을 함께 읽음 처리하므로)
+export function announceNotificationsChanged(): void {
   window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+}
+
+function notifyChanged<T>(value: T): T {
+  announceNotificationsChanged();
   return value;
 }
 

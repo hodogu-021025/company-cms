@@ -45,6 +45,18 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
         WHERE cm.id.userId = :userId
         """;
 
+    // 1:1 방(direct_key)을 그 방의 마지막 메시지까지 읽은 것으로 옮긴다. 앞으로만 움직이고 원격 DB 왕복 한 번.
+    // STAR Bot 방을 알림 카드 쪽 읽음과 맞출 때 쓴다. 같은 요청의 다른 변경이 사라지지 않게 먼저 flush 한다.
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+        UPDATE chat_room_members m
+        JOIN chat_rooms r ON r.room_id = m.room_id AND r.direct_key = :directKey
+        SET m.last_read_message_id = (SELECT MAX(c.message_id) FROM chat_messages c WHERE c.room_id = m.room_id)
+        WHERE m.user_id = :userId
+          AND (SELECT MAX(c2.message_id) FROM chat_messages c2 WHERE c2.room_id = m.room_id) > COALESCE(m.last_read_message_id, 0)
+        """, nativeQuery = true)
+    int markRoomReadToEnd(@Param("directKey") String directKey, @Param("userId") Long userId);
+
     @Query(ROOM_ROWS)
     List<RoomRow> findRoomRows(@Param("userId") Long userId);
 

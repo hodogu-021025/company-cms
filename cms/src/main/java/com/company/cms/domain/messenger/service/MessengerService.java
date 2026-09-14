@@ -27,6 +27,9 @@ import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.company.cms.domain.messenger.event.BotRoomReadEvent;
+import com.company.cms.domain.notification.event.LeaveNotificationsReadEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
@@ -43,6 +46,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -75,6 +79,7 @@ public class MessengerService {
     private final ChatMessageRepository messageRepository;
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
+    private final ApplicationEventPublisher eventPublisher;
 
     private static final Logger log = LoggerFactory.getLogger(MessengerService.class);
     // 메시지 수정은 보낸 지 5분 안에만 (삭제는 제한 없음). 화면도 같은 기준으로 수정 메뉴를 감춘다
@@ -199,9 +204,11 @@ public class MessengerService {
 
     // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 함께 갱신한다.
     // 쿼리: 참여 확인(1) + 메시지(1) + 읽은 위치가 바뀌었을 때만 UPDATE(1).
+    // STAR Bot 방에서 읽은 위치가 앞으로 움직였을 때만 알림 카드의 휴가 알림 읽음 UPDATE(1) 가 붙는다 (폴링에 새 메시지가 없으면 붙지 않는다).
     // 함께 돌려주는 ETag 는 창 안 메시지의 (id, updatedAt) 요약이라 새 메시지·수정·삭제·공지 갱신 어느 것이든 값이 바뀐다.
     public MessageWindow listMessages(Long roomId, Long userId, Long afterId) {
         ChatRoomMember membership = requireMembership(roomId, userId);
+        Long readBefore = membership.getLastReadMessageId();
         List<ChatMessage> messages;
         if (afterId == null) {
             messages = new ArrayList<>(messageRepository.findLatest(roomId, PageRequest.of(0, INITIAL_MESSAGES)));
@@ -215,9 +222,14 @@ public class MessengerService {
             // 새 메시지가 없어도 "여기까지 봤다"는 위치는 유지된다
             membership.markReadUpTo(afterId);
         }
-        return new MessageWindow(
+        MessageWindow window = new MessageWindow(
                 messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList(),
                 etagOf(messages, userId));
+        // 응답을 다 만든 뒤에 알린다 (리스너의 UPDATE 가 지연 로딩 중인 메시지에 영향을 주지 않게)
+        if (!Objects.equals(readBefore, membership.getLastReadMessageId()) && isBotRoom(membership.getRoom())) {
+            eventPublisher.publishEvent(new BotRoomReadEvent(userId));
+        }
+        return window;
     }
 
     private static String etagOf(List<ChatMessage> messages, Long viewerId) {
@@ -347,6 +359,15 @@ public class MessengerService {
     @EventListener
     public void retractNotice(NoticeDeletedEvent event) {
         messageRepository.deleteAll(messageRepository.findAllByNoticePostId(event.postId()));
+    }
+
+    // 알림 카드에서 휴가 알림을 다 읽으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다 (UPDATE 한 번, 이미 다 읽었으면 0행).
+    // 여기서는 이벤트를 다시 내지 않아 채팅 ↔ 알림 사이에 되돌이 호출이 생기지 않는다.
+    @EventListener
+    public void onLeaveNotificationsRead(LeaveNotificationsReadEvent event) {
+        Long botId = botId();
+        if (botId == null || botId.equals(event.userId())) return;
+        memberRepository.markRoomReadToEnd(ChatRoom.directKeyOf(botId, event.userId()), event.userId());
     }
 
     // 안 읽은 메시지 수(채팅 버튼의 두 배지: 일반 메시지/공지 알림). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.

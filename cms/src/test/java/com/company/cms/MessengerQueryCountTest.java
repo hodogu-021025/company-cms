@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,6 +60,8 @@ class MessengerQueryCountTest {
     private ChatRoomRepository roomRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private com.company.cms.domain.messenger.service.MessengerService messengerService;
 
     private User me;
     private final List<User> others = new ArrayList<>();
@@ -129,6 +132,29 @@ class MessengerQueryCountTest {
         assertTrue(users <= 4, "users: " + users + " queries");
         assertTrue(messages <= 6, "messages: " + messages + " queries");
         assertTrue(send <= 8, "send: " + send + " queries");
+    }
+
+    @Test
+    void STAR_Bot_방을_다시_폴링할_때는_알림_읽음_연동_쿼리가_붙지_않는다() throws Exception {
+        String myToken = login(me.getUsername());
+        // 방 목록을 열어 STAR Bot 방을 만들고, 봇이 휴가 알림을 하나 보낸다
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + myToken)).andExpect(status().isOk());
+        messengerService.sendBotMessage(me.getId(), "[알림]\n휴가 신청 승인");
+        Long botId = userRepository.findByUsername(com.company.cms.domain.messenger.service.MessengerService.BOT_USERNAME).orElseThrow().getId();
+        long botRoomId = roomRepository.findByDirectKey(ChatRoom.directKeyOf(botId, me.getId())).orElseThrow().getId();
+
+        // 처음 읽을 때: 읽은 위치가 움직였으니 휴가 알림 읽음 UPDATE 가 한 번 붙는다
+        long firstRead = count(() -> mockMvc.perform(get("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + myToken)).andExpect(status().isOk()));
+        String[] firstQueries = statistics.getQueries();
+        // 새 메시지 없이 다시 폴링: 연동 쿼리가 붙지 않아야 한다
+        long poll = count(() -> mockMvc.perform(get("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + myToken)).andExpect(status().isOk()));
+        String[] pollQueries = statistics.getQueries();
+
+        System.out.printf("[chat query count] botRoom firstRead=%d poll=%d%n", firstRead, poll);
+        assertTrue(Arrays.stream(firstQueries).anyMatch(q -> q.contains("Notification")), "처음 읽으면 휴가 알림도 읽음 처리한다: " + Arrays.toString(firstQueries));
+        assertTrue(Arrays.stream(pollQueries).noneMatch(q -> q.contains("Notification")), "폴링에는 알림 쿼리가 없어야 한다: " + Arrays.toString(pollQueries));
+        assertTrue(firstRead <= 7, "bot room first read: " + firstRead + " queries");
+        assertTrue(poll <= 6, "bot room poll: " + poll + " queries");
     }
 
     private interface Action {
