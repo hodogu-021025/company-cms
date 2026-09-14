@@ -73,6 +73,14 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
         """)
     List<LeaveRequest> findPendingByStep(@Param("step") LeaveStep step);
 
+    // 내가 낸 진행 중 신청 (인트라넷 알림 카드의 "내 휴가 신청" 승인 현황). 시작일이 가까운 순, 쿼리 한 번
+    @Query("""
+        SELECT l FROM LeaveRequest l JOIN FETCH l.user LEFT JOIN FETCH l.teamLead LEFT JOIN FETCH l.admin
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
+        ORDER BY l.startDate ASC, l.id ASC
+        """)
+    List<LeaveRequest> findMyPending(@Param("userId") Long userId);
+
     // 월별 근태 표에 표시할 승인된 휴가
     @Query("""
         SELECT l FROM LeaveRequest l

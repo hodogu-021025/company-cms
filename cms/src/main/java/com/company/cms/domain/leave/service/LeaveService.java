@@ -70,6 +70,12 @@ public class LeaveService {
         return PageResponse.from(leaveRepository.findMine(userId, PageRequest.of(Math.max(page, 0), PAGE_SIZE)), l -> LeaveRequestResponse.from(l, today));
     }
 
+    // 내가 낸 진행 중 신청 (인트라넷 알림 카드의 승인 현황). 쿼리 한 번
+    public List<LeaveRequestResponse> myPending(Long userId) {
+        LocalDate today = LocalDate.now(clock);
+        return leaveRepository.findMyPending(userId).stream().map(l -> LeaveRequestResponse.from(l, today)).toList();
+    }
+
     @Transactional
     public LeaveRequestResponse request(AuthenticatedUser me, LeaveRequestInput input) {
         LocalDate today = LocalDate.now(clock);

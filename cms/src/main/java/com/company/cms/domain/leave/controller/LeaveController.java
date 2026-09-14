@@ -41,6 +41,12 @@ public class LeaveController {
         return ResponseEntity.ok(leaveService.myRequests(me.userId(), page));
     }
 
+    // 내가 낸 진행 중 신청 (인트라넷 알림 카드의 승인 현황)
+    @GetMapping("/pending")
+    public ResponseEntity<List<LeaveRequestResponse>> myPending(@AuthenticationPrincipal AuthenticatedUser me) {
+        return ResponseEntity.ok(leaveService.myPending(me.userId()));
+    }
+
     @PostMapping
     public ResponseEntity<LeaveRequestResponse> request(@Valid @RequestBody LeaveRequestInput input, @AuthenticationPrincipal AuthenticatedUser me) {
         return ResponseEntity.status(HttpStatus.CREATED).body(leaveService.request(me, input));

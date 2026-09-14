@@ -8,13 +8,15 @@ vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, lo
 
 const api = vi.hoisted(() => ({
   fetchLeaveApprovals: vi.fn(),
+  // 기본은 진행 중 신청 없음 (clearAllMocks 뒤에도 구현은 남는다)
+  fetchMyPendingLeaves: vi.fn(() => Promise.resolve([] as unknown[])),
   fetchNotifications: vi.fn(),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
 }));
 vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
-  return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals };
+  return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals, fetchMyPendingLeaves: api.fetchMyPendingLeaves };
 });
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
@@ -112,6 +114,41 @@ describe("NotificationCard", () => {
     renderCard();
     expect(await screen.findByRole("link", { name: "외 2건 더 보기 ›" })).toHaveAttribute("href", "/intranet/attendance/leave");
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("내가 낸 휴가 신청의 승인 현황을 보여주고, 빨간 배지에는 세지 않는다", async () => {
+    api.fetchMyPendingLeaves.mockResolvedValue([{ ...pendingLeave, id: 21, requesterId: 1, requesterName: "나", step: "ADMIN", teamLeadName: "박팀장" }]);
+    renderCard();
+    const mine = await screen.findByRole("link", { name: "내 연차 신청 현황 보기" });
+    expect(mine).toHaveAttribute("href", "/intranet/attendance/leave");
+    expect(mine).toHaveTextContent("내 휴가 신청");
+    expect(mine).toHaveTextContent("관리자 승인 대기");
+    expect(mine).toHaveTextContent("연차 2일 · 2026-10-05 ~ 2026-10-06");
+    expect(mine).toHaveTextContent("팀장 승인 완료 · 박팀장");
+    expect(screen.queryByText("현재 알림이 없습니다.")).toBeNull();
+    expect(screen.queryByLabelText(/건$/)).toBeNull();
+  });
+
+  it("팀장 승인 전이면 팀장 승인 대기로 보이고, 결과 알림이 함께 있으면 배지는 결과 알림만 센다", async () => {
+    api.fetchMyPendingLeaves.mockResolvedValue([{ ...pendingLeave, id: 22, requesterId: 1, requesterName: "나" }]);
+    api.fetchNotifications.mockResolvedValue([approved]);
+    renderCard();
+    const mine = await screen.findByRole("link", { name: "내 연차 신청 현황 보기" });
+    expect(mine).toHaveTextContent("팀장 승인 대기");
+    expect(mine).not.toHaveTextContent("팀장 승인 완료");
+    expect(screen.getByLabelText("1건")).toBeInTheDocument();
+    // 결과 알림이 먼저, 진행 현황이 그 뒤
+    const items = screen.getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("휴가 최종 승인");
+    expect(items[1]).toContainElement(mine);
+  });
+
+  it("승인 현황을 불러오지 못해도 다른 알림은 그대로 보인다", async () => {
+    api.fetchMyPendingLeaves.mockRejectedValue(new Error("network"));
+    api.fetchNotifications.mockResolvedValue([approved]);
+    renderCard();
+    expect(await screen.findByRole("button", { name: "휴가 최종 승인 알림 열기" })).toBeInTheDocument();
+    expect(screen.queryByText("알림을 불러오지 못했습니다.")).toBeNull();
   });
 
   it("불러오지 못하면 그렇다고 알려준다", async () => {

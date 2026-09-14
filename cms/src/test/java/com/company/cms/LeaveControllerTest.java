@@ -346,6 +346,46 @@ class LeaveControllerTest {
         expectBotUnread(emp, 0);
     }
 
+    @Test
+    void 내가_낸_진행_중_휴가_신청은_승인_단계와_함께_보이고_끝나거나_취소하면_빠진다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String adm = login(admin.getUsername());
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        // 2099-08-04(화)~05(수) 연차 → 팀장 차례
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-08-04\",\"endDate\":\"2099-08-05\",\"reason\":\"여행\"}");
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].step").value("TEAM_LEAD"))
+                .andExpect(jsonPath("$[0].teamLeadName").value(org.hamcrest.Matchers.nullValue()));
+        // 남의 진행 중 신청은 내 현황에 보이지 않는다
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + mgr))
+                .andExpect(jsonPath("$").isEmpty());
+
+        // 팀장 1차 승인 → 관리자 차례, 승인한 팀장 이름이 붙는다
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[0].step").value("ADMIN"))
+                .andExpect(jsonPath("$[0].teamLeadName").value(manager.getFullName()));
+
+        // 최종 승인되면 빠진다
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$").isEmpty());
+
+        // 취소해도 빠진다 (2099-08-11 화)
+        long second = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-08-11\",\"endDate\":\"2099-08-11\",\"reason\":\"병원\"}");
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(1));
+        mockMvc.perform(delete("/api/intranet/leaves/" + second).header("Authorization", "Bearer " + emp)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$").isEmpty());
+    }
+
     private long botRoomId(String token) throws Exception {
         MvcResult rooms = mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + token)).andReturn();
         for (var room : objectMapper.readTree(rooms.getResponse().getContentAsString())) {

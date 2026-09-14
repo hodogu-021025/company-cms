@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, formatLeaveDays, formatLeaveRange, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
+import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, fetchMyPendingLeaves, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
 import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNotificationRead, onNotificationsChanged, type AppNotification } from "../../api/notifications";
 import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -12,7 +12,7 @@ const REFRESH_MS = 30_000;
 const APPROVALS_PATH = "/intranet/attendance/approvals";
 const LEAVE_PATH = "/intranet/attendance/leave";
 
-type Row = { kind: "approval"; leave: LeaveRequest } | { kind: "notification"; notification: AppNotification };
+type Row = { kind: "approval"; leave: LeaveRequest } | { kind: "notification"; notification: AppNotification } | { kind: "mine"; leave: LeaveRequest };
 
 const itemBase = {
   width: "100%",
@@ -33,12 +33,15 @@ const itemBase = {
 // 오늘 할 일 카드 바로 위에 붙는 "알림" 카드. 항상 보이고, 알림이 없으면 "현재 알림이 없습니다."라고 적는다.
 //  - 팀장(같은 부서 1차)·관리자(최종): 결정할 차례인 휴가 신청 → 누르면 휴가 승인함
 //  - 신청자: 내 휴가의 1차 승인·최종 승인·반려 결과 → 누르면 읽음 처리하고 내 휴가 화면으로
+//  - 신청자: 아직 진행 중인 내 휴가 신청의 승인 현황(팀장/관리자 승인 대기) → 누르면 내 휴가 화면으로.
+//    확인해서 없애는 알림이 아니라 상태 표시라 빨간 개수 배지에는 세지 않고, 최종 결정이 나면 목록에서 빠진다
 export function NotificationCard() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const canDecide = isManager(user) || isAdmin(user);
   const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
+  const [myPending, setMyPending] = useState<LeaveRequest[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
@@ -63,11 +66,17 @@ export function NotificationCard() {
   // 인트라넷 화면을 옮길 때마다 다시 읽는다. 직원은 승인함을 읽지 않는다
   useEffect(() => {
     let cancelled = false;
-    Promise.all([canDecide ? fetchLeaveApprovals() : Promise.resolve<LeaveRequest[]>([]), fetchNotifications()])
-      .then(([approvalList, notificationList]) => {
+    Promise.all([
+      canDecide ? fetchLeaveApprovals() : Promise.resolve<LeaveRequest[]>([]),
+      fetchNotifications(),
+      // 승인 현황은 부가 정보라 못 읽어도 다른 알림은 보여준다
+      fetchMyPendingLeaves().catch(() => [] as LeaveRequest[]),
+    ])
+      .then(([approvalList, notificationList, myPendingList]) => {
         if (cancelled) return;
         setApprovals(approvalList);
         setNotifications(notificationList);
+        setMyPending(myPendingList);
         setError(false);
       })
       .catch(() => !cancelled && setError(true));
@@ -103,7 +112,10 @@ export function NotificationCard() {
   const rows: Row[] = [
     ...approvals.map((leave) => ({ kind: "approval" as const, leave })),
     ...unread.map((notification) => ({ kind: "notification" as const, notification })),
+    ...myPending.map((leave) => ({ kind: "mine" as const, leave })),
   ];
+  // 빨간 배지: 처리하거나 확인할 것(결정할 신청·안 읽은 알림)만 센다. 내 신청 진행 현황은 세지 않는다
+  const alertCount = approvals.length + unread.length;
   const shown = rows.slice(0, MAX_ITEMS);
   const hidden = rows.slice(MAX_ITEMS);
   const loading = notifications === null && !error;
@@ -113,9 +125,9 @@ export function NotificationCard() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <strong style={{ fontSize: 15, color: "var(--color-text)" }}>알림</strong>
-          {rows.length > 0 && (
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary-text)", backgroundColor: "var(--color-danger)", borderRadius: 999, padding: "1px 8px" }} aria-label={`${rows.length}건`}>
-              {rows.length}
+          {alertCount > 0 && (
+            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary-text)", backgroundColor: "var(--color-danger)", borderRadius: 999, padding: "1px 8px" }} aria-label={`${alertCount}건`}>
+              {alertCount}
             </span>
           )}
         </span>
@@ -154,6 +166,26 @@ export function NotificationCard() {
                   </span>
                 </Link>
               </li>
+            ) : row.kind === "mine" ? (
+              <li key={`mine-${row.leave.id}`}>
+                <Link
+                  to={LEAVE_PATH}
+                  className="today-card-item"
+                  style={{ ...itemBase, borderLeft: "3px solid #d97706" }}
+                  aria-label={`내 ${LEAVE_TYPE_LABEL[row.leave.type]} 신청 현황 보기`}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-text-muted)" }}>
+                    내 휴가 신청
+                    <span style={{ marginLeft: 6, color: "#d97706" }}>{leaveStatusLabel(row.leave)}</span>
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: "var(--color-text)" }}>
+                    {LEAVE_TYPE_LABEL[row.leave.type]} {formatLeaveDays(row.leave.days)} · {formatLeaveRange(row.leave)}
+                  </span>
+                  {row.leave.teamLeadName && (
+                    <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>팀장 승인 완료 · {row.leave.teamLeadName}</span>
+                  )}
+                </Link>
+              </li>
             ) : (
               <li key={`notification-${row.notification.id}`}>
                 <button
@@ -177,7 +209,7 @@ export function NotificationCard() {
 
       {!error && hidden.length > 0 && (
         <Link
-          to={hidden.some((row) => row.kind === "notification") ? LEAVE_PATH : APPROVALS_PATH}
+          to={hidden.some((row) => row.kind !== "approval") ? LEAVE_PATH : APPROVALS_PATH}
           style={{ display: "inline-block", margin: "8px 0 0", fontSize: 12, color: "var(--color-text-muted)", textDecoration: "none" }}
         >
           외 {hidden.length}건 더 보기 ›

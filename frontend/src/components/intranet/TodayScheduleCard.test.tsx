@@ -6,14 +6,14 @@ import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const api = vi.hoisted(() => ({ fetchSchedules: vi.fn(), fetchLeaveApprovals: vi.fn(), fetchNotifications: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchSchedules: vi.fn(), fetchLeaveApprovals: vi.fn(), fetchNotifications: vi.fn(), fetchMyPendingLeaves: vi.fn(() => Promise.resolve([] as unknown[])) }));
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
   return { ...actual, fetchNotifications: api.fetchNotifications };
 });
 vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
-  return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals };
+  return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals, fetchMyPendingLeaves: api.fetchMyPendingLeaves };
 });
 vi.mock("../../api/schedules", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/schedules")>();

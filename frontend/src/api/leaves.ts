@@ -84,11 +84,11 @@ export function fetchMyLeaves(page = 0): Promise<PageResponse<LeaveRequest>> {
 }
 
 export function requestLeave(input: LeaveRequestInput): Promise<LeaveRequest> {
-  return apiJson<LeaveRequest>("/intranet/leaves", { method: "POST", body: JSON.stringify(input) });
+  return apiJson<LeaveRequest>("/intranet/leaves", { method: "POST", body: JSON.stringify(input) }).then(notifyApprovalsChanged);
 }
 
 export function cancelLeave(id: number): Promise<LeaveRequest> {
-  return apiJson<LeaveRequest>(`/intranet/leaves/${id}`, { method: "DELETE" });
+  return apiJson<LeaveRequest>(`/intranet/leaves/${id}`, { method: "DELETE" }).then(notifyApprovalsChanged);
 }
 
 // 내가 결정할 차례인 신청 (팀장: 같은 부서 1차, 관리자: 2차)
@@ -96,7 +96,12 @@ export function fetchLeaveApprovals(): Promise<LeaveRequest[]> {
   return apiJson<LeaveRequest[]>("/intranet/leaves/approvals");
 }
 
-// 승인·반려하면 왼쪽 "알림" 카드가 바로 다시 읽도록 알린다
+// 내가 낸 진행 중 신청 (왼쪽 알림 카드의 "내 휴가 신청" 승인 현황)
+export function fetchMyPendingLeaves(): Promise<LeaveRequest[]> {
+  return apiJson<LeaveRequest[]>("/intranet/leaves/pending");
+}
+
+// 승인·반려, 신청·취소하면 왼쪽 "알림" 카드가 바로 다시 읽도록 알린다
 export const LEAVE_APPROVALS_CHANGED_EVENT = "leave-approvals-changed";
 
 function notifyApprovalsChanged<T>(value: T): T {
