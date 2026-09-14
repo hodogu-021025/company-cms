@@ -1,0 +1,86 @@
+package com.company.cms.domain.leave.repository;
+
+import com.company.cms.domain.leave.entity.LeaveRequest;
+import com.company.cms.domain.leave.entity.LeaveStatus;
+import com.company.cms.domain.leave.entity.LeaveStep;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
+
+    @Query(value = "SELECT l FROM LeaveRequest l LEFT JOIN FETCH l.teamLead LEFT JOIN FETCH l.admin WHERE l.user.id = :userId ORDER BY l.id DESC",
+            countQuery = "SELECT COUNT(l) FROM LeaveRequest l WHERE l.user.id = :userId")
+    Page<LeaveRequest> findMine(@Param("userId") Long userId, Pageable pageable);
+
+    @Query("SELECT l FROM LeaveRequest l JOIN FETCH l.user LEFT JOIN FETCH l.teamLead LEFT JOIN FETCH l.admin WHERE l.id = :id")
+    Optional<LeaveRequest> findDetail(@Param("id") Long id);
+
+    // 같은 사람의 진행 중·승인된 신청과 날짜가 겹치는지
+    @Query("""
+        SELECT COUNT(l) > 0 FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status IN (:activeStatuses)
+          AND l.startDate <= :end AND l.endDate >= :start
+        """)
+    boolean existsOverlap(@Param("userId") Long userId, @Param("start") LocalDate start, @Param("end") LocalDate end,
+                          @Param("activeStatuses") List<LeaveStatus> activeStatuses);
+
+    // 그 해에 아직 결정되지 않은(승인 대기) 연차 소진 일수 — 잔여에서 미리 뺀다
+    @Query("""
+        SELECT COALESCE(SUM(l.days), 0) FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
+          AND l.type IN (:annualTypes) AND l.startDate >= :from AND l.startDate <= :to
+        """)
+    BigDecimal sumPendingDays(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                              @Param("annualTypes") List<com.company.cms.domain.leave.entity.LeaveType> annualTypes);
+
+    // 그 해의 승인 대기 건수 (종류 무관) — 잔여 카드에 표시
+    @Query("""
+        SELECT COUNT(l) FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
+          AND l.startDate >= :from AND l.startDate <= :to
+        """)
+    long countPending(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // 그 해의 최종 승인 건수 (종류 무관)
+    @Query("""
+        SELECT COUNT(l) FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
+          AND l.startDate >= :from AND l.startDate <= :to
+        """)
+    long countApproved(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // 팀장 차례인 신청 중 그 부서 사람 것 (오래된 순)
+    @Query("""
+        SELECT l FROM LeaveRequest l JOIN FETCH l.user u
+        WHERE l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING AND l.step = :step
+          AND u.department = :department
+        ORDER BY l.id ASC
+        """)
+    List<LeaveRequest> findPendingByStepAndDepartment(@Param("step") LeaveStep step, @Param("department") String department);
+
+    @Query("""
+        SELECT l FROM LeaveRequest l JOIN FETCH l.user u LEFT JOIN FETCH l.teamLead
+        WHERE l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING AND l.step = :step
+        ORDER BY l.id ASC
+        """)
+    List<LeaveRequest> findPendingByStep(@Param("step") LeaveStep step);
+
+    // 월별 근태 표에 표시할 승인된 휴가
+    @Query("""
+        SELECT l FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
+          AND l.startDate <= :to AND l.endDate >= :from
+        ORDER BY l.startDate ASC
+        """)
+    List<LeaveRequest> findApprovedBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    List<LeaveRequest> findAllByUserId(Long userId);
+}

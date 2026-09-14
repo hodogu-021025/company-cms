@@ -9,6 +9,8 @@ import subscribeLogo from "../image/subscribe_logo.webp";
 export interface NavSubLink {
   label: string;
   to: string;
+  // 있으면 이 역할 중 하나를 가진 사용자에게만 보인다 (예: 휴가 승인은 팀장·관리자)
+  roles?: string[];
 }
 
 export interface NavMenu {
@@ -79,8 +81,25 @@ export const INTRANET_MENUS: NavMenu[] = [
       { label: "글 작성", to: "/board/new" },
     ],
   },
+  {
+    key: "in-department",
+    label: "부서",
+    to: "/intranet/department",
+    panelTitle: "부서",
+    panelImage: companyView,
+    panelAlt: "부서",
+    subLinks: [
+      { label: "내 부서", to: "/intranet/department" },
+      { label: "조직도", to: "/intranet/department/chart" },
+    ],
+  },
   { key: "in-schedule", label: "일정", to: "/intranet/schedule", panelTitle: "일정", panelImage: subscribeLogo, panelAlt: "일정 관리", subLinks: [{ label: "일정표", to: "/intranet/schedule" }] },
-  { key: "in-attendance", label: "근태", to: "/intranet/attendance", panelTitle: "근태", panelImage: careersLogo, panelAlt: "근태 관리", subLinks: [{ label: "출퇴근 기록", to: "/intranet/attendance" }] },
+  { key: "in-attendance", label: "근태", to: "/intranet/attendance", panelTitle: "근태", panelImage: careersLogo, panelAlt: "근태 관리", subLinks: [
+      { label: "출퇴근 기록", to: "/intranet/attendance" },
+      { label: "휴가 신청", to: "/intranet/attendance/leave" },
+      { label: "휴가 승인", to: "/intranet/attendance/approvals", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
+    ],
+  },
   { key: "in-approval", label: "결재", to: "/intranet/approval", panelTitle: "결재", panelImage: inquiriesLogo, panelAlt: "전자 결재", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
 ];
 
@@ -94,6 +113,7 @@ export function isIntranetPath(pathname: string): boolean {
 export const ADMIN_MENUS: NavSubLink[] = [
   { label: "문의 관리", to: "/admin/inquiries" },
   { label: "계정 관리", to: "/admin/users" },
+  { label: "부서 관리", to: "/admin/departments" },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
 ];
 

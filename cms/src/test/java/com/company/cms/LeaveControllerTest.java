@@ -1,0 +1,286 @@
+package com.company.cms;
+
+import com.company.cms.domain.leave.repository.LeaveBalanceRepository;
+import com.company.cms.domain.leave.repository.LeaveRequestRepository;
+import com.company.cms.domain.messenger.entity.ChatRoom;
+import com.company.cms.domain.messenger.repository.ChatRoomRepository;
+import com.company.cms.domain.messenger.service.MessengerService;
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.repository.RoleRepository;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+class LeaveControllerTest {
+
+    private static final String RAW_PASSWORD = "test1234!";
+    private static final String DEPT = "휴가테스트팀";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+    @Autowired
+    private LeaveRequestRepository leaveRepository;
+    @Autowired
+    private LeaveBalanceRepository balanceRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+    @Autowired
+    private ChatRoomRepository roomRepository;
+
+    private User employee;
+    private User manager;
+    private User otherManager;
+    private User admin;
+
+    @BeforeEach
+    void setUp() {
+        Role employeeRole = findOrCreateRole("ROLE_EMPLOYEE", "사원");
+        Role managerRole = findOrCreateRole("ROLE_MANAGER", "팀장");
+        employee = createUser("leave_employee", DEPT, employeeRole);
+        manager = createUser("leave_manager", DEPT, employeeRole, managerRole);
+        otherManager = createUser("leave_other_manager", "다른팀", employeeRole, managerRole);
+        admin = createUser("leave_admin", DEPT, findOrCreateRole("ROLE_ADMIN", "관리자"));
+    }
+
+    @AfterEach
+    void tearDown() {
+        // 봇 알림으로 생긴 1:1 방을 지운다 (메시지·참여자는 FK CASCADE)
+        userRepository.findByUsername(MessengerService.BOT_USERNAME).ifPresent(bot -> {
+            for (User u : new User[] {employee, manager, otherManager, admin}) {
+                roomRepository.findByDirectKey(ChatRoom.directKeyOf(bot.getId(), u.getId())).ifPresent(roomRepository::delete);
+            }
+        });
+        deleteUser(employee);
+        deleteUser(manager);
+        deleteUser(otherManager);
+        deleteUser(admin);
+    }
+
+    @Test
+    void 직원의_연차는_같은_부서_팀장_1차_관리자_2차_승인을_거쳐_승인되고_잔여가_줄어든다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String other = login(otherManager.getUsername());
+        String adm = login(admin.getUsername());
+
+        // 잔여 15일에서 시작
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.granted").value(15.0))
+                .andExpect(jsonPath("$.remaining").value(15.0));
+
+        // 2099-03-10(화)~11(수) 연차 2일 신청 → 팀장 차례, 잔여는 대기분을 미리 뺀 13일
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-03-10\",\"endDate\":\"2099-03-11\",\"reason\":\"가족 행사\"}");
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.pending").value(2.0))
+                .andExpect(jsonPath("$.pendingCount").value(1))
+                .andExpect(jsonPath("$.remaining").value(13.0));
+        // 사유가 없으면 400
+        mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + emp).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"ANNUAL\",\"startDate\":\"2099-05-04\",\"endDate\":\"2099-05-04\",\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/intranet/leaves").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.content[0].id").value(id))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.content[0].step").value("TEAM_LEAD"))
+                .andExpect(jsonPath("$.content[0].days").value(2.0))
+                .andExpect(jsonPath("$.content[0].cancelable").value(true));
+
+        // 결정권자에게는 봇 알림이 가지 않는다 (왼쪽 "휴가 신청 승인 필요" 카드로 본다)
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + mgr))
+                .andExpect(jsonPath("$[?(@.bot == true)]").isEmpty());
+
+        // 겹치는 기간은 거절
+        mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + emp).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"ANNUAL\",\"startDate\":\"2099-03-11\",\"endDate\":\"2099-03-12\",\"reason\":\"겹침\"}"))
+                .andExpect(status().isBadRequest());
+
+        // 다른 부서 팀장·관리자·본인은 1차 승인 못 함. 같은 부서 팀장 승인함에만 보인다
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + other)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + emp)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + mgr))
+                .andExpect(jsonPath("$[?(@.id == %d)].requesterName".formatted(id)).value(employee.getFullName()));
+        mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + other))
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+
+        // 팀장 1차 승인 → 관리자 차례. 아직 잔여는 그대로(대기)
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"확인\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING"))
+                .andExpect(jsonPath("$.step").value("ADMIN"))
+                .andExpect(jsonPath("$.teamLeadName").value(manager.getFullName()))
+                .andExpect(jsonPath("$.teamLeadNote").value("확인"));
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + adm))
+                .andExpect(jsonPath("$[?(@.id == %d)].step".formatted(id)).value("ADMIN"));
+
+        // 관리자 2차(최종) 승인 → APPROVED, 사용 2일
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.step").value("DONE"))
+                .andExpect(jsonPath("$.adminName").value(admin.getFullName()));
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.used").value(2.0))
+                .andExpect(jsonPath("$.pending").value(0.0))
+                .andExpect(jsonPath("$.approvedCount").value(1))
+                .andExpect(jsonPath("$.remaining").value(13.0));
+
+        // STAR Bot: 신청자에게 팀장 1차 → 관리자 최종 승인 알림이 차례로 온다. 봇 방에는 답장할 수 없다
+        MvcResult empRooms = mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[?(@.bot == true)].lastMessage").value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("최종 승인 되었습니다"))))
+                .andReturn();
+        long botRoomId = -1;
+        for (var node : objectMapper.readTree(empRooms.getResponse().getContentAsString())) {
+            if (node.get("bot").asBoolean()) botRoomId = node.get("id").asLong();
+        }
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[0].content").value(org.hamcrest.Matchers.containsString("팀장 승인 - 완료")))
+                .andExpect(jsonPath("$[0].content").value(org.hamcrest.Matchers.containsString("최종 승인 - 대기")))
+                .andExpect(jsonPath("$[0].senderName").value("STAR Bot"))
+                .andExpect(jsonPath("$[1].content").value(org.hamcrest.Matchers.containsString("최종 승인 - 완료")));
+        mockMvc.perform(post("/api/intranet/chat/rooms/" + botRoomId + "/messages").header("Authorization", "Bearer " + emp)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"고마워\"}"))
+                .andExpect(status().isForbidden());
+
+        // 승인된 휴가는 근태 월별 표에 실린다
+        mockMvc.perform(get("/api/intranet/attendance/records").param("month", "2099-03").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.leaves[0].id").value(id))
+                .andExpect(jsonPath("$.leaves[0].type").value("ANNUAL"));
+
+        // 시작 전이라 취소할 수 있고, 연차가 돌아온다
+        mockMvc.perform(delete("/api/intranet/leaves/" + id).header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"));
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.used").value(0.0))
+                .andExpect(jsonPath("$.remaining").value(15.0));
+    }
+
+    @Test
+    void 반차는_0_5일이고_반려에는_사유가_필요하며_팀장_본인_신청은_관리자_승인만_받는다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String adm = login(admin.getUsername());
+
+        long half = request(emp, "{\"type\":\"HALF_AM\",\"startDate\":\"2099-03-12\",\"reason\":\"병원\"}");
+        mockMvc.perform(get("/api/intranet/leaves").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.content[0].days").value(0.5))
+                .andExpect(jsonPath("$.content[0].endDate").value("2099-03-12"));
+        // 사유 없는 반려는 400, 사유가 있으면 REJECTED 로 끝나고 연차는 그대로
+        mockMvc.perform(post("/api/intranet/leaves/" + half + "/reject").header("Authorization", "Bearer " + mgr)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/intranet/leaves/" + half + "/reject").header("Authorization", "Bearer " + mgr)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"그날 발표가 있습니다\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.teamLeadNote").value("그날 발표가 있습니다"))
+                .andExpect(jsonPath("$.cancelable").value(false));
+        // STAR Bot: 반려 알림에 사유가 실린다
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[?(@.bot == true)].lastMessage").value(org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("팀장 승인 - 반려"))));
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.remaining").value(15.0));
+
+        // 병가는 연차를 쓰지 않지만 승인 대기 건수에는 들어간다
+        request(emp, "{\"type\":\"SICK\",\"startDate\":\"2099-03-13\",\"endDate\":\"2099-03-13\",\"reason\":\"감기\"}");
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.pending").value(0.0))
+                .andExpect(jsonPath("$.pendingCount").value(1));
+
+        // 팀장의 신청은 바로 관리자 차례. 본인은 승인 못 하고, 관리자가 승인하면 끝
+        long mine = request(mgr, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-03-17\",\"endDate\":\"2099-03-17\",\"reason\":\"개인 사정\"}");
+        mockMvc.perform(get("/api/intranet/leaves").header("Authorization", "Bearer " + mgr))
+                .andExpect(jsonPath("$.content[0].step").value("ADMIN"));
+        mockMvc.perform(post("/api/intranet/leaves/" + mine + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/intranet/leaves/" + mine + "/approve").header("Authorization", "Bearer " + adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.teamLeadName").isEmpty());
+
+        // 남은 연차보다 많이는 못 쓴다 (15일 중 1일 사용, 20 평일 신청)
+        mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + mgr).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"ANNUAL\",\"startDate\":\"2099-04-01\",\"endDate\":\"2099-04-28\",\"reason\":\"장기 휴가\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    private long request(String token, String json) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/intranet/leaves")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private String login(String username) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(username, RAW_PASSWORD))))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private Role findOrCreateRole(String roleName, String description) {
+        return roleRepository.findByRoleName(roleName)
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName(roleName).description(description).build()));
+    }
+
+    private User createUser(String username, String department, Role... roles) {
+        User user = User.builder()
+                .username(username)
+                .passwordHash(passwordEncoder.encode(RAW_PASSWORD))
+                .fullName(username + "_fullname")
+                .email(username + "@example.com")
+                .department(department)
+                .build();
+        userRepository.save(user);
+        for (Role role : roles) {
+            userRoleRepository.save(new UserRole(user, role));
+        }
+        return user;
+    }
+
+    private void deleteUser(User user) {
+        userRepository.findByUsername(user.getUsername()).ifPresent(found -> {
+            leaveRepository.deleteAll(leaveRepository.findAllByUserId(found.getId()));
+            balanceRepository.deleteAll(balanceRepository.findAllByIdUserId(found.getId()));
+            userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
+                    .filter(ur -> ur.getUser().getId().equals(found.getId()))
+                    .toList());
+            userRepository.delete(found);
+        });
+    }
+}

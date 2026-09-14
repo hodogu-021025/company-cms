@@ -8,7 +8,7 @@ import { PasswordInput } from "../../components/PasswordInput";
 import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
 import { selectStyle } from "../../styles/shared";
 
-const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_ADMIN: "관리자" };
+const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_MANAGER: "팀장", ROLE_ADMIN: "관리자" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "정상", LOCKED: "잠김", INACTIVE: "비활성" };
 
 const thStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, fontWeight: 600, color: "var(--color-text-muted)", textAlign: "left", whiteSpace: "nowrap" };
@@ -158,6 +158,7 @@ export function UserAdminPage() {
                 {arrangeUsers(users, tierFilter).map((u) => {
                   const isSelf = me?.userId === u.id;
                   const isEmployee = u.roles.includes("ROLE_EMPLOYEE");
+                  const isManager = u.roles.includes("ROLE_MANAGER");
                   const isAdmin = u.roles.includes("ROLE_ADMIN");
                   const busy = busyId === u.id;
                   return (
@@ -196,6 +197,16 @@ export function UserAdminPage() {
                         <span style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                           <button type="button" disabled={busy} onClick={() => toggleRole(u, "ROLE_EMPLOYEE")} style={smallButton}>
                             {isEmployee ? "직원 회수" : "직원 부여"}
+                          </button>
+                          {/* 팀장: 같은 부서 직원의 휴가를 1차 승인한다. 직원 권한이 있어야 인트라넷에 들어올 수 있다 */}
+                          <button
+                            type="button"
+                            disabled={busy || (!isEmployee && !isManager)}
+                            title={!isEmployee && !isManager ? "직원 권한을 먼저 부여하세요" : undefined}
+                            onClick={() => toggleRole(u, "ROLE_MANAGER")}
+                            style={{ ...smallButton, opacity: !isEmployee && !isManager ? 0.5 : 1 }}
+                          >
+                            {isManager ? "팀장 회수" : "팀장 부여"}
                           </button>
                           <button
                             type="button"
@@ -336,7 +347,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 14, fontSize: 13 }}>
         <span style={{ color: "var(--color-text-muted)" }}>권한</span>
-        {["ROLE_EMPLOYEE", "ROLE_ADMIN"].map((r) => (
+        {["ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN"].map((r) => (
           <label key={r} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
             <input type="checkbox" checked={roles.includes(r)} onChange={() => toggle(r)} />
             {ROLE_LABEL[r]}

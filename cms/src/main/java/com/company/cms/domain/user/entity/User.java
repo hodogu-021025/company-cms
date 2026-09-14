@@ -119,6 +119,17 @@ public class User extends BaseTimeEntity {
     }
 
     // 본인이 마이페이지에서 고치는 항목. 이메일 중복 검사는 서비스 계층(UserService.updateProfile)에서 한다.
+    // 관리자가 부서를 배정·해제한다 (null = 미배정)
+    public void changeDepartment(String department) {
+        this.department = department;
+    }
+
+    // 최근 window 안에 채팅을 폴링했거나 로그인했으면 온라인
+    public boolean isOnlineWithin(java.time.Duration window) {
+        LocalDateTime seen = lastSeenOrLogin();
+        return seen != null && seen.isAfter(LocalDateTime.now().minus(window));
+    }
+
     public void updateProfile(String fullName, String email, String phoneNumber) {
         this.fullName = fullName;
         this.email = email;

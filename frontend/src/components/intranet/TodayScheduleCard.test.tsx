@@ -6,7 +6,11 @@ import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const api = vi.hoisted(() => ({ fetchSchedules: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchSchedules: vi.fn(), fetchLeaveApprovals: vi.fn() }));
+vi.mock("../../api/leaves", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/leaves")>();
+  return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals };
+});
 vi.mock("../../api/schedules", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/schedules")>();
   return { ...actual, fetchSchedules: api.fetchSchedules };
@@ -26,6 +30,7 @@ describe("TodayScheduleCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
     const today = toDateKey(new Date());
     api.fetchSchedules.mockResolvedValue([
       { id: 1, date: today, startHour: 9, endHour: 10, type: "TEAM", title: "스탠드업", description: null, ownerId: 2, ownerName: "박팀장", editable: false },
@@ -42,6 +47,32 @@ describe("TodayScheduleCard", () => {
     const today = toDateKey(new Date());
     expect(api.fetchSchedules).toHaveBeenCalledWith(today, today);
     expect(screen.getByRole("link", { name: "일정표 열기 ›" })).toHaveAttribute("href", "/intranet/schedule");
+  });
+
+  it("팀장·관리자에게 결정할 휴가 신청이 있으면 오늘 할 일 아래에 '휴가 신청 승인 필요' 카드가 뜬다", async () => {
+    auth.user = { userId: 1, username: "lead", roles: ["ROLE_EMPLOYEE", "ROLE_MANAGER"] };
+    api.fetchLeaveApprovals.mockResolvedValue([
+      { id: 7, requesterId: 3, requesterName: "김직원", department: "개발팀", type: "ANNUAL", startDate: "2026-10-05", endDate: "2026-10-06", days: 2, reason: "가족 행사", status: "PENDING", step: "TEAM_LEAD", teamLeadName: null, teamLeadDecidedAt: null, teamLeadNote: null, adminName: null, adminDecidedAt: null, adminNote: null, createdAt: "2026-09-14T10:00:00", cancelable: true },
+    ]);
+    renderAt("/intranet");
+    const card = await screen.findByLabelText("휴가 신청 승인 필요");
+    expect(card.querySelector("ul")).not.toBeNull();
+    expect(screen.getByLabelText("1건")).toBeInTheDocument();
+    const item = screen.getByRole("link", { name: "김직원 연차 신청 보기" });
+    expect(item).toHaveAttribute("href", "/intranet/attendance/approvals");
+    expect(item).toHaveTextContent("1차 승인");
+    expect(item).toHaveTextContent("2026-10-05 ~ 2026-10-06");
+    // 승인 카드가 위, 오늘 할 일 카드가 아래. "휴가 승인함 열기" 링크는 없다
+    const labels = screen.getAllByRole("complementary").map((a) => a.getAttribute("aria-label"));
+    expect(labels).toEqual(["휴가 신청 승인 필요", "오늘 할 일"]);
+    expect(screen.queryByRole("link", { name: /휴가 승인함 열기/ })).toBeNull();
+  });
+
+  it("결정할 신청이 없거나 일반 직원이면 승인 카드는 그리지 않는다", async () => {
+    renderAt("/intranet");
+    await screen.findByText("스탠드업");
+    expect(screen.queryByLabelText("휴가 신청 승인 필요")).toBeNull();
+    expect(api.fetchLeaveApprovals).not.toHaveBeenCalled(); // 직원은 아예 읽지 않는다
   });
 
   it("공개 사이트나 직원이 아닌 사용자에게는 그리지 않는다", () => {

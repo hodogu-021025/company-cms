@@ -1,0 +1,96 @@
+import { apiJson } from "./client";
+import type { LeaveType } from "./leaves";
+
+// 근태 1단계: 내 출퇴근 기록 (/api/intranet/attendance, 직원 이상). 시각은 모두 서버(한국 시간) 기준이다.
+export type AttendanceStatus = "NORMAL" | "LATE" | "EARLY_LEAVE" | "LATE_EARLY_LEAVE";
+
+export const ATTENDANCE_STATUS_LABEL: Record<AttendanceStatus, string> = {
+  NORMAL: "정상",
+  LATE: "지각",
+  EARLY_LEAVE: "조퇴",
+  LATE_EARLY_LEAVE: "지각·조퇴",
+};
+
+export interface AttendanceRecord {
+  id: number;
+  // YYYY-MM-DD
+  workDate: string;
+  clockIn: string;
+  // 퇴근 전이면 null
+  clockOut: string | null;
+  status: AttendanceStatus;
+  // 출근~퇴근 분. 퇴근 전이면 null
+  workedMinutes: number | null;
+}
+
+export interface TodayAttendance {
+  date: string;
+  // 서버 시각. "근무 중 n시간" 은 이 값과 출근 시각의 차이로 시작해 화면에서 1분씩 더한다
+  now: string;
+  workday: boolean;
+  record: AttendanceRecord | null;
+  workStart: string;
+  workEnd: string;
+  // 지각 허용 분 (09:00 + 이 값까지는 정상)
+  lateAllowanceMinutes: number;
+}
+
+export interface AttendanceSummary {
+  workedDays: number;
+  lateDays: number;
+  earlyLeaveDays: number;
+  totalWorkedMinutes: number;
+}
+
+// 그 달에 걸친 승인된 휴가 구간 (표에 연차·반차·병가로 표시)
+export interface ApprovedLeave {
+  id: number;
+  type: LeaveType;
+  startDate: string;
+  endDate: string;
+}
+
+export interface MonthlyAttendance {
+  // YYYY-MM
+  month: string;
+  records: AttendanceRecord[];
+  summary: AttendanceSummary;
+  leaves: ApprovedLeave[];
+}
+
+export function fetchTodayAttendance(): Promise<TodayAttendance> {
+  return apiJson<TodayAttendance>("/intranet/attendance/today");
+}
+
+export function clockIn(): Promise<AttendanceRecord> {
+  return apiJson<AttendanceRecord>("/intranet/attendance/clock-in", { method: "POST" });
+}
+
+export function clockOut(): Promise<AttendanceRecord> {
+  return apiJson<AttendanceRecord>("/intranet/attendance/clock-out", { method: "POST" });
+}
+
+export function fetchMonthlyAttendance(month: string): Promise<MonthlyAttendance> {
+  return apiJson<MonthlyAttendance>(`/intranet/attendance/records?month=${month}`);
+}
+
+// "2026-09-14T09:02:11" → "09:02"
+export function formatClock(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+// 분 → "8시간 12분" (0분이면 "0분")
+export function formatMinutes(minutes: number): string {
+  const m = Math.max(0, Math.floor(minutes));
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h === 0) return `${rest}분`;
+  return rest === 0 ? `${h}시간` : `${h}시간 ${rest}분`;
+}
+
+// Date → "2026-09" (월별 조회 파라미터)
+export function monthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}

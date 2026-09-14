@@ -3,19 +3,20 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
 import { LogoLoader } from "./LogoLoader";
-import { ADMIN_MENUS, INTRANET_MENUS, NAV_MENUS, adminPath, isIntranetPath } from "../data/navMenus";
+import { ADMIN_MENUS, INTRANET_MENUS, NAV_MENUS, adminPath, isIntranetPath, type NavMenu } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
 import intranetTitle from "../image/intranet_title.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
 import lightModeIcon from "../image/lightmode_logo.webp";
 import loginLogo from "../image/login_logo.webp";
-import { isAdmin, isEmployee, isMember } from "../api/types";
+import { isAdmin, isEmployee, isManager, isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { useTheme } from "../theme/ThemeContext";
 
 // 로그인 상태와 권한에 따른 등급 표시. 비회원(비로그인)은 이 함수를 안 거치고 별도로 처리한다.
 function roleLabel(user: Parameters<typeof isAdmin>[0]): string {
   if (isAdmin(user)) return "관리자";
+  if (isManager(user)) return "팀장";
   if (isEmployee(user)) return "직원";
   if (isMember(user)) return "회원";
   return "";
@@ -56,6 +57,8 @@ export function Header() {
   const navigate = useNavigate();
   const intranet = isIntranetPath(pathname);
   const menus = intranet ? INTRANET_MENUS : NAV_MENUS;
+  // 역할이 붙은 하위 링크(예: 휴가 승인)는 그 역할이 있는 사용자에게만 보인다
+  const visibleSubLinks = (menu: NavMenu) => menu.subLinks.filter((sub) => !sub.roles || sub.roles.some((r) => user?.roles.includes(r)));
   // 인트라넷 종료: 확인을 받은 뒤 회사 홈페이지로 돌아간다
   function exitIntranet() {
     if (window.confirm("인트라넷을 종료하시겠습니까?")) navigate("/");
@@ -277,7 +280,7 @@ export function Header() {
                   pointerEvents: active ? "auto" : "none",
                 }}
               >
-                {menu.subLinks.map((sub) => (
+                {visibleSubLinks(menu).map((sub) => (
                   <Link
                     key={`${sub.to}-${sub.label}`}
                     to={sub.to}
@@ -489,7 +492,7 @@ export function Header() {
               <Link to={menu.to} onClick={closeMobileMenu} style={mobileLinkStyle}>
                 {menu.label}
               </Link>
-              {menu.subLinks.map((sub) => (
+              {visibleSubLinks(menu).map((sub) => (
                 <Link key={`${sub.to}-${sub.label}`} to={sub.to} onClick={closeMobileMenu} style={mobileSubLinkStyle}>
                   {sub.label}
                 </Link>

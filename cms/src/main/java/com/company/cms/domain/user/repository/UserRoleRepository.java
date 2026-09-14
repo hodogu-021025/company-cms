@@ -1,5 +1,6 @@
 package com.company.cms.domain.user.repository;
 
+import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserRole;
 import com.company.cms.domain.user.entity.UserRoleId;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -7,7 +8,17 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+
 public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> {
+
+    // 어떤 역할을 가진 사용자들 (예: 관리자 전원)
+    @Query("SELECT ur.user FROM UserRole ur WHERE ur.role.roleName = :roleName")
+    List<User> findUsersByRole(@Param("roleName") String roleName);
+
+    // 어떤 역할을 가진 특정 부서 사용자들 (예: 개발팀 팀장)
+    @Query("SELECT ur.user FROM UserRole ur WHERE ur.role.roleName = :roleName AND ur.user.department = :department")
+    List<User> findUsersByRoleAndDepartment(@Param("roleName") String roleName, @Param("department") String department);
 
     // 계정 삭제 시 권한 연결을 먼저 지운다 (user_roles.user_id FK)
     @Modifying

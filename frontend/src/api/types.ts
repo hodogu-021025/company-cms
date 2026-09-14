@@ -21,6 +21,11 @@ export function isEmployee(user: CurrentUser | null): boolean {
   return user !== null && (user.roles.includes("ROLE_EMPLOYEE") || user.roles.includes("ROLE_ADMIN"));
 }
 
+// 팀장: 같은 부서 직원의 휴가를 1차 승인한다 (직원 권한에 더해 붙는다)
+export function isManager(user: CurrentUser | null): boolean {
+  return user !== null && user.roles.includes("ROLE_MANAGER");
+}
+
 export function isMember(user: CurrentUser | null): boolean {
   return user !== null && user.roles.includes("ROLE_MEMBER");
 }

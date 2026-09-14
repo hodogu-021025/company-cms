@@ -32,6 +32,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     // 사내 채팅 폴링 때마다 부른다. 엔티티를 읽어 오지 않고 한 컬럼만 바로 갱신하되, 최근(staleBefore 이후)에
     // 이미 갱신했으면 아무 행도 바꾸지 않아 원격 DB 에 쓰기 비용이 들지 않는다.
+    // 부서 이름이 바뀌면 그 부서 사람들의 부서 문자열도 따라간다
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE User u SET u.department = :to WHERE u.department = :from")
+    int renameDepartment(@Param("from") String from, @Param("to") String to);
+
+    long countByDepartment(String department);
+
     @Modifying(clearAutomatically = true)
     @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id = :userId AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :staleBefore)")
     int touchLastSeen(@Param("userId") Long userId, @Param("at") LocalDateTime at, @Param("staleBefore") LocalDateTime staleBefore);

@@ -65,3 +65,16 @@ export const hoverLinkCardStyle: CSSProperties = {
   color: "inherit",
   transition: "border-color 0.2s, box-shadow 0.2s",
 };
+
+// 목록 줄 안의 작은 동작 버튼 (취소·반려·승인 등). 색을 바꿀 때는 펼쳐서 덮어쓴다
+export const smallButtonStyle: CSSProperties = {
+  padding: "6px 12px",
+  fontSize: 13,
+  fontWeight: 600,
+  borderRadius: 6,
+  border: "1px solid var(--color-border)",
+  backgroundColor: "var(--color-surface)",
+  color: "var(--color-text)",
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
