@@ -15,13 +15,21 @@ public record ChatMessageResponse(
         boolean mine,
         // 공지 알림 메시지면 공지 글 id 와 요약 (화면에서 공지 카드로 그린다)
         Long noticePostId,
-        String noticeSummary
+        String noticeSummary,
+        // 붙은 파일 (없으면 null)
+        ChatAttachmentResponse attachment,
+        // 보낸 사람이 고친 시각 (안 고쳤으면 null → 화면에 "수정됨" 표시 없음)
+        LocalDateTime editedAt,
+        // 소프트 삭제된 메시지 (본문은 "삭제된 메시지입니다", 첨부 없음)
+        boolean deleted
 ) {
     public static ChatMessageResponse from(ChatMessage message, Long viewerId) {
         Long senderId = message.senderIdOrNull();
         return new ChatMessageResponse(
                 message.getId(), message.getRoom().getId(), senderId, message.getSenderName(),
                 message.getContent(), message.getCreatedAt(), senderId != null && senderId.equals(viewerId),
-                message.getNoticePostId(), message.getNoticeSummary());
+                message.getNoticePostId(), message.getNoticeSummary(),
+                ChatAttachmentResponse.from(message),
+                message.getEditedAt(), message.isDeleted());
     }
 }

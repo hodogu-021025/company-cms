@@ -75,6 +75,10 @@ class MessengerQueryCountTest {
 
     @AfterEach
     void tearDown() {
+        // 목록을 열면 자동으로 생기는 STAR Bot 방
+        userRepository.findByUsername(com.company.cms.domain.messenger.service.MessengerService.BOT_USERNAME)
+                .flatMap(bot -> roomRepository.findByDirectKey(ChatRoom.directKeyOf(bot.getId(), me.getId())))
+                .ifPresent(roomRepository::delete);
         for (User other : others) {
             roomRepository.findByDirectKey(ChatRoom.directKeyOf(me.getId(), other.getId())).ifPresent(roomRepository::delete);
             deleteUser(other);

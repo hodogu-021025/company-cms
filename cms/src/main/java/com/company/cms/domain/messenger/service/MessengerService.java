@@ -1,8 +1,12 @@
 package com.company.cms.domain.messenger.service;
 
+import com.company.cms.common.storage.AttachmentPolicy;
+import com.company.cms.common.storage.FileStorageService;
+import com.company.cms.domain.messenger.dto.ChatAttachmentDownload;
 import com.company.cms.domain.messenger.dto.ChatMessageResponse;
 import com.company.cms.domain.messenger.dto.ChatRoomSummary;
 import com.company.cms.domain.messenger.dto.ChatUserResponse;
+import com.company.cms.domain.messenger.dto.MessageWindow;
 import com.company.cms.domain.messenger.dto.RoomRow;
 import com.company.cms.domain.messenger.dto.UnreadCounts;
 import com.company.cms.domain.messenger.entity.ChatMessage;
@@ -21,12 +25,18 @@ import com.company.cms.domain.user.entity.UserStatus;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.DigestUtils;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -52,6 +62,11 @@ public class MessengerService {
     private static final Set<String> STAFF_ROLES = Set.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
     // 이 시간 안에 채팅을 폴링한 사람을 온라인으로 본다 (버튼 배지 폴링 4초, 목록 폴링 5초)
     private static final Duration ONLINE_WINDOW = Duration.ofMinutes(2);
+    // 알림 봇 계정. DataInitializer 가 만들고, 휴가 신청·승인 같은 알림을 1:1 방으로 보낸다
+    public static final String BOT_USERNAME = "starbot";
+    public static final String BOT_NAME = "STAR Bot";
+    // 봇 계정 id 는 시작 때 정해져 바뀌지 않으므로 한 번만 읽어 둔다 (방 목록 폴링·전송마다 쿼리를 더하지 않게)
+    private volatile Long cachedBotId;
     // 접속 시각은 이 간격보다 자주 쓰지 않는다 (폴링마다 원격 DB 에 UPDATE 를 보내지 않도록)
     private static final Duration LAST_SEEN_WRITE_INTERVAL = Duration.ofSeconds(30);
 
@@ -59,22 +74,49 @@ public class MessengerService {
     private final ChatRoomMemberRepository memberRepository;
     private final ChatMessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final FileStorageService fileStorageService;
 
-    // 내 방 목록: 전체 방이 맨 위, 나머지는 마지막 메시지가 최근인 순. 전체 방에는 처음 볼 때 자동으로 참여한다.
+    private static final Logger log = LoggerFactory.getLogger(MessengerService.class);
+    // 메시지 수정은 보낸 지 5분 안에만 (삭제는 제한 없음). 화면도 같은 기준으로 수정 메뉴를 감춘다
+    public static final Duration EDIT_WINDOW = Duration.ofMinutes(5);
+
+    // 내 방 목록: 공지 방이 맨 위, 그다음 STAR Bot 방, 그다음 고정한 방(고정한 순서), 나머지는 마지막 메시지가 최근인 순.
+    // 공지 방과 STAR Bot 방은 처음 볼 때 자동으로 만들어져 늘 보인다.
     // 쿼리: 방 목록 한 번(방·상대·마지막 메시지·안 읽은 수를 함께) + 30초에 한 번 접속 시각 갱신. 방 수와 무관.
     public List<ChatRoomSummary> listRooms(Long userId) {
         touchLastSeen(userId);
         List<RoomRow> rows = new ArrayList<>(memberRepository.findRoomRows(userId));
         if (rows.stream().noneMatch(row -> row.room().getType() == ChatRoomType.COMPANY)) {
             ChatRoomMember joined = joinCompanyRoom(userId);
-            rows.add(new RoomRow(joined.getRoom(), null, null, 0L, 0L));
+            rows.add(new RoomRow(joined.getRoom(), null, null, 0L, 0L, null));
         }
-        List<ChatRoomSummary> rooms = rows.stream().map(MessengerService::summarize).collect(Collectors.toCollection(ArrayList::new));
-        rooms.sort(Comparator
-                .comparing((ChatRoomSummary r) -> r.type() != ChatRoomType.COMPANY)
-                .thenComparing(r -> r.lastMessageAt() == null, Comparator.naturalOrder())
-                .thenComparing(ChatRoomSummary::lastMessageAt, Comparator.nullsLast(Comparator.reverseOrder())));
-        return rooms;
+        Long botId = botId();
+        if (botId != null && !botId.equals(userId) && rows.stream().noneMatch(row -> isBot(row.other()))) {
+            // 처음 한 번만: 봇 방을 만들고 그 줄을 읽어 붙인다
+            ChatRoom botRoom = ensureDirectRoom(botId, userId);
+            rows.add(memberRepository.findRoomRow(userId, botRoom.getId()).orElseGet(() ->
+                    new RoomRow(botRoom, userRepository.findById(botId).orElse(null), null, 0L, 0L, null)));
+        }
+        rows.sort(Comparator
+                .comparing((RoomRow r) -> r.room().getType() != ChatRoomType.COMPANY)
+                .thenComparing(r -> !isBot(r.other()))
+                .thenComparing(r -> r.pinnedAt() == null, Comparator.naturalOrder())
+                .thenComparing(RoomRow::pinnedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(r -> r.last() == null, Comparator.naturalOrder())
+                .thenComparing(r -> r.last() == null ? null : r.last().getCreatedAt(), Comparator.nullsLast(Comparator.reverseOrder())));
+        return rows.stream().map(MessengerService::summarize).toList();
+    }
+
+    // 대화방 상단 고정 켜기/끄기. 전체 방은 늘 맨 위라 고정 대상이 아니다.
+    public void setPinned(Long roomId, Long userId, boolean pinned) {
+        ChatRoomMember membership = requireMembership(roomId, userId);
+        if (membership.getRoom().getType() == ChatRoomType.COMPANY) {
+            throw new IllegalArgumentException("공지 방은 항상 맨 위에 있어 고정할 수 없습니다.");
+        }
+        if (isBotRoom(membership.getRoom())) {
+            throw new IllegalArgumentException("STAR Bot 방은 항상 공지 아래에 있어 고정할 수 없습니다.");
+        }
+        membership.setPinned(pinned);
     }
 
     // 1:1 방을 찾거나 만든다. 상대는 직원·관리자여야 한다.
@@ -86,8 +128,19 @@ public class MessengerService {
         if (!isStaff(other)) {
             throw new IllegalArgumentException("직원·관리자와만 대화할 수 있습니다.");
         }
+        ChatRoom room = ensureDirectRoom(userId, otherUserId);
+        // 방은 있는데 내 참여 기록만 없는 경우(예: 계정이 지워졌다 같은 id 로 복구된 경우)에도 방을 또 만들지 않고 참여만 다시 잡는다
+        RoomRow row = memberRepository.findRoomRow(userId, room.getId()).orElseGet(() -> {
+            memberRepository.insertIgnore(room.getId(), userId, null);
+            return new RoomRow(room, other, null, 0L, 0L, null);
+        });
+        return summarize(row);
+    }
+
+    // 두 사람의 1:1 방을 찾거나 만든다 (둘 다 참여자로)
+    private ChatRoom ensureDirectRoom(Long userId, Long otherUserId) {
         String key = ChatRoom.directKeyOf(userId, otherUserId);
-        ChatRoom room = roomRepository.findByDirectKey(key).orElseGet(() -> {
+        return roomRepository.findByDirectKey(key).orElseGet(() -> {
             // 두 사람이 동시에 서로를 골라도 INSERT IGNORE 라 한 방만 생기고, 둘 다 그 방을 읽는다
             roomRepository.insertDirectIgnore(key);
             ChatRoom created = roomRepository.findByDirectKey(key).orElseThrow(() -> new IllegalStateException("대화방을 만들지 못했습니다."));
@@ -95,12 +148,43 @@ public class MessengerService {
             memberRepository.insertIgnore(created.getId(), otherUserId, null);
             return created;
         });
-        // 방은 있는데 내 참여 기록만 없는 경우(예: 계정이 지워졌다 같은 id 로 복구된 경우)에도 방을 또 만들지 않고 참여만 다시 잡는다
-        RoomRow row = memberRepository.findRoomRow(userId, room.getId()).orElseGet(() -> {
-            memberRepository.insertIgnore(room.getId(), userId, null);
-            return new RoomRow(room, other, null, 0L, 0L);
-        });
-        return summarize(row);
+    }
+
+    // STAR Bot 이 사용자에게 알림을 보낸다. 봇과의 1:1 방을 (없으면 만들어) 쓰고, 봇 쪽은 읽은 것으로 둔다.
+    // 봇 계정이 없으면(초기화 전) 조용히 건너뛴다 — 알림은 부가 기능이라 본 작업을 막지 않는다.
+    @Transactional
+    public void sendBotMessage(Long userId, String content) {
+        User bot = userRepository.findByUsername(BOT_USERNAME).orElse(null);
+        if (bot == null || bot.getId().equals(userId)) return;
+        ChatRoom room = ensureDirectRoom(bot.getId(), userId);
+        memberRepository.insertIgnore(room.getId(), userId, null);
+        ChatMessage message = messageRepository.save(new ChatMessage(room, bot, content));
+        memberRepository.findMembership(room.getId(), bot.getId()).ifPresent(m -> m.markReadUpTo(message.getId()));
+    }
+
+    // 봇 계정 id (없으면 null). 한 번 찾으면 기억한다
+    private Long botId() {
+        Long id = cachedBotId;
+        if (id == null) {
+            id = userRepository.findByUsername(BOT_USERNAME).map(User::getId).orElse(null);
+            cachedBotId = id;
+        }
+        return id;
+    }
+
+    private static boolean isBot(User user) {
+        return user != null && BOT_USERNAME.equals(user.getUsername());
+    }
+
+    // 봇과의 1:1 방인지 (direct_key 는 "작은id:큰id")
+    private boolean isBotRoom(ChatRoom room) {
+        if (room.getType() != ChatRoomType.DIRECT || room.getDirectKey() == null) return false;
+        Long botId = botId();
+        if (botId == null) return false;
+        for (String part : room.getDirectKey().split(":")) {
+            if (part.equals(String.valueOf(botId))) return true;
+        }
+        return false;
     }
 
     // 대화를 시작할 수 있는 상대: 나를 뺀 활성 직원·관리자, 이름순. 쿼리 한 번의 프로젝션.
@@ -115,7 +199,8 @@ public class MessengerService {
 
     // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 함께 갱신한다.
     // 쿼리: 참여 확인(1) + 메시지(1) + 읽은 위치가 바뀌었을 때만 UPDATE(1).
-    public List<ChatMessageResponse> listMessages(Long roomId, Long userId, Long afterId) {
+    // 함께 돌려주는 ETag 는 창 안 메시지의 (id, updatedAt) 요약이라 새 메시지·수정·삭제·공지 갱신 어느 것이든 값이 바뀐다.
+    public MessageWindow listMessages(Long roomId, Long userId, Long afterId) {
         ChatRoomMember membership = requireMembership(roomId, userId);
         List<ChatMessage> messages;
         if (afterId == null) {
@@ -130,19 +215,114 @@ public class MessengerService {
             // 새 메시지가 없어도 "여기까지 봤다"는 위치는 유지된다
             membership.markReadUpTo(afterId);
         }
-        return messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList();
+        return new MessageWindow(
+                messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList(),
+                etagOf(messages, userId));
+    }
+
+    private static String etagOf(List<ChatMessage> messages, Long viewerId) {
+        StringBuilder sb = new StringBuilder().append(viewerId).append(';');
+        for (ChatMessage m : messages) {
+            sb.append(m.getId()).append(':').append(m.getUpdatedAt()).append(';');
+        }
+        return DigestUtils.md5DigestAsHex(sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    // 내가 보낸 메시지 고치기. 보낸 지 EDIT_WINDOW 안에만 된다. 상대 화면은 다음 폴링에서 따라온다 (창의 ETag 가 바뀌어 200 으로 새 창을 받는다).
+    public ChatMessageResponse editMessage(Long messageId, Long userId, String content) {
+        ChatMessage message = requireChangeable(messageId, userId, false);
+        if (message.getCreatedAt().plus(EDIT_WINDOW).isBefore(LocalDateTime.now())) {
+            throw new IllegalArgumentException("보낸 지 " + EDIT_WINDOW.toMinutes() + "분이 지난 메시지는 고칠 수 없습니다.");
+        }
+        message.edit(content.strip());
+        return ChatMessageResponse.from(message, userId);
+    }
+
+    // 메시지 삭제(소프트). 본인 메시지는 누구나, 관리자는 어느 방의 어떤 메시지든 지울 수 있다.
+    // 행은 남기고 본문을 안내 문구로 바꾸며, 첨부 파일은 저장소에서 지운다.
+    // 파일 삭제가 실패해도 메시지 삭제는 되돌리지 않는다 (고아 파일이 남는 쪽이 삭제가 안 되는 쪽보다 낫다).
+    public ChatMessageResponse deleteMessage(Long messageId, Long userId, boolean admin) {
+        ChatMessage message = requireChangeable(messageId, userId, admin);
+        String storedUrl = message.getAttachmentStoredUrl();
+        message.softDelete();
+        if (storedUrl != null) {
+            try {
+                fileStorageService.delete(storedUrl);
+            } catch (RuntimeException e) {
+                log.warn("채팅 첨부 파일 삭제 실패: messageId={}, url={}", messageId, storedUrl, e);
+            }
+        }
+        return ChatMessageResponse.from(message, userId);
+    }
+
+    // 수정은 보낸 사람 본인만, 삭제는 본인 또는 관리자(adminAllowed). 공지 알림 카드는 공지 글 쪽에서, 이미 삭제된 것은 다시 손댈 수 없다.
+    private ChatMessage requireChangeable(Long messageId, Long userId, boolean adminAllowed) {
+        ChatMessage message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new EntityNotFoundException("메시지를 찾을 수 없습니다."));
+        if (!adminAllowed && !userId.equals(message.senderIdOrNull())) {
+            throw new AccessDeniedException("내가 보낸 메시지만 수정·삭제할 수 있습니다.");
+        }
+        if (message.getNoticePostId() != null) {
+            throw new IllegalArgumentException("공지 알림은 공지 글에서 수정·삭제해주세요.");
+        }
+        if (message.isDeleted()) {
+            throw new IllegalArgumentException("이미 삭제된 메시지입니다.");
+        }
+        return message;
     }
 
     public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content) {
         ChatRoomMember membership = requireMembership(roomId, userId);
-        // 전체 방은 공지용이라 관리자만 글을 쓴다. 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
+        // 전체(공지) 방은 관리자만 글을 쓴다. 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
         if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
-            throw new AccessDeniedException("전체 방에는 관리자만 글을 쓸 수 있습니다.");
+            throw new AccessDeniedException("공지 방에는 관리자만 글을 쓸 수 있습니다.");
+        }
+        if (isBotRoom(membership.getRoom())) {
+            throw new AccessDeniedException("STAR Bot 알림 방에는 글을 쓸 수 없습니다.");
         }
         // 참여 기록에 사용자가 함께 실려 오므로 보낸 사람을 다시 읽지 않는다
         ChatMessage message = messageRepository.save(new ChatMessage(membership.getRoom(), membership.getUser(), content.strip()));
         membership.markReadUpTo(message.getId());
         return ChatMessageResponse.from(message, userId);
+    }
+
+    // 파일이 붙은 메시지. 글(content)은 없어도 된다. 게시글·문의 첨부와 같은 정책(20MB, 허용 확장자)·저장소를 쓴다.
+    public ChatMessageResponse sendAttachment(Long roomId, Long userId, boolean admin, MultipartFile file, String content) {
+        ChatRoomMember membership = requireMembership(roomId, userId);
+        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
+            throw new AccessDeniedException("공지 방에는 관리자만 글을 쓸 수 있습니다.");
+        }
+        if (isBotRoom(membership.getRoom())) {
+            throw new AccessDeniedException("STAR Bot 알림 방에는 글을 쓸 수 없습니다.");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("보낼 파일을 선택해주세요.");
+        }
+        if (content != null && content.strip().length() > ChatMessage.MAX_LENGTH) {
+            throw new IllegalArgumentException("메시지는 " + ChatMessage.MAX_LENGTH + "자 이내여야 합니다.");
+        }
+        AttachmentPolicy.validate(file);
+        String filename = StringUtils.cleanPath(file.getOriginalFilename() == null ? "file" : file.getOriginalFilename());
+        String storedUrl = fileStorageService.store(file);
+        ChatMessage message = messageRepository.save(ChatMessage.withAttachment(
+                membership.getRoom(), membership.getUser(), content, filename, storedUrl, file.getSize(),
+                file.getContentType() == null ? "application/octet-stream" : file.getContentType()));
+        membership.markReadUpTo(message.getId());
+        return ChatMessageResponse.from(message, userId);
+    }
+
+    // 파일 다운로드는 그 방의 참여자만. 전체 방은 직원이면 누구나(자동 참여).
+    public ChatAttachmentDownload downloadAttachment(Long messageId, Long userId) {
+        ChatMessage message = messageRepository.findById(messageId)
+                .orElseThrow(() -> new EntityNotFoundException("메시지를 찾을 수 없습니다."));
+        if (!message.hasAttachment()) {
+            throw new EntityNotFoundException("첨부파일이 없는 메시지입니다.");
+        }
+        requireMembership(message.getRoom().getId(), userId);
+        return new ChatAttachmentDownload(
+                fileStorageService.load(message.getAttachmentStoredUrl()),
+                message.getAttachmentFilename(),
+                message.getAttachmentContentType());
     }
 
     // 공지사항이 게시되면 전체 방에 알림 메시지를 올린다. 작성자 본인은 읽은 것으로 두고, 다른 직원에게는
@@ -234,7 +414,9 @@ public class MessengerService {
                 last != null ? last.getSenderName() : null,
                 last != null ? last.getCreatedAt() : null,
                 row.unreadCount() == null ? 0L : row.unreadCount(),
-                row.unreadNoticeCount() == null ? 0L : row.unreadNoticeCount());
+                row.unreadNoticeCount() == null ? 0L : row.unreadNoticeCount(),
+                row.pinnedAt() != null,
+                isBot(other));
     }
 
     private boolean isStaff(User user) {

@@ -1,5 +1,6 @@
 package com.company.cms.common.config;
 
+import com.company.cms.domain.messenger.service.MessengerService;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserRole;
@@ -39,8 +40,23 @@ public class DataInitializer implements CommandLineRunner {
                 .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_MEMBER").description("회원").build()));
         roleRepository.findByRoleName("ROLE_EMPLOYEE")
                 .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
+        // 팀장: 직원 권한에 더해 같은 부서 직원의 휴가를 1차 승인한다 (계정 관리에서 부여)
+        roleRepository.findByRoleName("ROLE_MANAGER")
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_MANAGER").description("팀장").build()));
         Role adminRole = roleRepository.findByRoleName("ROLE_ADMIN")
                 .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_ADMIN").description("관리자").build()));
+
+        // STAR Bot: 휴가 신청·승인 같은 알림을 사내 채팅 1:1 방으로 보내는 시스템 계정.
+        // 역할이 없어 로그인·목록에 나오지 않고, 비밀번호도 무작위라 아무도 쓸 수 없다.
+        if (!userRepository.existsByUsername(MessengerService.BOT_USERNAME)) {
+            userRepository.save(User.builder()
+                    .username(MessengerService.BOT_USERNAME)
+                    .passwordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()))
+                    .fullName(MessengerService.BOT_NAME)
+                    .email(MessengerService.BOT_USERNAME + "@local.dev")
+                    .build());
+            log.info("STAR Bot 계정을 만들었습니다.");
+        }
 
         if (!userRepository.existsByUsername(bootstrapUsername)) {
             User admin = User.builder()

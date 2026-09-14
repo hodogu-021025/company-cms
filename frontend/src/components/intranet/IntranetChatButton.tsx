@@ -5,8 +5,10 @@ import { isAdmin, isEmployee } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
+import { useTheme } from "../../theme/ThemeContext";
 import { usePoll } from "../../lib/usePoll";
 import { chatAlertSound } from "./chatAlertSound";
+import { getChatSettings } from "./chatSettings";
 import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel, UnreadBadge } from "./IntranetChatPanel";
 
@@ -60,8 +62,11 @@ function readSavedTop(): number {
 // 안 읽은 수가 늘어나면(새 공지·새 메시지) 알림음을 울린다.
 export function IntranetChatButton() {
   const { user, loading } = useAuth();
+  const { theme } = useTheme();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  // 닫을 때 바로 없애지 않고 닫힘 애니메이션이 끝날 때까지 패널을 남겨 둔다
+  const [closing, setClosing] = useState(false);
   // 안 읽은 메시지 수(버튼 배지). 닫혀 있을 때는 주기적으로 물어보고, 열려 있을 때는 패널이 알려 준다.
   const [unread, setUnread] = useState<UnreadCounts>(NO_UNREAD);
   const active = !loading && isEmployee(user) && isIntranetPath(pathname);
@@ -83,7 +88,9 @@ export function IntranetChatButton() {
     lastUnreadRef.current = { userId, counts };
     setUnread(counts);
     if (previous !== null && previous.userId === userId && (counts.notices > previous.counts.notices || counts.messages > previous.counts.messages)) {
-      chatAlertSound.play();
+      // 설정에서 알림음을 껐으면 배지만 갱신한다
+      const { sound, volume } = getChatSettings();
+      if (sound) chatAlertSound.play(volume);
     }
   }
   // 탭이 숨겨져 있으면 쉬고, 다시 보이면 바로 한 번 읽는다 (usePoll)
@@ -102,6 +109,13 @@ export function IntranetChatButton() {
   const [dragging, setDragging] = useState(false);
   // 드래그 시작 시점의 포인터 y 와 버튼 top. moved 가 true 면 뒤따르는 click 은 무시한다.
   const dragRef = useRef<{ pointerId: number; startY: number; startTop: number; moved: boolean } | null>(null);
+
+  // 닫힘 애니메이션 이벤트가 오지 않는 환경(동작 줄이기 등)에서도 패널이 남지 않게 한다
+  useEffect(() => {
+    if (!closing) return;
+    const timer = window.setTimeout(() => setClosing(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
 
   // 창 크기가 줄어 버튼이 화면 밖으로 나가지 않게 한다
   useEffect(() => {
@@ -153,7 +167,13 @@ export function IntranetChatButton() {
     const drag = dragRef.current;
     dragRef.current = null;
     if (drag?.moved) return; // 끌어다 놓은 것이지 누른 게 아니다
-    setOpen((v) => !v);
+    if (open) {
+      setOpen(false);
+      setClosing(true);
+    } else {
+      setClosing(false);
+      setOpen(true);
+    }
   }
 
   // 패널은 버튼 바로 아래에, 아래 공간이 모자라면 버튼 위에 연다
@@ -203,7 +223,8 @@ export function IntranetChatButton() {
           userSelect: "none",
         }}
       >
-        <img src={chatIcon} alt="" width={40} height={40} style={{ display: "block" }} draggable={false} />
+        {/* 검은 선 아이콘이라 다크 모드에서는 색을 반전해 보이게 한다 (헤더 로고와 같은 방식) */}
+        <img src={chatIcon} alt="" width={40} height={40} style={{ display: "block", filter: theme === "dark" ? "invert(1)" : "none" }} draggable={false} />
         {/* 왼쪽 위 빨강: 안 읽은 공지 알림, 오른쪽 위 파랑: 안 읽은 일반 메시지 */}
         {unread.notices > 0 && !open && (
           <span style={{ position: "absolute", top: -2, left: -2 }} aria-label={`안 읽은 공지 ${unread.notices}건`}>
@@ -217,10 +238,14 @@ export function IntranetChatButton() {
         )}
       </button>
 
-      {open && (
+      {(open || closing) && (
         <section
-          className="intranet-chat-panel"
+          className={`intranet-chat-panel${closing ? " is-closing" : ""}`}
           aria-label="사내 채팅"
+          aria-hidden={closing}
+          onAnimationEnd={(e) => {
+            if (closing && e.animationName === "intranet-chat-out") setClosing(false);
+          }}
           style={{
             position: "fixed",
             ...panelStyle,
@@ -237,6 +262,7 @@ export function IntranetChatButton() {
             backgroundColor: "var(--color-surface)",
             boxShadow: "0 16px 40px rgba(0, 0, 0, 0.16)",
             overflow: "hidden",
+            pointerEvents: closing ? "none" : "auto",
           }}
         >
           <IntranetChatPanel onUnreadChange={applyUnread} admin={isAdmin(user)} />

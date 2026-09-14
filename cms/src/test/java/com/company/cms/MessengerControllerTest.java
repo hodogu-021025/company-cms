@@ -22,13 +22,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -76,6 +82,12 @@ class MessengerControllerTest {
     void tearDown() {
         // 1:1 방을 지우면 참여자·메시지는 FK CASCADE 로 함께 지워진다. 전체 방 참여 기록은 계정 삭제 때 CASCADE.
         roomRepository.findByDirectKey(ChatRoom.directKeyOf(employeeA.getId(), employeeB.getId())).ifPresent(roomRepository::delete);
+        // 목록을 열면 자동으로 생기는 STAR Bot 방도 지운다
+        userRepository.findByUsername(com.company.cms.domain.messenger.service.MessengerService.BOT_USERNAME).ifPresent(bot -> {
+            for (User u : new User[] {member, employeeA, employeeB, admin}) {
+                roomRepository.findByDirectKey(ChatRoom.directKeyOf(bot.getId(), u.getId())).ifPresent(roomRepository::delete);
+            }
+        });
         deleteUser(member);
         deleteUser(employeeA);
         deleteUser(employeeB);
@@ -91,7 +103,9 @@ class MessengerControllerTest {
         mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].type").value("COMPANY"))
-                .andExpect(jsonPath("$[0].name").value("전체"));
+                .andExpect(jsonPath("$[0].name").value("공지"))
+                .andExpect(jsonPath("$[1].name").value("STAR Bot"))
+                .andExpect(jsonPath("$[1].bot").value(true));
 
         // 대화 상대 목록에는 나는 빠지고 동료는 있고 회원은 없다
         mockMvc.perform(get("/api/intranet/chat/users").header("Authorization", "Bearer " + tokenA))
@@ -263,6 +277,87 @@ class MessengerControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void 파일을_붙여_보내면_참여자만_받을_수_있고_허용되지_않는_확장자는_거절한다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        String adminToken = login(admin.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+
+        // A 가 사진을 글과 함께 보낸다
+        byte[] png = new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 1, 2, 3};
+        MvcResult sent = mockMvc.perform(multipart("/api/intranet/chat/rooms/" + roomId + "/attachments")
+                        .file(new MockMultipartFile("file", "회의록.png", "image/png", png))
+                        .param("content", "  어제 회의록  ")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value("어제 회의록"))
+                .andExpect(jsonPath("$.attachment.filename").value("회의록.png"))
+                .andExpect(jsonPath("$.attachment.size").value(png.length))
+                .andExpect(jsonPath("$.attachment.contentType").value("image/png"))
+                .andReturn();
+        long messageId = objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+
+        // 글 없이 파일만 보내면 본문이 "📎 파일명" 이 되어 방 목록 미리보기에 보인다
+        mockMvc.perform(multipart("/api/intranet/chat/rooms/" + roomId + "/attachments")
+                        .file(new MockMultipartFile("file", "표.xlsx", "application/vnd.ms-excel", new byte[] {1}))
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.content").value("📎 표.xlsx"));
+
+        // 상대(B)는 목록에서 첨부를 보고 내려받을 수 있다
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$[?(@.id == %d)].attachment.downloadUrl".formatted(messageId)).value("/api/intranet/chat/attachments/" + messageId + "/download"));
+        MvcResult downloaded = mockMvc.perform(get("/api/intranet/chat/attachments/" + messageId + "/download").header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"))
+                .andReturn();
+        org.junit.jupiter.api.Assertions.assertArrayEquals(png, downloaded.getResponse().getContentAsByteArray());
+
+        // 그 방에 없는 관리자는 받을 수 없다 (1:1 방은 참여자만)
+        mockMvc.perform(get("/api/intranet/chat/attachments/" + messageId + "/download").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        // 허용되지 않는 확장자는 400
+        mockMvc.perform(multipart("/api/intranet/chat/rooms/" + roomId + "/attachments")
+                        .file(new MockMultipartFile("file", "memo.txt", "text/plain", new byte[] {1}))
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 대화방을_상단_고정하면_전체_방_다음에_오고_해제하면_원래_순서로_돌아간다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.id == %d)].pinned".formatted(roomId)).value(false));
+
+        mockMvc.perform(post("/api/intranet/chat/rooms/" + roomId + "/pin").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[0].type").value("COMPANY"))
+                .andExpect(jsonPath("$[1].bot").value(true))
+                .andExpect(jsonPath("$[2].id").value(roomId))
+                .andExpect(jsonPath("$[2].pinned").value(true));
+
+        // 상대(B)에게는 고정이 아니다 (참여자별 설정)
+        String tokenB = login(employeeB.getUsername());
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$[?(@.id == %d)].pinned".formatted(roomId)).value(false));
+
+        // 전체 방은 고정할 수 없다
+        MvcResult rooms = mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA)).andReturn();
+        long companyId = objectMapper.readTree(rooms.getResponse().getContentAsString()).get(0).get("id").asLong();
+        mockMvc.perform(post("/api/intranet/chat/rooms/" + companyId + "/pin").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/intranet/chat/rooms/" + roomId + "/pin").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.id == %d)].pinned".formatted(roomId)).value(false));
+    }
+
     private long openDirect(String token, Long otherId) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/intranet/chat/rooms/direct")
                         .header("Authorization", "Bearer " + token)
@@ -305,6 +400,89 @@ class MessengerControllerTest {
         } finally {
             messageRepository.deleteById(messageId);
         }
+    }
+
+    @Test
+    void 내_메시지는_수정_삭제하고_관리자는_모든_메시지를_삭제하며_폴링은_바뀐_게_없으면_304로_답한다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        String messagesPath = "/api/intranet/chat/rooms/" + roomId + "/messages";
+
+        MvcResult sent = mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"오늘 3시 회의\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long messageId = objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+
+        // 첫 조회는 200 + ETag. 같은 ETag 로 다시 물으면 본문 없이 304
+        MvcResult first = mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(header().exists("ETag"))
+                .andExpect(jsonPath("$[?(@.id == %d)].editedAt".formatted(messageId)).value(org.hamcrest.Matchers.contains((Object) null)))
+                .andExpect(jsonPath("$[?(@.id == %d)].deleted".formatted(messageId)).value(false))
+                .andReturn();
+        String etag = first.getResponse().getHeader("ETag");
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB).header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(content().string(""));
+
+        // 남의 메시지는 고칠 수 없다
+        mockMvc.perform(patch("/api/intranet/chat/messages/" + messageId)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"남이 고침\"}"))
+                .andExpect(status().isForbidden());
+
+        // 본인은 고칠 수 있고, 고치면 상대의 옛 ETag 는 더 이상 맞지 않아 새 창(200)을 받는다
+        mockMvc.perform(patch("/api/intranet/chat/messages/" + messageId)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"  오늘 4시 회의  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value("오늘 4시 회의"))
+                .andExpect(jsonPath("$.editedAt").isNotEmpty())
+                .andExpect(jsonPath("$.deleted").value(false));
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB).header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].content".formatted(messageId)).value("오늘 4시 회의"));
+
+        // 삭제는 행을 남기고 본문만 안내 문구로 바꾼다. 상대도 그렇게 본다. 지운 뒤에는 다시 손댈 수 없다
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + messageId).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + messageId).header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(true))
+                .andExpect(jsonPath("$.content").value("삭제된 메시지입니다"))
+                .andExpect(jsonPath("$.attachment").isEmpty());
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$[?(@.id == %d)].deleted".formatted(messageId)).value(true));
+        mockMvc.perform(patch("/api/intranet/chat/messages/" + messageId)
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"다시\"}"))
+                .andExpect(status().isBadRequest());
+        org.junit.jupiter.api.Assertions.assertTrue(messageRepository.findById(messageId).isPresent(), "소프트 삭제라 행은 남는다");
+
+        // 관리자는 (그 방의 참여자가 아니어도) 누구의 메시지든 지울 수 있다. 고치는 것은 여전히 본인만
+        String adminToken = login(admin.getUsername());
+        MvcResult second = mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"B 의 글\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long secondId = objectMapper.readTree(second.getResponse().getContentAsString()).get("id").asLong();
+        mockMvc.perform(patch("/api/intranet/chat/messages/" + secondId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"관리자가 고침\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + secondId).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(true));
     }
 
     private String login(String username) throws Exception {

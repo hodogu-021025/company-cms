@@ -17,6 +17,10 @@ public record ChatRoomSummary(
         String lastSenderName,
         LocalDateTime lastMessageAt,
         long unreadCount,
-        long unreadNoticeCount
+        long unreadNoticeCount,
+        // 내가 목록 위쪽에 고정한 방인지
+        boolean pinned,
+        // 상대가 STAR Bot(알림 봇)인 1:1 방. 읽기 전용이고 접속 표시가 없다
+        boolean bot
 ) {
 }

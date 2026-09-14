@@ -23,7 +23,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 
-    // 내가 참여한 모든 방의 안 읽은 메시지를 일반/공지로 나눠 센다 (채팅 버튼의 두 배지). 방 목록 자체는
+    // 내가 참여한 모든 방의 안 읽은 메시지를 일반/공지로 나눠 센다 (채팅 버튼의 두 배지). 읽기 전에 삭제된 메시지는 빼고 센다. 방 목록 자체는
     // ChatRoomMemberRepository.findRoomRows 가 한 번에 만든다.
     @Query("""
         SELECT new com.company.cms.domain.messenger.dto.UnreadCounts(
@@ -32,6 +32,7 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
         FROM ChatMessage m, ChatRoomMember cm
         WHERE cm.id.roomId = m.room.id AND cm.id.userId = :userId
           AND (cm.lastReadMessageId IS NULL OR m.id > cm.lastReadMessageId)
+          AND m.deletedAt IS NULL
         """)
     UnreadCounts countUnread(@Param("userId") Long userId);
 

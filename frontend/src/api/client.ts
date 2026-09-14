@@ -80,26 +80,49 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
   return response;
 }
 
+async function toApiError(response: Response): Promise<ApiError> {
+  let message = `요청이 실패했습니다. (${response.status})`;
+  try {
+    const body = (await response.json()) as ApiErrorBody;
+    if (body.message) {
+      message = body.message;
+    }
+  } catch {
+    // 본문이 없거나 JSON이 아닌 응답(예: 500 에러 페이지)은 기본 메시지를 사용
+  }
+  return new ApiError(message, response.status);
+}
+
 export async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await apiFetch(path, options);
 
   if (!response.ok) {
-    let message = `요청이 실패했습니다. (${response.status})`;
-    try {
-      const body = (await response.json()) as ApiErrorBody;
-      if (body.message) {
-        message = body.message;
-      }
-    } catch {
-      // 본문이 없거나 JSON이 아닌 응답(예: 500 에러 페이지)은 기본 메시지를 사용
-    }
-    throw new ApiError(message, response.status);
+    throw await toApiError(response);
   }
 
   if (response.status === 204) {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+export interface ConditionalResult<T> {
+  body: T;
+  // 서버가 준 ETag. 다음 조건부 요청에 그대로 되돌려 준다
+  etag: string | null;
+}
+
+// 조건부 GET (폴링용). 지난 응답의 ETag 를 If-None-Match 로 보내고, 서버가 "바뀐 게 없다"(304)고 하면 null 을 돌려준다.
+// 브라우저 캐시에 맡기지 않고 직접 하는 이유: 인증 응답에는 no-store 가 붙어 브라우저가 저장하지 않기 때문이다.
+export async function apiJsonIfChanged<T>(path: string, etag: string | null): Promise<ConditionalResult<T> | null> {
+  const response = await apiFetch(path, etag ? { headers: { "If-None-Match": etag } } : {});
+  if (response.status === 304) {
+    return null;
+  }
+  if (!response.ok) {
+    throw await toApiError(response);
+  }
+  return { body: (await response.json()) as T, etag: response.headers.get("ETag") };
 }
 
 // <a href>로 바로 못 거는 이유: 접근 토큰을 쿠키가 아니라 메모리(Authorization 헤더)로만 들고 있어서,

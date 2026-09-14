@@ -30,12 +30,13 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     // 방 목록 전체를 쿼리 한 번으로: 내 참여 방마다 (방, 1:1 상대, 마지막 메시지, 안 읽은 수).
     //  - 상대: 1:1 방의 나 아닌 참여자 (전체 방은 조건에서 빠져 null)
     //  - 마지막 메시지: 방의 최대 id 메시지
-    //  - 안 읽은 수: 내 lastReadMessageId 뒤의 메시지 수 (읽은 적 없으면 전부)
+    //  - 안 읽은 수: 내 lastReadMessageId 뒤의 메시지 수 (읽은 적 없으면 전부, 삭제된 메시지는 제외)
     // DB 가 원격이라 왕복 한 번이 100ms 를 넘으므로, 방 수와 무관하게 왕복 한 번으로 끝내는 것이 요점이다.
     String ROOM_ROWS = """
         SELECT new com.company.cms.domain.messenger.dto.RoomRow(r, ou, lm,
-            (SELECT COUNT(c) FROM ChatMessage c WHERE c.room = r AND c.id > COALESCE(cm.lastReadMessageId, 0)),
-            (SELECT COUNT(n) FROM ChatMessage n WHERE n.room = r AND n.id > COALESCE(cm.lastReadMessageId, 0) AND n.noticePostId IS NOT NULL))
+            (SELECT COUNT(c) FROM ChatMessage c WHERE c.room = r AND c.id > COALESCE(cm.lastReadMessageId, 0) AND c.deletedAt IS NULL),
+            (SELECT COUNT(n) FROM ChatMessage n WHERE n.room = r AND n.id > COALESCE(cm.lastReadMessageId, 0) AND n.noticePostId IS NOT NULL AND n.deletedAt IS NULL),
+            cm.pinnedAt)
         FROM ChatRoomMember cm
         JOIN cm.room r
         LEFT JOIN ChatRoomMember om ON om.room = r AND om.id.userId <> :userId AND r.type = com.company.cms.domain.messenger.entity.ChatRoomType.DIRECT

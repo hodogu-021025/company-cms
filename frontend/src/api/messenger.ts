@@ -1,4 +1,4 @@
-import { apiJson } from "./client";
+import { apiJson, apiJsonIfChanged } from "./client";
 
 // 사내 채팅 API (/api/intranet/chat, 직원 이상). 실시간 연결 대신 화면이 몇 초마다 새 메시지를 물어본다(폴링).
 export type ChatRoomType = "COMPANY" | "DIRECT";
@@ -18,6 +18,10 @@ export interface ChatRoomSummary {
   unreadCount: number;
   // unreadCount 가운데 공지 알림의 수 (버튼 배지를 일반/공지로 나눠 그릴 때)
   unreadNoticeCount: number;
+  // 내가 목록 위쪽에 고정한 방인지 (서버 저장 — 어느 기기에서나 같다). 서버가 고정 순서까지 정렬해 준다
+  pinned: boolean;
+  // 상대가 STAR Bot(알림 봇)인 방. 읽기 전용이고 접속 표시 대신 "알림 봇" 을 보여준다
+  bot: boolean;
 }
 
 // 안 읽은 수를 일반 메시지와 공지 알림으로 나눈 것 (채팅 버튼의 두 배지)
@@ -32,6 +36,14 @@ export function unreadCountsOf(rooms: ChatRoomSummary[]): UnreadCounts {
   return { messages: total - notices, notices };
 }
 
+// 메시지에 붙은 파일 하나. 다운로드는 인증이 필요한 API 경로라 <a href> 로 바로 못 받고 fetchBlob 을 거친다
+export interface ChatAttachment {
+  filename: string;
+  size: number;
+  contentType: string;
+  downloadUrl: string;
+}
+
 export interface ChatMessage {
   id: number;
   roomId: number;
@@ -43,6 +55,22 @@ export interface ChatMessage {
   // 공지 알림 메시지면 공지 글 id 와 요약 (제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다)
   noticePostId: number | null;
   noticeSummary: string | null;
+  // 붙은 파일 (없으면 null)
+  attachment: ChatAttachment | null;
+  // 보낸 사람이 고친 시각 (안 고쳤으면 null). 있으면 시간 옆에 "수정됨"
+  editedAt: string | null;
+  // 소프트 삭제된 메시지. 본문 대신 "삭제된 메시지입니다" 를 그리고 메뉴·첨부가 없다
+  deleted: boolean;
+}
+
+export function isImageAttachment(attachment: ChatAttachment): boolean {
+  return attachment.contentType.startsWith("image/");
+}
+
+// 파일만 보낼 때 서버가 본문에 넣는 "📎 파일명" 은 화면에서 따로 적지 않는다 (파일 칩에 이름이 이미 있다)
+export function attachmentCaption(message: ChatMessage): string | null {
+  if (!message.attachment) return message.content;
+  return message.content === `📎 ${message.attachment.filename}` ? null : message.content;
 }
 
 export interface ChatUser {
@@ -63,18 +91,58 @@ export function openDirectRoom(userId: number): Promise<ChatRoomSummary> {
   return apiJson<ChatRoomSummary>("/intranet/chat/rooms/direct", { method: "POST", body: JSON.stringify({ userId }) });
 }
 
+// 대화방 상단 고정 켜기/끄기 (참여자별 설정, 서버 저장)
+export function setRoomPinned(roomId: number, pinned: boolean): Promise<void> {
+  return apiJson<void>(`/intranet/chat/rooms/${roomId}/pin`, { method: pinned ? "POST" : "DELETE" });
+}
+
 export function fetchChatUsers(): Promise<ChatUser[]> {
   return apiJson<ChatUser[]>("/intranet/chat/users");
 }
 
 // after 를 주면 그 id 뒤에 온 메시지만(폴링), 없으면 최근 메시지
-export function fetchMessages(roomId: number, after?: number): Promise<ChatMessage[]> {
-  const query = after === undefined ? "" : `?after=${after}`;
-  return apiJson<ChatMessage[]>(`/intranet/chat/rooms/${roomId}/messages${query}`);
+// 방마다 마지막으로 받은 메시지 창의 ETag. 다음 폴링에 If-None-Match 로 보내면 바뀐 게 없을 때 서버가 본문 없이 304 로 답하고,
+// 그때는 null 을 돌려준다(화면을 그대로 두면 된다). 로그아웃 등으로 채팅 캐시를 비울 때 함께 비운다.
+const messageEtags = new Map<number, string>();
+
+// 메시지 수정은 보낸 지 5분 안에만 (서버도 같은 기준으로 거절한다). 삭제는 제한 없음
+export const EDIT_WINDOW_MS = 5 * 60 * 1000;
+
+export function canEditMessage(message: ChatMessage, now = Date.now()): boolean {
+  return message.mine && !message.deleted && message.noticePostId === null && now - new Date(message.createdAt).getTime() < EDIT_WINDOW_MS;
+}
+
+export function clearMessageEtags() {
+  messageEtags.clear();
+}
+
+export async function fetchMessages(roomId: number): Promise<ChatMessage[] | null> {
+  const result = await apiJsonIfChanged<ChatMessage[]>(`/intranet/chat/rooms/${roomId}/messages`, messageEtags.get(roomId) ?? null);
+  if (result === null) return null;
+  if (result.etag) messageEtags.set(roomId, result.etag);
+  else messageEtags.delete(roomId);
+  return result.body;
+}
+
+// 내가 보낸 메시지 고치기 / 지우기. 서버가 바뀐 메시지를 돌려준다 (삭제는 deleted=true 인 자리표시 메시지)
+export function editMessage(messageId: number, content: string): Promise<ChatMessage> {
+  return apiJson<ChatMessage>(`/intranet/chat/messages/${messageId}`, { method: "PATCH", body: JSON.stringify({ content }) });
+}
+
+export function deleteMessage(messageId: number): Promise<ChatMessage> {
+  return apiJson<ChatMessage>(`/intranet/chat/messages/${messageId}`, { method: "DELETE" });
 }
 
 export function sendMessage(roomId: number, content: string): Promise<ChatMessage> {
   return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ content }) });
+}
+
+// 파일을 붙여 보낸다. content 는 함께 적는 글로, 비워도 된다.
+export function sendAttachment(roomId: number, file: File, content: string): Promise<ChatMessage> {
+  const form = new FormData();
+  form.append("file", file);
+  if (content.trim()) form.append("content", content.trim());
+  return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/attachments`, { method: "POST", body: form });
 }
 
 // 화면에 있는 메시지 목록에 서버가 준 최근 창(latest)을 겹쳐 맞춘다. 창 범위(창의 첫 id 이후)에 있는 것은
@@ -90,7 +158,10 @@ export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[])
 }
 
 export function sameMessages(a: ChatMessage[], b: ChatMessage[]): boolean {
-  return a.length === b.length && a.every((m, i) => m.id === b[i].id && m.content === b[i].content && m.noticeSummary === b[i].noticeSummary);
+  return (
+    a.length === b.length &&
+    a.every((m, i) => m.id === b[i].id && m.content === b[i].content && m.noticeSummary === b[i].noticeSummary && m.editedAt === b[i].editedAt && m.deleted === b[i].deleted)
+  );
 }
 
 // 방 목록도 같은 이유로 바뀐 게 없으면 기존 배열을 유지한다
@@ -107,7 +178,8 @@ export function sameRooms(a: ChatRoomSummary[], b: ChatRoomSummary[]): boolean {
         r.lastSenderName === o.lastSenderName &&
         r.lastMessageAt === o.lastMessageAt &&
         r.otherOnline === o.otherOnline &&
-        r.otherLastSeenAt === o.otherLastSeenAt
+        r.otherLastSeenAt === o.otherLastSeenAt &&
+        r.pinned === o.pinned
       );
     })
   );

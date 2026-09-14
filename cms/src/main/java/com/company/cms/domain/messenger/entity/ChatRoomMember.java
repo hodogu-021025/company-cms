@@ -47,6 +47,19 @@ public class ChatRoomMember {
     @Column(name = "joined_at", nullable = false, updatable = false)
     private LocalDateTime joinedAt;
 
+    // 목록 위쪽에 고정한 시각(고정한 순서). 안 고정했으면 null
+    @Column(name = "pinned_at")
+    private LocalDateTime pinnedAt;
+
+    public boolean isPinned() {
+        return pinnedAt != null;
+    }
+
+    public void setPinned(boolean pinned) {
+        if (pinned && pinnedAt == null) pinnedAt = LocalDateTime.now();
+        if (!pinned) pinnedAt = null;
+    }
+
     // 읽은 위치는 앞으로만 간다 (오래된 화면에서 온 갱신이 최신 위치를 되돌리지 않게)
     public void markReadUpTo(Long messageId) {
         if (messageId != null && (lastReadMessageId == null || messageId > lastReadMessageId)) {

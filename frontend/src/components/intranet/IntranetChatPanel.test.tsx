@@ -1,10 +1,16 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage, ChatRoomSummary, UnreadCounts } from "../../api/messenger";
 
 vi.mock("../LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
+// 사진 첨부는 인증을 붙여 blob 으로 받는다. 테스트에서는 가짜 blob 을 돌려주고 object URL 만 흉내 낸다
+const client = vi.hoisted(() => ({ fetchBlob: vi.fn(), downloadFile: vi.fn() }));
+vi.mock("../../api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/client")>();
+  return { ...actual, fetchBlob: client.fetchBlob, downloadFile: client.downloadFile };
+});
 
 const api = vi.hoisted(() => ({
   fetchRooms: vi.fn(),
@@ -12,6 +18,10 @@ const api = vi.hoisted(() => ({
   fetchChatUsers: vi.fn(),
   fetchMessages: vi.fn(),
   sendMessage: vi.fn(),
+  editMessage: vi.fn(),
+  deleteMessage: vi.fn(),
+  sendAttachment: vi.fn(),
+  setRoomPinned: vi.fn(),
   fetchUnreadCounts: vi.fn(),
 }));
 vi.mock("../../api/messenger", async (importOriginal) => {
@@ -22,19 +32,19 @@ vi.mock("../../api/messenger", async (importOriginal) => {
 import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel } from "./IntranetChatPanel";
 
-const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "전체", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1 };
-const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0 };
+const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1, pinned: false, bot: false };
+const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0, pinned: false, bot: false };
 
 function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
-  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary };
+  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary, attachment: null, editedAt: null, deleted: false };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
 // 기존 검사는 관리자 기준(전체 방에도 쓸 수 있다). 직원 화면은 admin=false 로 따로 본다
-function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void, admin = true) {
+function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void, admin = true, messagesPollMs = 1e9) {
   return render(
     <MemoryRouter>
-      <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={1e9} onUnreadChange={onUnreadChange} admin={admin} />
+      <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={messagesPollMs} onUnreadChange={onUnreadChange} admin={admin} />
     </MemoryRouter>,
   );
 }
@@ -58,7 +68,7 @@ describe("IntranetChatPanel", () => {
     renderPanel(onUnread);
     // 목록이 오기 전에는 글자 대신 로딩 아이콘
     expect(screen.getByRole("status", { name: "불러오는 중" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "김직원 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByText("박팀장: 회의 10시")).toBeInTheDocument();
     expect(screen.getByText("아직 대화가 없습니다")).toBeInTheDocument();
@@ -67,7 +77,7 @@ describe("IntranetChatPanel", () => {
 
   it("다시 열면 지난번 목록·메시지를 먼저 그리고 서버 값으로 바꾼다 (로딩 아이콘 없이)", async () => {
     const first = renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     await screen.findByText("회의 10시");
     first.unmount();
 
@@ -76,8 +86,8 @@ describe("IntranetChatPanel", () => {
     api.fetchMessages.mockReturnValue(new Promise(() => {}));
     renderPanel();
     expect(screen.queryByRole("status", { name: "불러오는 중" })).toBeNull();
-    expect(screen.getByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "전체 대화방 열기" }));
+    expect(screen.getByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "공지 대화방 열기" }));
     expect(screen.getByText("회의 10시")).toBeInTheDocument();
     expect(screen.queryByRole("status", { name: "불러오는 중" })).toBeNull();
   });
@@ -95,7 +105,7 @@ describe("IntranetChatPanel", () => {
 
   it("방을 열면 메시지를 읽고, 보낸 메시지는 바로 목록에 붙는다", async () => {
     renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     expect(api.fetchMessages).toHaveBeenCalledWith(1);
     expect(await screen.findByText("회의 10시")).toBeInTheDocument();
     expect(screen.getByText("박팀장")).toBeInTheDocument(); // 남의 메시지에는 이름이 붙는다
@@ -110,14 +120,14 @@ describe("IntranetChatPanel", () => {
 
     // 목록으로 돌아가면 목록을 다시 읽는다
     await userEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
-    expect(await screen.findByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
     expect(api.fetchRooms).toHaveBeenCalledTimes(2);
   });
 
   it("공지 알림 메시지는 제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다", async () => {
     api.fetchMessages.mockResolvedValue([message(20, "📢 새 공지: 추석 연휴 근무 안내", false, 77, "연휴 기간 당직 안내입니다")]);
     renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     const card = await screen.findByRole("link", { name: "공지 보기: 추석 연휴 근무 안내" });
     expect(card).toHaveAttribute("href", "/board/77");
     expect(card.style.width).toBe("100%");
@@ -128,7 +138,7 @@ describe("IntranetChatPanel", () => {
 
   it("새 대화에서 동료를 고르면 1:1 방을 열어 들어간다", async () => {
     renderPanel();
-    await screen.findByRole("button", { name: "전체 대화방 열기" });
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
     await userEvent.click(screen.getByRole("button", { name: "+ 새 대화" }));
     // 온라인인 동료는 "온라인", 아닌 동료는 마지막 접속 시각
     expect(within(screen.getByRole("button", { name: "김직원와 대화" })).getByText("온라인")).toBeInTheDocument();
@@ -157,7 +167,7 @@ describe("IntranetChatPanel 메시지 속 링크", () => {
       message(30, "자료: https://example.com/docs. 공지는 http://localhost:3000/board/12 봐주세요", false),
     ]);
     renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     const external = await screen.findByRole("link", { name: "https://example.com/docs" });
     expect(external).toHaveAttribute("href", "https://example.com/docs");
     expect(external).toHaveAttribute("target", "_blank");
@@ -186,10 +196,10 @@ describe("IntranetChatPanel 검색·정렬", () => {
 
   it("대화방 목록을 이름으로 거른다", async () => {
     renderPanel();
-    await screen.findByRole("button", { name: "전체 대화방 열기" });
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
     await userEvent.type(screen.getByRole("searchbox", { name: "대화방 검색" }), "대리");
     expect(screen.getByRole("button", { name: "이대리 대화방 열기" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "전체 대화방 열기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "공지 대화방 열기" })).toBeNull();
     expect(screen.queryByRole("button", { name: "김직원 대화방 열기" })).toBeNull();
     await userEvent.type(screen.getByRole("searchbox", { name: "대화방 검색" }), "없음");
     expect(screen.getByText('"대리없음"에 맞는 대화방이 없습니다.')).toBeInTheDocument();
@@ -197,7 +207,7 @@ describe("IntranetChatPanel 검색·정렬", () => {
 
   it("새 대화의 동료는 온라인 → 최근 접속 순이고, 이름·부서로 검색된다", async () => {
     renderPanel();
-    await screen.findByRole("button", { name: "전체 대화방 열기" });
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
     await userEvent.click(screen.getByRole("button", { name: "+ 새 대화" }));
     await screen.findByRole("button", { name: "박팀장와 대화" });
     const names = screen.getAllByRole("button", { name: /와 대화$/ }).map((b) => b.getAttribute("aria-label"));
@@ -213,7 +223,7 @@ describe("IntranetChatPanel 검색·정렬", () => {
     // 목록으로 돌아가면 검색어는 비워진다
     await userEvent.click(screen.getByRole("button", { name: "목록으로" }));
     expect(screen.getByRole("searchbox", { name: "대화방 검색" })).toHaveValue("");
-    expect(screen.getByRole("button", { name: "전체 대화방 열기" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
   });
 });
 
@@ -227,9 +237,9 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
 
   it("직원에게는 전체 방 입력창 대신 안내가 보이고, 1:1 방에서는 쓸 수 있다", async () => {
     renderPanel(undefined, false);
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     await screen.findByText("회의 10시");
-    expect(screen.getByText("전체 방에는 관리자만 글을 쓸 수 있습니다.")).toBeInTheDocument();
+    expect(screen.getByText("공지 방에는 관리자만 글을 쓸 수 있습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "메시지 입력" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
@@ -237,10 +247,251 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
   });
 
-  it("관리자에게는 전체 방 입력창이 그대로 보인다", async () => {
+  it("파일을 골라 보내면 첨부 API 로 가고, 받은 메시지는 파일 칩으로 그려져 눌러서 받을 수 있다", async () => {
+    const file = new File(["%PDF-1.4"], "회의록.pdf", { type: "application/pdf" });
+    api.sendAttachment.mockImplementation((_roomId: number, f: File, content: string) =>
+      Promise.resolve({
+        ...message(12, content || `📎 ${f.name}`, true),
+        attachment: { filename: f.name, size: f.size, contentType: f.type, downloadUrl: "/api/intranet/chat/attachments/12/download" },
+      }),
+    );
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("회의 10시");
+
+    // 파일을 고르면 칩이 보이고, 글 없이도 보낼 수 있다
+    await userEvent.upload(screen.getByLabelText("파일 첨부"), file);
+    expect(screen.getByText("회의록.pdf")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "보내기" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "보내기" }));
+    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "");
+    expect(api.sendMessage).not.toHaveBeenCalled();
+
+    // 말풍선에 파일 이름·크기가 있고, 자동 본문("📎 이름")은 따로 적지 않는다
+    const chip = await screen.findByRole("button", { name: "파일 받기: 회의록.pdf" });
+    expect(chip).toBeInTheDocument();
+    expect(screen.queryByText("📎 회의록.pdf")).toBeNull();
+    // 보낸 뒤 칩은 사라진다
+    expect(screen.queryByRole("button", { name: "첨부 취소" })).toBeNull();
+  });
+
+  it("고른 파일은 × 로 뺄 수 있고, 글과 함께 보내면 글도 같이 간다", async () => {
+    const file = new File(["x"], "표.xlsx", { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    api.sendAttachment.mockImplementation((_roomId: number, f: File, content: string) =>
+      Promise.resolve({ ...message(13, content, true), attachment: { filename: f.name, size: f.size, contentType: f.type, downloadUrl: "/x" } }),
+    );
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("회의 10시");
+
+    await userEvent.upload(screen.getByLabelText("파일 첨부"), file);
+    await userEvent.click(screen.getByRole("button", { name: "첨부 취소" }));
+    expect(screen.queryByText("표.xlsx")).toBeNull();
+    expect(screen.getByRole("button", { name: "보내기" })).toBeDisabled();
+
+    await userEvent.upload(screen.getByLabelText("파일 첨부"), file);
+    await userEvent.type(screen.getByLabelText("메시지 입력"), "이번 분기 표입니다");
+    await userEvent.click(screen.getByRole("button", { name: "보내기" }));
+    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "이번 분기 표입니다");
+    expect(await screen.findByText("이번 분기 표입니다")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "파일 받기: 표.xlsx" })).toBeInTheDocument();
+  });
+
+  it("사진 첨부는 말풍선에 바로 보이고, 누르면 크게 보기가 열리고 다시 누르면 닫힌다", async () => {
+    client.fetchBlob.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
+    const createObjectURL = vi.fn(() => "blob:mock-image");
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    api.fetchMessages.mockResolvedValue([
+      { ...message(20, "📎 사진.png", false), attachment: { filename: "사진.png", size: 3, contentType: "image/png", downloadUrl: "/api/intranet/chat/attachments/20/download" } },
+    ]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+
+    const img = await screen.findByRole("img", { name: "사진.png" });
+    expect(img).toHaveAttribute("src", "blob:mock-image");
+    expect(client.fetchBlob).toHaveBeenCalledWith("/api/intranet/chat/attachments/20/download");
+    // 자동 본문("📎 사진.png")은 사진 옆에 따로 적지 않는다
+    expect(screen.queryByText("📎 사진.png")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "사진 크게 보기: 사진.png" }));
+    const dialog = screen.getByRole("dialog", { name: "사진 크게 보기: 사진.png" });
+    expect(within(dialog).getByRole("img", { name: "사진.png" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "사진 닫기" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("⚙️ 설정에서 알림음을 끄면 브라우저에 저장된다", async () => {
+    localStorage.removeItem("intranetChatSettings");
+    renderPanel();
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
+    await userEvent.click(screen.getByRole("button", { name: "채팅 설정" }));
+    const sound = screen.getByRole("checkbox", { name: "새 메시지 알림음" });
+    expect(sound).toBeChecked();
+    await userEvent.click(sound);
+    expect(sound).not.toBeChecked();
+    expect(JSON.parse(localStorage.getItem("intranetChatSettings") ?? "{}")).toMatchObject({ sound: false });
+    // 알림음을 끄면 소리 크기 바도 잠긴다
+    expect(screen.getByRole("slider", { name: "알림음 소리 크기" })).toBeDisabled();
+    // 다시 누르면 접히는 애니메이션이 끝난 뒤 사라진다
+    await userEvent.click(screen.getByRole("button", { name: "채팅 설정 닫기" }));
+    const box = sound.closest(".chat-settings")!;
+    expect(box).toHaveClass("is-closing");
+    // jsdom 에는 CSS animation 이 없어 React 가 'animationend' 대신 'webkitAnimationEnd' 를 듣는 경우가 있어 둘 다 쏜다
+    fireEvent.animationEnd(box, { animationName: "chat-settings-out" });
+    fireEvent(box, Object.assign(new Event("webkitAnimationEnd", { bubbles: true }), { animationName: "chat-settings-out" }));
+    expect(screen.queryByRole("checkbox", { name: "새 메시지 알림음" })).toBeNull();
+    localStorage.removeItem("intranetChatSettings");
+  });
+
+  it("소리 크기 바를 움직이면 0~1 로 저장된다", async () => {
+    localStorage.removeItem("intranetChatSettings");
+    renderPanel();
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
+    await userEvent.click(screen.getByRole("button", { name: "채팅 설정" }));
+    const slider = screen.getByRole("slider", { name: "알림음 소리 크기" }) as HTMLInputElement;
+    expect(slider.value).toBe("80");
+    fireEvent.change(slider, { target: { value: "35" } });
+    expect(slider).toHaveAttribute("title", "알림음 소리 크기 35%");
+    expect(JSON.parse(localStorage.getItem("intranetChatSettings") ?? "{}")).toMatchObject({ volume: 0.35 });
+    localStorage.removeItem("intranetChatSettings");
+  });
+
+  it("대화방을 우클릭해 상단 고정하면 서버에 저장되고 서버가 준 순서로 📌 와 함께 올라가며, 고정 해제로 되돌린다", async () => {
+    const another: ChatRoomSummary = { ...direct, id: 4, name: "이대리", otherUserId: 8 };
+    api.fetchRooms.mockResolvedValue([company, direct, another]);
+    api.setRoomPinned.mockResolvedValue(undefined);
+    renderPanel();
+    await screen.findByRole("button", { name: "이대리 대화방 열기" });
+    const namesOf = () => screen.getAllByRole("button", { name: /대화방 열기$/ }).map((b) => b.getAttribute("aria-label"));
+    expect(namesOf()).toEqual(["공지 대화방 열기", "김직원 대화방 열기", "이대리 대화방 열기"]);
+
+    // 이대리 방 우클릭 → 상단 고정. 서버가 고정을 반영한 순서로 목록을 돌려준다
+    api.fetchRooms.mockResolvedValue([company, { ...another, pinned: true }, direct]);
+    fireEvent.contextMenu(screen.getByRole("button", { name: "이대리 대화방 열기" }), { clientX: 100, clientY: 100 });
+    await userEvent.click(screen.getByRole("menuitem", { name: "📌 상단 고정" }));
+    expect(api.setRoomPinned).toHaveBeenCalledWith(4, true);
+    await waitFor(() => expect(namesOf()).toEqual(["공지 대화방 열기", "이대리 대화방 열기", "김직원 대화방 열기"]));
+    const pinnedRow = screen.getByRole("button", { name: "이대리 대화방 열기" });
+    expect(within(pinnedRow).getByLabelText("상단 고정됨")).toBeInTheDocument();
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    // 전체 방은 우클릭해도 메뉴가 없다
+    fireEvent.contextMenu(screen.getByRole("button", { name: "공지 대화방 열기" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    // 고정 해제
+    api.fetchRooms.mockResolvedValue([company, direct, another]);
+    fireEvent.contextMenu(pinnedRow, { clientX: 100, clientY: 100 });
+    await userEvent.click(screen.getByRole("menuitem", { name: "고정 해제" }));
+    expect(api.setRoomPinned).toHaveBeenCalledWith(4, false);
+    await waitFor(() => expect(namesOf()).toEqual(["공지 대화방 열기", "김직원 대화방 열기", "이대리 대화방 열기"]));
+    expect(screen.queryByLabelText("상단 고정됨")).toBeNull();
+  });
+
+  it("내 메시지는 ⋯ 메뉴로 고치고 지울 수 있고, 직원에게 남의 메시지 메뉴는 없다", async () => {
+    api.fetchMessages.mockResolvedValue([
+      message(10, "회의 10시", false),
+      { ...message(11, "네 알겠습니다", true), createdAt: new Date().toISOString() },
+      { ...message(12, "어제 보낸 글", true), createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString() },
+    ]);
+    api.editMessage.mockImplementation((id: number, content: string) => Promise.resolve({ ...message(id, content, true), editedAt: "2026-09-12T09:05:00" }));
+    api.deleteMessage.mockImplementation((id: number) => Promise.resolve({ ...message(id, "삭제된 메시지입니다", true), deleted: true }));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("네 알겠습니다");
+    expect(screen.queryByRole("button", { name: "메시지 메뉴 열기: 회의 10시" })).toBeNull();
+
+    // 수정: 메뉴 → 본문 입력 → 저장. 서버가 준 메시지로 바뀌고 "수정됨" 이 붙는다
+    await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 네 알겠습니다" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "✏️ 수정" }));
+    const box = screen.getByRole("textbox", { name: "메시지 수정" });
+    expect(box).toHaveValue("네 알겠습니다");
+    await userEvent.clear(box);
+    await userEvent.type(box, "네, 알겠습니다!");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(api.editMessage).toHaveBeenCalledWith(11, "네, 알겠습니다!");
+    expect(await screen.findByText("네, 알겠습니다!")).toBeInTheDocument();
+    expect(screen.getByText(/수정됨/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "메시지 수정" })).toBeNull();
+
+    // 우클릭으로도 같은 메뉴가 열리고, 삭제는 확인을 거쳐 자리표시 문구로 바뀐다
+    fireEvent.contextMenu(screen.getByText("네, 알겠습니다!"), { clientX: 50, clientY: 50 });
+    await userEvent.click(screen.getByRole("menuitem", { name: "🗑️ 삭제" }));
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(api.deleteMessage).toHaveBeenCalledWith(11);
+    expect(await screen.findByText("삭제된 메시지입니다")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /메시지 메뉴 열기: 네, 알겠습니다!/ })).toBeNull();
+
+    // 보낸 지 5분이 지난 메시지는 삭제만 할 수 있다
+    await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 어제 보낸 글" }));
+    expect(screen.queryByRole("menuitem", { name: "✏️ 수정" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "🗑️ 삭제" })).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("관리자는 남의 메시지도 지울 수 있지만 고칠 수는 없다", async () => {
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
+    api.deleteMessage.mockImplementation((id: number) => Promise.resolve({ ...message(id, "삭제된 메시지입니다", false), deleted: true }));
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     renderPanel(undefined, true);
-    await userEvent.click(await screen.findByRole("button", { name: "전체 대화방 열기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 회의 10시" }));
+    expect(screen.queryByRole("menuitem", { name: "✏️ 수정" })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "🗑️ 삭제" }));
+    expect(confirmSpy.mock.calls[0][0]).toContain("박팀장 님이 보낸");
+    expect(api.deleteMessage).toHaveBeenCalledWith(10);
+    expect(await screen.findByText("삭제된 메시지입니다")).toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("폴링에서 바뀐 게 없다(304 → null)고 오면 화면을 그대로 둔다", async () => {
+    api.fetchMessages.mockResolvedValueOnce([message(10, "회의 10시", false)]).mockResolvedValue(null);
+    renderPanel(undefined, true, 20);
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    expect(await screen.findByText("회의 10시")).toBeInTheDocument();
+    await waitFor(() => expect(api.fetchMessages.mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(screen.getByText("회의 10시")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: "불러오는 중" })).toBeNull();
+  });
+
+  it("STAR Bot 알림 방은 로봇 아바타와 '알림 봇' 표시가 있고 답장 입력창이 없다", async () => {
+    const botRoom: ChatRoomSummary = { ...direct, id: 9, name: "STAR Bot", otherUserId: 99, otherOnline: false, otherLastSeenAt: null, lastMessage: "📝 휴가 신청", bot: true };
+    api.fetchRooms.mockResolvedValue([company, botRoom]);
+    api.fetchMessages.mockResolvedValue([{ ...message(30, "[알림]\n휴가 1차 승인\n승인자: 팀장 박팀장\n휴가 종류: 연차\n일자: 2026-10-05 (1일)", false), senderName: "STAR Bot" }]);
+    renderPanel(undefined, false);
+    const row = await screen.findByRole("button", { name: "STAR Bot 대화방 열기" });
+    expect(row.querySelector("img")).toHaveAttribute("src", expect.stringContaining("bot_avatar")); // 봇 아바타 사진
+    await userEvent.click(row);
+    expect(await screen.findByText("알림 봇")).toBeInTheDocument();
+    // "[알림]" 머리말은 파란 굵은 글씨, 나머지 본문은 그대로
+    const prefix = screen.getByText("[알림]");
+    expect(prefix).toHaveStyle({ color: "var(--color-primary)" });
+    expect(prefix).toHaveStyle({ display: "block" }); // 머리말이 한 줄을 차지한다
+    expect(screen.getByText(/^휴가 1차 승인/)).toBeInTheDocument();
+    expect(screen.getByText(/^휴가 1차 승인/).textContent?.startsWith("[알림]휴가 1차 승인")).toBe(true); // 머리말과 제목 사이에 남는 공백·줄바꿈이 없다
+    expect(screen.getByText(/승인자: 팀장 박팀장/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "메시지 입력" })).toBeNull();
+    expect(screen.getByText(/답장은 할 수 없습니다/)).toBeInTheDocument();
+  });
+
+  it("옛 양식([알림] 제목)의 봇 알림도 제목 앞에 공백 없이 보인다", async () => {
+    const botRoom: ChatRoomSummary = { ...direct, id: 9, name: "STAR Bot", otherUserId: 99, lastMessage: "x", bot: true };
+    api.fetchRooms.mockResolvedValue([company, botRoom]);
+    api.fetchMessages.mockResolvedValue([{ ...message(31, "[알림] 휴가 신청 승인\n신청자: 김직원", false), senderName: "STAR Bot" }]);
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "STAR Bot 대화방 열기" }));
+    // 말풍선 전체 글자: 머리말 바로 뒤에 공백 없이 제목이 온다
+    const bubble = await screen.findByText(/^휴가 신청 승인/);
+    expect(bubble.textContent).toBe("[알림]휴가 신청 승인\n신청자: 김직원");
+  });
+
+  it("관리자에게는 공지 방 입력창이 그대로 보인다", async () => {
+    renderPanel(undefined, true);
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
-    expect(screen.queryByText("전체 방에는 관리자만 글을 쓸 수 있습니다.")).toBeNull();
+    expect(screen.queryByText("공지 방에는 관리자만 글을 쓸 수 있습니다.")).toBeNull();
   });
 });

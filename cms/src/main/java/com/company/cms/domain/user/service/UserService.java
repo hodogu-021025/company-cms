@@ -136,7 +136,10 @@ public class UserService {
 
     public List<UserSummary> listUsers(boolean isAdmin) {
         assertAdmin(isAdmin);
-        return userRepository.findAllWithRoles().stream().map(UserSummary::from).toList();
+        // 알림 봇(starbot)은 사람이 아니라 목록에서 뺀다
+        return userRepository.findAllWithRoles().stream()
+                .filter(user -> !com.company.cms.domain.messenger.service.MessengerService.BOT_USERNAME.equals(user.getUsername()))
+                .map(UserSummary::from).toList();
     }
 
     @Transactional

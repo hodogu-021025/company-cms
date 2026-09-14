@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatPresence, matchesName, reconcileMessages, sortChatUsers, type ChatMessage, type ChatUser } from "./messenger";
+import { canEditMessage, formatPresence, matchesName, reconcileMessages, sortChatUsers, type ChatMessage, type ChatUser } from "./messenger";
 
-const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null });
+const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null, attachment: null, editedAt: null, deleted: false });
 
 describe("reconcileMessages", () => {
   it("최근 창 안의 메시지는 서버 것으로 바꿔 수정·삭제를 반영하고, 창보다 오래된 것은 남긴다", () => {
@@ -24,6 +24,9 @@ describe("reconcileMessages", () => {
     const current = [msg(1), msg(2)];
     expect(reconcileMessages(current, [msg(1), msg(2)])).toBe(current);
     expect(reconcileMessages(current, [msg(1), msg(2, "edited")])).not.toBe(current);
+    // 본문은 같아도 수정 시각·삭제 여부가 바뀌면 새 배열이다 ("수정됨" 표시, 삭제 문구가 갱신되게)
+    expect(reconcileMessages(current, [msg(1), { ...msg(2), editedAt: "2026-09-14T10:00:00" }])).not.toBe(current);
+    expect(reconcileMessages(current, [msg(1), { ...msg(2), deleted: true }])).not.toBe(current);
     const empty: ChatMessage[] = [];
     expect(reconcileMessages(empty, [])).toBe(empty);
   });
@@ -84,5 +87,17 @@ describe("matchesName", () => {
     expect(matchesName("kim", "Kim Lee")).toBe(true);
     expect(matchesName("개발", "김직원", "개발팀")).toBe(true);
     expect(matchesName("박", "김직원", null)).toBe(false);
+  });
+});
+
+describe("canEditMessage", () => {
+  const now = new Date("2026-09-14T10:00:00").getTime();
+  const mineAt = (createdAt: string): ChatMessage => ({ ...msg(1), mine: true, createdAt });
+  it("내가 보낸 지 5분 안의 메시지만 고칠 수 있다", () => {
+    expect(canEditMessage(mineAt("2026-09-14T09:56:00"), now)).toBe(true);
+    expect(canEditMessage(mineAt("2026-09-14T09:54:59"), now)).toBe(false);
+    expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), mine: false }, now)).toBe(false);
+    expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), deleted: true }, now)).toBe(false);
+    expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), noticePostId: 3 }, now)).toBe(false);
   });
 });

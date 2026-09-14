@@ -15,6 +15,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Entity
 @Table(name = "chat_messages")
 @Getter
@@ -22,6 +24,8 @@ import lombok.NoArgsConstructor;
 public class ChatMessage extends BaseTimeEntity {
 
     public static final int MAX_LENGTH = 2000;
+    // 삭제된 메시지의 본문. 방 목록 미리보기·검색에도 이 글이 보인다
+    public static final String DELETED_TEXT = "삭제된 메시지입니다";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -51,6 +55,27 @@ public class ChatMessage extends BaseTimeEntity {
     // 공지 알림 카드에 보여줄 요약(게시 시점 값)
     @Column(name = "notice_summary", length = 500)
     private String noticeSummary;
+
+    // 메시지에 붙은 파일 하나. 파일이 없으면 네 값 모두 null
+    @Column(name = "attachment_filename", length = 255)
+    private String attachmentFilename;
+
+    @Column(name = "attachment_stored_url", length = 500)
+    private String attachmentStoredUrl;
+
+    @Column(name = "attachment_size")
+    private Long attachmentSize;
+
+    @Column(name = "attachment_content_type", length = 100)
+    private String attachmentContentType;
+
+    // 보낸 사람이 마지막으로 고친 시각 (안 고쳤으면 null)
+    @Column(name = "edited_at")
+    private LocalDateTime editedAt;
+
+    // 소프트 삭제 시각. 행은 남고 본문은 DELETED_TEXT, 첨부는 비운다
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
     public ChatMessage(ChatRoom room, User sender, String content) {
         this.room = room;
         this.sender = sender;
@@ -70,6 +95,43 @@ public class ChatMessage extends BaseTimeEntity {
     public void updateNotice(String title, String summary) {
         this.content = "📢 새 공지: " + title;
         this.noticeSummary = summary == null || summary.isBlank() ? null : summary;
+    }
+
+    // 파일이 붙은 메시지. 글이 없으면 방 목록 미리보기에 파일 이름이 보이도록 본문을 "📎 이름" 으로 채운다
+    public static ChatMessage withAttachment(ChatRoom room, User sender, String content,
+                                             String filename, String storedUrl, long size, String contentType) {
+        String text = content == null || content.isBlank() ? "📎 " + filename : content.strip();
+        ChatMessage message = new ChatMessage(room, sender, text);
+        message.attachmentFilename = filename;
+        message.attachmentStoredUrl = storedUrl;
+        message.attachmentSize = size;
+        message.attachmentContentType = contentType;
+        return message;
+    }
+
+    public boolean hasAttachment() {
+        return attachmentStoredUrl != null;
+    }
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    // 본문 고치기. 첨부가 있는 메시지는 함께 적은 글만 바뀐다
+    public void edit(String content) {
+        this.content = content;
+        this.editedAt = LocalDateTime.now();
+    }
+
+    // 소프트 삭제: 본문을 안내 문구로 바꾸고 첨부 정보를 비운다 (파일 자체는 서비스가 저장소에서 지운다)
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+        this.content = DELETED_TEXT;
+        this.noticeSummary = null;
+        this.attachmentFilename = null;
+        this.attachmentStoredUrl = null;
+        this.attachmentSize = null;
+        this.attachmentContentType = null;
     }
 
     public Long senderIdOrNull() {

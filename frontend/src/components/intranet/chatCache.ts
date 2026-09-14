@@ -1,4 +1,4 @@
-import { fetchChatUsers, fetchRooms, type ChatMessage, type ChatRoomSummary, type ChatUser } from "../../api/messenger";
+import { clearMessageEtags, fetchChatUsers, fetchRooms, type ChatMessage, type ChatRoomSummary, type ChatUser } from "../../api/messenger";
 
 // 채팅 패널은 닫으면 컴포넌트가 내려가므로, 마지막으로 본 방 목록·방별 메시지·직원 목록을 모듈에 남겨 두고
 // 다시 열 때 그걸 먼저 그린 뒤 서버 값으로 바꾼다. 로딩 아이콘은 정말 처음 열 때만 보인다.
@@ -75,6 +75,7 @@ export function prefetchRooms(): Promise<void> {
 export function resetChatCaches() {
   roomsCache = null;
   messagesCache.clear();
+  clearMessageEtags(); // 캐시 없이 ETag 만 남으면 304 를 받고도 그릴 게 없어진다
   roomsPrefetch = null;
   usersCache = null;
   usersCachedAt = 0;
