@@ -114,7 +114,7 @@ class LeaveControllerTest {
                 .andExpect(jsonPath("$.content[0].days").value(2.0))
                 .andExpect(jsonPath("$.content[0].cancelable").value(true));
 
-        // 결정권자에게는 봇 알림이 가지 않는다 (왼쪽 "휴가 신청 승인 필요" 카드로 본다). 봇 방은 늘 있지만 비어 있다
+        // 결정권자에게는 봇 알림이 가지 않는다 (왼쪽 "알림" 카드로 본다). 봇 방은 늘 있지만 비어 있다
         mockMvc.perform(get("/api/intranet/chat/rooms").header("Authorization", "Bearer " + mgr))
                 .andExpect(jsonPath("$[?(@.bot == true)].lastMessage").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.nullValue())));
 
@@ -243,6 +243,63 @@ class LeaveControllerTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    @Test
+    void 휴가_승인_반려_결과는_신청자의_알림으로_쌓이고_읽으면_사라진다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String adm = login(admin.getUsername());
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+
+        // 2099-06-02(화)~03(수) 연차 → 팀장 1차 승인 → 신청자에게 "휴가 1차 승인"
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-06-02\",\"endDate\":\"2099-06-03\",\"reason\":\"여행\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("LEAVE_TEAM_APPROVED"))
+                .andExpect(jsonPath("$[0].title").value("휴가 1차 승인"))
+                .andExpect(jsonPath("$[0].body").value(org.hamcrest.Matchers.startsWith("연차 2일 · 2099-06-02 ~ 2099-06-03")))
+                .andExpect(jsonPath("$[0].link").value("/intranet/attendance/leave"));
+        // 결정한 팀장 본인에게는 쌓이지 않는다
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + mgr))
+                .andExpect(jsonPath("$").isEmpty());
+
+        // 관리자 최종 승인 → 최신 알림이 위
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm)).andExpect(status().isOk());
+        MvcResult listed = mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].type").value("LEAVE_APPROVED"))
+                .andExpect(jsonPath("$[0].title").value("휴가 최종 승인"))
+                .andReturn();
+        long latest = objectMapper.readTree(listed.getResponse().getContentAsString()).get(0).get("id").asLong();
+
+        // 남의 알림은 읽음 처리할 수 없고, 본인이 읽으면 목록에서 빠진다
+        mockMvc.perform(post("/api/intranet/notifications/" + latest + "/read").header("Authorization", "Bearer " + mgr))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/intranet/notifications/" + latest + "/read").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].type").value("LEAVE_TEAM_APPROVED"));
+
+        // 반려는 사유와 함께 남긴다 (2099-06-09 화, 하루)
+        long second = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-06-09\",\"endDate\":\"2099-06-09\",\"reason\":\"병원\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + second + "/reject").header("Authorization", "Bearer " + mgr)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"마감 주간\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[0].type").value("LEAVE_REJECTED"))
+                .andExpect(jsonPath("$[0].body").value("연차 1일 · 2099-06-09\n사유: 마감 주간"));
+
+        // 모두 읽음
+        mockMvc.perform(post("/api/intranet/notifications/read-all").header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated").value(2));
+        mockMvc.perform(get("/api/intranet/notifications").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$").isEmpty());
     }
 
     private String login(String username) throws Exception {

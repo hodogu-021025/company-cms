@@ -96,7 +96,7 @@ export function fetchLeaveApprovals(): Promise<LeaveRequest[]> {
   return apiJson<LeaveRequest[]>("/intranet/leaves/approvals");
 }
 
-// 승인·반려하면 왼쪽 "휴가 신청 승인 필요" 카드가 바로 다시 읽도록 알린다
+// 승인·반려하면 왼쪽 "알림" 카드가 바로 다시 읽도록 알린다
 export const LEAVE_APPROVALS_CHANGED_EVENT = "leave-approvals-changed";
 
 function notifyApprovalsChanged<T>(value: T): T {

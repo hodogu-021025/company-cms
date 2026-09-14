@@ -8,7 +8,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 
 // STAR Bot 의 휴가 알림: 신청자에게 승인·반려 진행 상태표를 보낸다 (같은 트랜잭션 안에서 이벤트를 받는다).
-// 결정권자(팀장·관리자)에게는 봇 알림 대신 인트라넷 왼쪽 "휴가 신청 승인 필요" 카드가 뜬다 (LeaveApprovalCard).
+// 결정권자(팀장·관리자)에게는 봇 알림 대신 인트라넷 왼쪽 "알림" 카드에 결정할 신청이 뜬다 (NotificationCard).
+// 신청자의 알림 카드 기록은 notification 도메인의 LeaveDecisionNotifier 가 남긴다.
 // 양식: 첫 줄 "[알림]"(화면에서 파란색), 그 아래 줄들.
 @Component
 @RequiredArgsConstructor

@@ -4,10 +4,10 @@ import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
-import { LeaveApprovalCard } from "./LeaveApprovalCard";
+import { NotificationCard } from "./NotificationCard";
 
 // 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
-// 바로 위에 팀장·관리자용 "휴가 신청 승인 필요" 카드가 붙는다 (.today-stack 이 둘을 세로로 쌓는다).
+// 바로 위에 "알림" 카드(휴가 승인 필요·승인 결과)가 붙는다 (.today-stack 이 둘을 세로로 쌓는다).
 // 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨긴다.
 export function TodayScheduleCard() {
   const { user, loading } = useAuth();
@@ -50,7 +50,7 @@ export function TodayScheduleCard() {
 
   return (
     <div className="today-stack">
-    <LeaveApprovalCard />
+    <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
         <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 할 일</strong>
