@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
@@ -181,5 +181,38 @@ describe("TodayScheduleCard 너비", () => {
     fireEvent(window, new Event("resize"));
     expect(stack.style.visibility).toBe("");
     expect(stack.style.width).toBe("379px");
+  });
+});
+
+describe("TodayScheduleCard 너비 (지연 로딩 페이지)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.fetchNotifications.mockResolvedValue([]);
+    api.fetchSchedules.mockResolvedValue([]);
+  });
+
+  it("카드보다 본문이 늦게 붙어도(창 크기 변화 없이) 본문이 붙는 순간 너비를 맞춘다", async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/intranet"]}>
+        <div data-testid="route" />
+        <TodayScheduleCard />
+      </MemoryRouter>,
+    );
+    await screen.findByText("오늘 등록된 일정이 없습니다.");
+    const stack = container.querySelector<HTMLElement>(".today-stack")!;
+    expect(stack.style.width).toBe(""); // 아직 본문이 없어 기본 너비(CSS 272px)
+
+    // 지연 로딩된 페이지가 헤더와 본문을 붙인다 (1910px 화면의 인트라넷 메인: 본문 1120px 이 395px 에서 시작, 안쪽 여백 24px)
+    const header = document.createElement("header");
+    const page = document.createElement("div");
+    page.style.paddingLeft = "24px";
+    page.getBoundingClientRect = () => ({ left: 395, width: 1120, top: 0, bottom: 0, right: 1515, height: 0, x: 395, y: 0, toJSON: () => ({}) });
+    act(() => {
+      screen.getByTestId("route").append(header, page);
+    });
+    await waitFor(() => expect(stack.style.width).toBe("379px"));
+    expect(stack.style.visibility).toBe("");
   });
 });

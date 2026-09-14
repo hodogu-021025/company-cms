@@ -54,18 +54,32 @@ export function TodayScheduleCard() {
       const content = pageContent();
       if (!content) return;
       const left = contentLeftOf(content);
-      stack.style.width = `${stackWidthFor(left)}px`;
+      const width = `${stackWidthFor(left)}px`;
       // 1560px 이상이어도 본문이 넓어 최소 너비로도 본문을 덮게 되면 숨긴다
-      stack.style.visibility = stackFits(left) ? "" : "hidden";
+      const visibility = stackFits(left) ? "" : "hidden";
+      // 값이 그대로면 쓰지 않는다 (아래 감시가 자주 불러도 레이아웃을 다시 잡지 않게)
+      if (stack.style.width !== width) stack.style.width = width;
+      if (stack.style.visibility !== visibility) stack.style.visibility = visibility;
+    };
+    // 한 프레임 안에 여러 번 바뀌어도 한 번만 잰다
+    let frame = 0;
+    const scheduleMeasure = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
     };
     measure();
     window.addEventListener("resize", measure);
-    // 지연 로딩되는 페이지는 본문이 나중에 붙는다. 본문이 붙거나 바뀌면 body 크기가 바뀌므로 그때 다시 잰다
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(document.body);
+    // 지연 로딩되는 페이지는 본문이 나중에 붙는다. body 는 최소 높이(100vh)로 고정돼 있어 본문이 짧으면 크기가 변하지 않으므로
+    // 크기 대신 요소가 붙거나 바뀌는 것을 보고 다시 잰다
+    const observer = new MutationObserver(scheduleMeasure);
+    observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       window.removeEventListener("resize", measure);
-      observer?.disconnect();
+      observer.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
     };
   }, [active, pathname]);
 
