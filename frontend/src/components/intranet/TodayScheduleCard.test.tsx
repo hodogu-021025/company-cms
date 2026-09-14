@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
@@ -135,5 +135,41 @@ describe("TodayScheduleCard", () => {
     expect(await screen.findByText("보고서 제출")).toBeInTheDocument();
     expect(screen.queryByText("보고서 작성")).toBeNull();
     expect(api.fetchSchedules).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TodayScheduleCard 너비", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.fetchNotifications.mockResolvedValue([]);
+    api.fetchSchedules.mockResolvedValue([]);
+  });
+
+  it("왼쪽 카드 묶음을 본문 시작점까지 늘리고, 헤더에 떠 있는 패널은 본문으로 보지 않는다", async () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={["/intranet"]}>
+        <div>
+          <header />
+          <div data-testid="panel" style={{ position: "absolute" }} />
+          <div data-testid="page" style={{ paddingLeft: "24px" }} />
+        </div>
+        <TodayScheduleCard />
+      </MemoryRouter>,
+    );
+    await screen.findByText("오늘 등록된 일정이 없습니다.");
+    const rect = (left: number, width: number) => () => ({ left, width, top: 0, bottom: 0, right: left + width, height: 0, x: left, y: 0, toJSON: () => ({}) });
+    screen.getByTestId("panel").getBoundingClientRect = rect(0, 800);
+    // 1910px 화면의 인트라넷 메인: 본문(960px)이 475px 에서 시작하고 안쪽 여백 24px
+    screen.getByTestId("page").getBoundingClientRect = rect(475, 960);
+    fireEvent(window, new Event("resize"));
+    const stack = container.querySelector<HTMLElement>(".today-stack")!;
+    expect(stack.style.width).toBe("459px");
+
+    // 본문이 넓은 화면(1080px)으로 옮기면 그만큼 좁아진다
+    screen.getByTestId("page").getBoundingClientRect = rect(415, 1080);
+    fireEvent(window, new Event("resize"));
+    expect(stack.style.width).toBe("399px");
   });
 });

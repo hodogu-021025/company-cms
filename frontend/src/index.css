@@ -915,6 +915,7 @@ body {
   /* 헤더(73px) + 인트라넷 메인의 위 여백(32px) = 공지사항 카드의 상단과 같은 높이 */
   top: 105px;
   left: 20px;
+  /* 기본(최소) 너비. 실제 너비는 TodayScheduleCard 가 본문 시작점까지 늘린다 (lib/leftStack.ts) */
   width: 272px;
   flex-direction: column;
   gap: 12px;

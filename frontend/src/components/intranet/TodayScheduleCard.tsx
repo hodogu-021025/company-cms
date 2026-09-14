@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
+import { stackWidthFor } from "../../lib/leftStack";
 import { NotificationCard } from "./NotificationCard";
 
 // 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
 // 바로 위에 "알림" 카드(휴가 승인 필요·승인 결과)가 붙는다 (.today-stack 이 둘을 세로로 쌓는다).
 // 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨긴다.
+// 너비는 본문 시작점까지 늘려 카드와 본문 사이에 빈 공간이 남지 않게 한다 (화면마다 본문 너비가 달라 실제 위치로 잰다).
 export function TodayScheduleCard() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
@@ -42,6 +44,27 @@ export function TodayScheduleCard() {
     };
   }, [active, todayKey, pathname, version]);
 
+  // 카드 묶음 너비를 지금 페이지 본문의 시작점에 맞춘다. 화면 크기가 바뀌거나, 페이지를 옮겨 본문이 새로 그려질 때 다시 잰다.
+  // 상태로 두면 잴 때마다 다시 그려지므로 DOM 스타일에 바로 쓴다.
+  const stackRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const stack = stackRef.current;
+    if (!active || !stack) return;
+    const measure = () => {
+      const content = pageContent();
+      if (content) stack.style.width = `${stackWidthFor(contentLeftOf(content))}px`;
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    // 지연 로딩되는 페이지는 본문이 나중에 붙는다. 본문이 붙거나 바뀌면 body 크기가 바뀌므로 그때 다시 잰다
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, [active, pathname]);
+
   if (!active) return null;
 
   const now = today.getHours();
@@ -49,7 +72,7 @@ export function TodayScheduleCard() {
   const label = `${today.getMonth() + 1}월 ${today.getDate()}일 (${["일", "월", "화", "수", "목", "금", "토"][today.getDay()]})`;
 
   return (
-    <div className="today-stack">
+    <div className="today-stack" ref={stackRef}>
     <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
@@ -121,3 +144,22 @@ export function TodayScheduleCard() {
 }
 
 const emptyStyle = { margin: 0, fontSize: 13, color: "var(--color-text-muted)" } as const;
+
+// 페이지 본문 컨테이너: 사이트 헤더(<header>, 앱에 하나뿐) 뒤의 형제 중 고정·절대 위치가 아니고 너비가 있는 첫 요소.
+// 헤더 드롭다운 패널처럼 떠 있는 요소는 건너뛴다. 헤더가 아직 없으면(페이지 로딩 중) null → 너비를 그대로 둔다.
+function pageContent(): HTMLElement | null {
+  let el = document.querySelector("header")?.nextElementSibling ?? null;
+  while (el) {
+    if (el instanceof HTMLElement) {
+      const position = getComputedStyle(el).position;
+      if (position !== "fixed" && position !== "absolute" && el.getBoundingClientRect().width > 0) return el;
+    }
+    el = el.nextElementSibling;
+  }
+  return null;
+}
+
+// 본문 내용이 실제로 시작하는 x 좌표 (안쪽 여백이 있는 페이지는 그만큼 안쪽)
+function contentLeftOf(el: HTMLElement): number {
+  return el.getBoundingClientRect().left + (Number.parseFloat(getComputedStyle(el).paddingLeft) || 0);
+}
