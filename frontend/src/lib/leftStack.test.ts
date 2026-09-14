@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { STACK_MAX_WIDTH, STACK_MIN_WIDTH, stackWidthFor } from "./leftStack";
+import { STACK_MAX_WIDTH, STACK_MIN_WIDTH, stackFits, stackWidthFor } from "./leftStack";
+
+describe("stackFits", () => {
+  it("최소 너비(272px)와 양쪽 20px 간격이 들어갈 때만 보인다", () => {
+    expect(stackFits(312)).toBe(true);
+    expect(stackFits(311)).toBe(false);
+  });
+});
 
 describe("stackWidthFor", () => {
   it("본문 시작점까지 왼쪽 여백과 같은 간격(20px)만 남기고 채운다", () => {

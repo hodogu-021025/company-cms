@@ -171,5 +171,15 @@ describe("TodayScheduleCard 너비", () => {
     screen.getByTestId("page").getBoundingClientRect = rect(415, 1080);
     fireEvent(window, new Event("resize"));
     expect(stack.style.width).toBe("399px");
+    expect(stack.style.visibility).toBe("");
+
+    // 최소 너비로도 본문과 겹치는 창 크기면 숨겼다가, 창이 넓어지면 다시 보인다
+    screen.getByTestId("page").getBoundingClientRect = rect(220, 1120);
+    fireEvent(window, new Event("resize"));
+    expect(stack.style.visibility).toBe("hidden");
+    screen.getByTestId("page").getBoundingClientRect = rect(395, 1120);
+    fireEvent(window, new Event("resize"));
+    expect(stack.style.visibility).toBe("");
+    expect(stack.style.width).toBe("379px");
   });
 });

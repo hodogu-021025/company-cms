@@ -39,7 +39,8 @@ export function IntranetHomePage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 24 }}>
+      {/* 위 여백 32px 는 왼쪽 알림·오늘 할 일 카드(.today-stack top)와 윗줄을 맞추는 값이라 바꾸지 않는다 */}
+      <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
         {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
         <Section title="공지사항" moreTo="/intranet/notices">
@@ -64,9 +65,9 @@ export function IntranetHomePage() {
 
 function Section({ title, moreTo, children }: { title: string; moreTo: string; children: ReactNode }) {
   return (
-    <section style={{ ...panelCardStyle, padding: "22px 24px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <h2 style={{ margin: 0, fontSize: 18, color: "var(--color-text)" }}>{title}</h2>
+    <section style={{ ...panelCardStyle, padding: "16px 20px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+        <h2 style={{ margin: 0, fontSize: 16, color: "var(--color-text)" }}>{title}</h2>
         <Link to={moreTo} style={{ fontSize: 13, color: "var(--color-primary)", textDecoration: "none", fontWeight: 600 }}>
           더 보기 ›
         </Link>
@@ -151,7 +152,7 @@ function WeekSchedule() {
               aria-pressed={isSelected}
               aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 보기`}
               style={{
-                padding: "10px 6px",
+                padding: "6px 4px",
                 borderRadius: 8,
                 textAlign: "center",
                 font: "inherit",
@@ -164,8 +165,8 @@ function WeekSchedule() {
             >
               <div style={{ fontSize: 11, color: i >= 5 ? "var(--color-danger)" : "var(--color-text-muted)" }}>{labels[i]}</div>
               {/* 오늘은 고르지 않았어도 숫자 색으로 표시한다 */}
-              <div style={{ fontSize: 15, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : "var(--color-text)" }}>{d.getDate()}</div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
+              <div style={{ fontSize: 14, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : "var(--color-text)" }}>{d.getDate()}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: items.length > 0 ? 4 : 0 }}>
                 {items.slice(0, 2).map((s) => (
                   <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: SCHEDULE_TYPE_COLOR[s.type], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {s.title}
@@ -227,14 +228,14 @@ const rowStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   gap: 12,
-  padding: "10px 4px",
-  fontSize: 14,
+  padding: "7px 4px",
+  fontSize: 13,
   textDecoration: "none",
 };
 
 const emptyStyle: CSSProperties = {
   margin: 0,
-  padding: "14px 0",
+  padding: "10px 0",
   fontSize: 13,
   color: "var(--color-text-muted)",
 };

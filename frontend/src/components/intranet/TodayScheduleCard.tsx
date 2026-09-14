@@ -4,7 +4,7 @@ import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
-import { stackWidthFor } from "../../lib/leftStack";
+import { stackFits, stackWidthFor } from "../../lib/leftStack";
 import { NotificationCard } from "./NotificationCard";
 
 // 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
@@ -52,7 +52,11 @@ export function TodayScheduleCard() {
     if (!active || !stack) return;
     const measure = () => {
       const content = pageContent();
-      if (content) stack.style.width = `${stackWidthFor(contentLeftOf(content))}px`;
+      if (!content) return;
+      const left = contentLeftOf(content);
+      stack.style.width = `${stackWidthFor(left)}px`;
+      // 1560px 이상이어도 본문이 넓어 최소 너비로도 본문을 덮게 되면 숨긴다
+      stack.style.visibility = stackFits(left) ? "" : "hidden";
     };
     measure();
     window.addEventListener("resize", measure);
