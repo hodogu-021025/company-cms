@@ -58,13 +58,25 @@ describe("matchTopic", () => {
     ["고마워", "thanks"],
     ["지금 뭐해?", "idle"],
     ["뭐함", "idle"],
+    // 챗봇 관리에 쌓였던 미답변 질문
+    ["니 뭔데", "identity"],
+    ["너 누구야?", "identity"],
+    ["너는 뭐 할 수 있어?", "features"],
+    ["오늘 몇일이야", "today"],
+    ["오늘 며칠이야?", "today"],
+    ["오늘 무슨 요일이야?", "today"],
+    ["오늘 날씨 어때?", "weather"],
+    ["미세먼지 심해?", "weather"],
+    // 날짜 규칙이 생겨도 답변 소요 기간 질문은 그대로 (몇일 → 며칠 로 통일)
+    ["답변 며칠 걸려요?", "sla"],
+    ["답변 몇일 걸려요?", "sla"],
   ];
   it.each(cases)("%s → %s", (question, topic) => {
     expect(matchTopic(question, anonymous)).toBe(topic);
   });
 
   it("모르는 질문은 null", () => {
-    expect(matchTopic("오늘 날씨 어때?", anonymous)).toBeNull();
+    expect(matchTopic("점심 메뉴 추천해줘", anonymous)).toBeNull();
   });
 
   it("직전 주제가 있으면 이어지는 질문을 그 주제 안에서 찾는다", () => {
@@ -94,9 +106,34 @@ describe("findReply", () => {
   beforeEach(() => vi.mocked(apiJson).mockReset());
 
   it("모르는 질문은 unanswered 로 표시한다", async () => {
-    const reply = await findReply("오늘 날씨 어때?", anonymous);
+    const reply = await findReply("점심 메뉴 추천해줘", anonymous);
     expect(reply.unanswered).toBe(true);
     expect(reply.topic).toBeUndefined();
+  });
+
+  it("오늘 날짜는 한국 시간 기준 YYYY-MM-DD 와 요일로 답한다", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // UTC 로는 13일 16시지만 한국은 14일 새벽 1시다
+      vi.setSystemTime(new Date("2026-09-13T16:00:00Z"));
+      const reply = await findReply("오늘 몇일이야", anonymous);
+      expect(reply.text).toBe("오늘은 2026-09-14 월요일이에요.");
+      expect(reply.unanswered).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("챗봇 정체와 날씨 질문에도 준비된 답을 준다 (미답변으로 쌓이지 않는다)", async () => {
+    const identity = await findReply("니 뭔데", anonymous);
+    expect(identity.text).toContain("STAR ChatBot");
+    expect(identity.text).toContain("로그인하시면");
+    expect(identity.unanswered).toBeUndefined();
+    expect((await findReply("니 뭔데", { user: member, previousTopic: null })).text).toContain("로그인 중이시라");
+
+    const weather = await findReply("오늘 날씨 어때?", anonymous);
+    expect(weather.text).toContain("실시간 날씨는 확인할 수 없어요");
+    expect(weather.unanswered).toBeUndefined();
   });
 
   it("비로그인 사용자가 내 요금제를 물으면 로그인을 안내한다", async () => {

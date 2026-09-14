@@ -43,6 +43,9 @@ export type Topic =
   | "security"
   | "team"
   | "thanks"
+  | "identity"
+  | "today"
+  | "weather"
   | "idle";
 
 export interface BotReply {
@@ -84,6 +87,8 @@ const SYNONYMS: string[][] = [
   ["팀", "협업", "인원", "멤버", "구성원"],
   ["첨부", "파일", "업로드", "attachment"],
   ["답변", "회신", "응답"],
+  // 흔한 맞춤법 실수. "오늘 몇일이야"와 "답변 몇일 걸려요?"를 같은 규칙으로 받는다
+  ["며칠", "몇일"],
 ];
 
 // 소문자·공백 제거 뒤 동의어를 대표어로 치환. 긴 표현부터 바꿔야 "회원가입"이 "회원"에 먼저 잘리지 않는다.
@@ -110,6 +115,17 @@ const NOT_LOGGED_IN = (what: string): BotReply => ({
 });
 
 const BILLING_LABEL = { MONTHLY: "월간", YEARLY: "연간" } as const;
+
+// 오늘 날짜를 한국 시간 기준으로 "2026-09-14", "월요일" 로 돌려준다 (사이트 날짜 표기와 같은 형식).
+// 사용자 PC 시간대가 달라도 회사 기준 날짜를 답하도록 Asia/Seoul 로 고정한다.
+function todayInSeoul(now: Date = new Date()): { date: string; weekday: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", weekday: "long" })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value]),
+  );
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, weekday: parts.weekday };
+}
 
 export const OPENING_REPLY: BotReply = {
   text: "안녕하세요! STAR ChatBot입니다. 서비스 기능, 요금제, 가입 방법 등 궁금한 걸 물어보세요.",
@@ -428,8 +444,70 @@ const RULES: Rule[] = [
     },
   },
   {
+    // "니 뭔데", "너 누구야?" 처럼 챗봇이 무엇인지 묻는 질문
+    topic: "identity",
+    keywords: [
+      { text: "니뭔데", weight: 3 },
+      { text: "너뭔데", weight: 3 },
+      { text: "넌뭔데", weight: 3 },
+      "니뭐야",
+      "너뭐야",
+      "넌뭐야",
+      "넌누구",
+      "누구세요",
+      "누구야",
+      "누구니",
+      "누군데",
+      "너는뭐",
+      "넌뭐",
+      "정체가",
+      "정체뭐",
+      "챗봇이야",
+      "봇이야",
+      "사람이야",
+      "ai야",
+    ],
+    reply: ({ user }) => ({
+      text:
+        "저는 STAR 홈페이지의 안내 챗봇, STAR ChatBot이에요. 서비스 기능·요금제·가입·문의 방법을 안내해 드려요." +
+        (user ? " 로그인 중이시라 내 요금제와 문의 답변 여부도 바로 알려드릴 수 있어요." : " 로그인하시면 내 요금제와 문의 답변 여부도 알려드려요.") +
+        "\n다만 날씨 같은 실시간 정보는 아직 알려드리지 못해요.",
+      suggestions: user ? ["내 요금제 뭐야?", "내 문의 답변 왔어?", "어떤 기능이 있어요?"] : ["어떤 기능이 있어요?", "요금제 알려줘", "회사 소개해줘"],
+    }),
+  },
+  {
+    // "오늘 몇일이야", "오늘 무슨 요일이야?" — 매번 달라지는 값이라 관리자 답변 규칙(고정 문구)으로는 못 답해 코드로 계산한다.
+    // "며칠"은 문의 답변 소요(sla) 규칙에도 있어, 날짜를 묻는 긴 표현에 가중치를 둔다 ("답변 며칠 걸려요?"는 sla 로 간다).
+    topic: "today",
+    keywords: [
+      { text: "오늘며칠", weight: 3 },
+      { text: "며칠이야", weight: 2 },
+      { text: "무슨요일", weight: 2 },
+      { text: "몇요일", weight: 2 },
+      "날짜",
+      "오늘이며칠",
+      "today",
+    ],
+    reply: () => {
+      const { date, weekday } = todayInSeoul();
+      return {
+        text: `오늘은 ${date} ${weekday}이에요.`,
+        suggestions: ["어떤 기능이 있어요?", "요금제 알려줘"],
+      };
+    },
+  },
+  {
+    // 실시간 날씨 데이터는 연결돼 있지 않다. 모른다고 솔직히 답하고 확인할 곳을 알려 준다 (외부 링크는 위젯이 앱 안 이동만 지원해 글로 안내).
+    topic: "weather",
+    keywords: [{ text: "날씨", weight: 2 }, { text: "미세먼지", weight: 2 }, "기온", "온도", "우산", "비와", "비오", "눈와", "눈오", "weather"],
+    reply: {
+      text: "저는 STAR 서비스 안내 챗봇이라 실시간 날씨는 확인할 수 없어요. 날씨는 기상청 날씨누리나 포털 사이트의 날씨에서 확인해 주세요.\n서비스 기능이나 요금제라면 바로 알려드릴게요!",
+      suggestions: ["어떤 기능이 있어요?", "요금제 알려줘"],
+    },
+  },
+  {
     topic: "greeting",
-    keywords: ["안녕", "하이", "hello", "반가", "누구세요", "누구야", "누구니", "너는뭐", "넌뭐"],
+    keywords: ["안녕", "하이", "hello", "반가"],
     reply: ({ user }) => ({
       text: `${user ? `안녕하세요, ${user.fullName}님!` : "안녕하세요!"} 저는 STAR의 안내 도우미예요. 데이터 분석·리포트·질의응답을 AI가 대신하는 구독 서비스를 소개해 드릴게요.`,
       suggestions: user ? ["내 요금제 뭐야?", "내 문의 답변 왔어?", "어떤 기능이 있어요?"] : ["어떤 기능이 있어요?", "요금제 알려줘", "회사 소개해줘"],
