@@ -33,9 +33,10 @@ export function InquiryMainPage() {
     <div>
       <Header />
       <div style={{ minHeight: "calc(100vh - 73px)" }}>
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div
-          className="inquiries-fade-up"
+          className="page-fade-up"
           style={{
             ...linkCardStyle,
             textAlign: "center",
@@ -74,7 +75,7 @@ export function InquiryMainPage() {
         </div>
 
         {user && (
-          <div className="inquiries-fade-up" style={{ animationDelay: "0.15s" }}>
+          <div className="page-fade-up" style={{ animationDelay: "0.15s" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 4 }}>
               <h2 style={{ margin: 0, fontSize: 18, color: "var(--color-text)" }}>
                 My 문의

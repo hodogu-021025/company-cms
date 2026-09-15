@@ -17,7 +17,8 @@ export function NotFoundPage() {
   return (
     <div>
       <Header />
-      <main style={{ maxWidth: 640, margin: "0 auto", padding: "64px 24px 80px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <main style={{ maxWidth: 1080, margin: "0 auto", padding: "64px 24px 80px" }}>
         <div style={{ ...panelCardStyle, padding: "48px 32px", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 14 }}>
           <img src={companyLogo} alt="STAR" height={72} style={{ filter: theme === "dark" ? "invert(1)" : "none" }} />
           <h1 style={{ margin: "10px 0 0", fontSize: 22, color: "var(--color-text)" }}>페이지를 찾을 수 없습니다</h1>

@@ -161,15 +161,18 @@ export function PricingPage() {
     <div>
       <Header />
       <div style={{ minHeight: "70vh", display: "flex", flexDirection: "column", alignItems: "center", padding: "56px 16px" }}>
-        <h1 style={{ margin: "0 0 8px", fontSize: 32 }}>요금제</h1>
-        <p style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center" }}>
+        {/* 페이지에 들어올 때 위에서부터 차례로 떠오른다 */}
+        <h1 className="page-fade-up" style={{ margin: "0 0 8px", fontSize: 32 }}>요금제</h1>
+        <p className="page-fade-up" style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center", animationDelay: "0.1s" }}>
           사용 규모에 맞는 플랜을 선택하세요. 언제든 변경할 수 있습니다.
         </p>
 
         <div
           role="group"
           aria-label="결제 주기"
+          className="page-fade-up"
           style={{
+            animationDelay: "0.2s",
             position: "relative",
             display: "flex",
             width: 320,
@@ -217,7 +220,9 @@ export function PricingPage() {
         </div>
 
         <div
+          className="page-fade-up"
           style={{
+            animationDelay: "0.3s",
             width: "100%",
             maxWidth: 1200,
             display: "grid",

@@ -42,7 +42,8 @@ export function MyPostsPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ marginBottom: 24 }}>
           <h1 style={{ margin: "0 0 4px" }}>내 글</h1>
           <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>

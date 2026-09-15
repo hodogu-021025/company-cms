@@ -109,7 +109,7 @@ export function InquiryFormPage() {
   return (
     <div>
       <Header />
-      <form onSubmit={handleSubmit} style={{ maxWidth: 900, margin: "40px auto", padding: "0 16px" }}>
+      <form onSubmit={handleSubmit} style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <h1 style={{ color: "var(--color-text)", marginBottom: 32 }}>문의하기</h1>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 24, marginBottom: 20 }}>

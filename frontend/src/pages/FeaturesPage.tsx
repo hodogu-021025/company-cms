@@ -34,7 +34,8 @@ const STATS = [
   { value: 24, suffix: "/7", label: "무중단 모니터링" },
 ];
 
-const sectionStyle: CSSProperties = { maxWidth: 1040, margin: "0 auto", padding: "0 24px" };
+// 푸터와 같은 가로 폭(1080px + 좌우 24px 여백)
+const sectionStyle: CSSProperties = { maxWidth: 1080, margin: "0 auto", padding: "0 24px" };
 
 // 가로 흐름 섹션의 패널마다 다른 강조색
 const PANEL_ACCENTS = ["#3b82f6", "#8b5cf6", "#06b6d4", "#f59e0b", "#10b981", "#ef4444"];

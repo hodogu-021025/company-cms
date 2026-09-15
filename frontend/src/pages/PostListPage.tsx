@@ -69,7 +69,8 @@ export function PostListPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 24 }}>
           <h1 style={{ margin: 0 }}>게시판</h1>
           {user && (

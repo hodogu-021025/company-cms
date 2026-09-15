@@ -58,7 +58,8 @@ export function NoticesPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "40px auto" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <h1>공지사항</h1>
           {/* 공지는 여기서만 쓴다. 글쓰기 화면이 카테고리를 공지사항으로 고정한 채 열린다 */}

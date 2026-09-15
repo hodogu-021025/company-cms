@@ -175,16 +175,19 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 2. 흐르는 키워드 띠 */}
-      <div style={{ overflow: "hidden", borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)", padding: "14px 0", backgroundColor: "var(--color-surface)" }}>
-        <div className="home-marquee" style={{ display: "flex", gap: 40, width: "max-content" }}>
-          {[...KEYWORDS, ...KEYWORDS].map((keyword, i) => (
-            <span key={`${keyword}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 600, color: "var(--color-text-muted)", whiteSpace: "nowrap" }}>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "var(--color-primary)" }} />
-              {keyword}
-            </span>
-          ))}
-        </div>
+      {/* 2. 흐르는 키워드 띠. 같은 목록 두 벌이 한 벌 너비만큼씩 흘러 이음매 없이 이어진다.
+          한 벌이 화면보다 좁으면 CSS 가 최소 너비를 화면 폭으로 늘려(min-width: 100%) 오른쪽에 빈 자리가 생기지 않는다. */}
+      <div className="home-marquee" style={{ overflow: "hidden", borderTop: "1px solid var(--color-border)", borderBottom: "1px solid var(--color-border)", padding: "14px 0", backgroundColor: "var(--color-surface)" }}>
+        {[0, 1].map((copy) => (
+          <div key={copy} className="home-marquee-group" aria-hidden={copy === 1}>
+            {KEYWORDS.map((keyword) => (
+              <span key={keyword} style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 600, color: "var(--color-text-muted)", whiteSpace: "nowrap" }}>
+                <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: "var(--color-primary)" }} />
+                {keyword}
+              </span>
+            ))}
+          </div>
+        ))}
       </div>
 
       {/* 3. 핵심 가치 3가지 */}

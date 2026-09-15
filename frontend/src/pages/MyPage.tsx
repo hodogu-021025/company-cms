@@ -250,7 +250,8 @@ export function MyPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ marginBottom: 24 }}>
           {/* 제목과 로그아웃 버튼을 같은 줄에 두고 세로 중앙을 맞춘다. 설명 문구는 그 아래 줄. */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 4 }}>

@@ -100,19 +100,38 @@ body {
 }
 
 /* HomePage: 흐르는 키워드 띠, 카드/버튼 hover */
+/* 흐르는 키워드 띠: 같은 목록 두 벌을 나란히 두고 각각 자기 너비(-100%)만큼 왼쪽으로 민다.
+   한 벌이 완전히 빠져나가는 순간 다음 벌이 정확히 그 자리를 채워 이음매가 보이지 않는다. */
 @keyframes home-marquee {
   from {
     transform: translateX(0);
   }
   to {
-    transform: translateX(-50%);
+    transform: translateX(-100%);
   }
 }
 .home-marquee {
+  display: flex;
+}
+.home-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  /* 벌과 벌 사이도 항목 사이와 같은 간격으로 */
+  padding-right: 40px;
+  flex-shrink: 0;
+  /* 화면이 넓어 한 벌로 모자라면 항목을 고루 벌려 빈 자리를 없앤다 */
+  min-width: 100%;
+  justify-content: space-around;
   animation: home-marquee 28s linear infinite;
 }
-.home-marquee:hover {
+.home-marquee:hover .home-marquee-group {
   animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-marquee-group {
+    animation: none;
+  }
 }
 .home-card:hover {
   transform: translateY(-6px);
@@ -189,7 +208,8 @@ body {
 }
 
 /* InquiryMainPage 카드 등장 애니메이션 */
-@keyframes inquiries-fade-up {
+/* 페이지에 들어올 때 아래에서 살짝 떠오르는 등장 효과. 문의·구독·채용 등에서 공통으로 쓴다 */
+@keyframes page-fade-up {
   from {
     opacity: 0;
     transform: translateY(20px);
@@ -200,8 +220,8 @@ body {
   }
 }
 
-.inquiries-fade-up {
-  animation: inquiries-fade-up 0.7s ease-out both;
+.page-fade-up {
+  animation: page-fade-up 0.7s ease-out both;
 }
 
 /* LogoLoader: 로고 모양(mask) 안을 로고 색이 아래에서 위로 차오르는 로딩 표시.
@@ -616,7 +636,7 @@ body {
 }
 
 .ai-chat-message {
-  animation: inquiries-fade-up 0.25s ease-out both;
+  animation: page-fade-up 0.25s ease-out both;
 }
 
 .ai-chat-dot {
@@ -1261,4 +1281,15 @@ body {
   .leave-top {
     grid-template-columns: minmax(0, 1fr) !important;
   }
+}
+
+/* 채용공고의 직군 버튼: 흰 배경·검은 글자. 커서를 올리면 살짝 떠오른다 */
+.careers-job-button {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.careers-job-button:hover,
+.careers-job-button:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
 }

@@ -71,7 +71,7 @@ export function InquiryEditPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 900, margin: "40px auto", padding: "0 16px" }}>
+      <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <Link
           to={id ? `/inquiries/${id}` : "/inquiries/history"}
           style={{ display: "inline-block", marginBottom: 16, fontSize: 13, color: "var(--color-text-muted)", textDecoration: "none" }}

@@ -42,7 +42,8 @@ export function LocationPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 640, margin: "0 auto", padding: "56px 24px 88px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div className="page-fade-up" style={{ maxWidth: 1080, margin: "0 auto", padding: "56px 24px 88px" }}>
         <h1 style={{ margin: "0 0 8px", fontSize: 32 }}>오시는길</h1>
         <p style={{ margin: "0 0 32px", fontSize: 15, color: "var(--color-text-muted)" }}>
           방문 전 미리 연락 주시면 안내해드리겠습니다.

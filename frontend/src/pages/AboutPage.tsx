@@ -62,7 +62,8 @@ const RAIL: RailItem[] = [
 // ---- 공통 스타일 ---------------------------------------------------------------------------
 
 const mono: CSSProperties = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" };
-const container: CSSProperties = { maxWidth: 1100, margin: "0 auto", padding: "0 24px" };
+// 푸터와 같은 가로 폭(1080px + 좌우 24px 여백)
+const container: CSSProperties = { maxWidth: 1080, margin: "0 auto", padding: "0 24px" };
 
 function Eyebrow({ index, children }: { index: string; children: ReactNode }) {
   return (

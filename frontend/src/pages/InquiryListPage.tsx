@@ -42,9 +42,10 @@ export function InquiryListPage() {
     <div>
       <Header />
       <div style={{ minHeight: "calc(100vh - 73px)" }}>
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div
-          className="inquiries-fade-up"
+          className="page-fade-up"
           style={{
             ...linkCardStyle,
             display: "block",
@@ -63,7 +64,7 @@ export function InquiryListPage() {
           </p>
         </div>
 
-        <div className="inquiries-fade-up" style={{ animationDelay: "0.15s" }}>
+        <div className="page-fade-up" style={{ animationDelay: "0.15s" }}>
           {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
           {inquiries === null && !error && <LogoLoader />}
 

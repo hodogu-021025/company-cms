@@ -190,7 +190,8 @@ export function PostWritePage() {
   return (
     <div>
       <Header />
-      <form onSubmit={handleSubmit} style={{ maxWidth: 640, margin: "40px auto" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <form onSubmit={handleSubmit} style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <h1>{`${kindLabel} ${isEdit ? "수정" : "작성"}`}</h1>
 
         <fieldset style={{ marginBottom: 16, padding: 0, border: "none" }}>

@@ -135,7 +135,8 @@ export function PostDetailPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "40px auto" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ marginBottom: 8, fontSize: 13, color: "var(--color-text-muted)" }}>
           {post.categoryName}
           {post.status === "DRAFT" && <> · 임시저장</>}
