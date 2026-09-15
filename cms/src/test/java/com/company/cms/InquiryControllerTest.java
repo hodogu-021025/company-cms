@@ -58,12 +58,14 @@ class InquiryControllerTest {
 
     private User member;
     private User employee;
+    private User admin;
     private final List<Long> createdInquiryIds = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         member = createUser("inquiry_ctrl_member", findOrCreateRole("ROLE_MEMBER", "회원"));
         employee = createUser("inquiry_ctrl_employee", findOrCreateRole("ROLE_EMPLOYEE", "사원"));
+        admin = createUser("inquiry_ctrl_admin", findOrCreateRole("ROLE_ADMIN", "관리자"));
     }
 
     @AfterEach
@@ -72,6 +74,7 @@ class InquiryControllerTest {
         createdInquiryIds.clear();
         deleteUser(member);
         deleteUser(employee);
+        deleteUser(admin);
     }
 
     @Test
@@ -121,6 +124,26 @@ class InquiryControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("비공개"))
                 .andExpect(jsonPath("$.isOwner").value(false));
+    }
+
+    @Test
+    void 직원에게는_문의자_연락처가_가려지고_관리자에게만_보인다() throws Exception {
+        Long inquiryId = createInquiry(login(member.getUsername()));
+
+        // 직원: 문의는 읽되 개인정보는 "비공개"
+        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + login(employee.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inquirerName").value("비공개"))
+                .andExpect(jsonPath("$.email").value("비공개"));
+
+        // 관리자: 그대로 보인다
+        mockMvc.perform(get("/api/inquiries/" + inquiryId).header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("customer@example.com"));
+
+        // 목록에서도 같은 규칙
+        mockMvc.perform(get("/api/inquiries").header("Authorization", "Bearer " + login(employee.getUsername())))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].inquirerName".formatted(inquiryId)).value(org.hamcrest.Matchers.hasItem("비공개")));
     }
 
     @Test

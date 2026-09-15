@@ -48,7 +48,8 @@ public class InquiryController {
     }
 
     // 문의 목록/상세는 누구나(비회원 포함) 조회할 수 있지만, 문의자의 이름/이메일/연락처는
-    // 직원·관리자이거나 본인이 등록한 문의일 때만 보여준다(그 외에는 "비공개"로 가림).
+    // 관리자이거나 본인이 등록한 문의일 때만 보여준다(그 외에는 "비공개"로 가림).
+    // 직원은 문의를 읽고 답변할 수 있지만 개인정보는 보지 못한다.
     @GetMapping("/{id}")
     public ResponseEntity<InquiryDetailResponse> get(
             @PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -93,7 +94,7 @@ public class InquiryController {
     }
 
     private boolean canViewContact(AuthenticatedUser currentUser, boolean isOwner) {
-        return currentUser != null && (currentUser.isEmployee() || isOwner);
+        return currentUser != null && (currentUser.isAdmin() || isOwner);
     }
 
     @GetMapping("/my")
