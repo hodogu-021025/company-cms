@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -23,6 +23,13 @@ vi.mock("../../api/notifications", async (importOriginal) => {
   return { ...actual, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead };
 });
 
+vi.mock("../../lib/intranetStream", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/intranetStream")>();
+  const { fakeStream } = await import("../../test/fakeIntranetStream");
+  return { ...actual, intranetStream: fakeStream };
+});
+
+import { resetFakeStream, setFakeStreamStatus } from "../../test/fakeIntranetStream";
 import { NotificationCard } from "./NotificationCard";
 
 function Where() {
@@ -156,5 +163,55 @@ describe("NotificationCard", () => {
     renderCard();
     expect(await screen.findByText("알림을 불러오지 못했습니다.")).toBeInTheDocument();
     expect(screen.queryByText("현재 알림이 없습니다.")).toBeNull();
+  });
+});
+
+describe("NotificationCard 실시간 연결", () => {
+  let visibility: ReturnType<typeof vi.spyOn> | null = null;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetFakeStream();
+    auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchNotifications.mockResolvedValue([]);
+    vi.useFakeTimers();
+    // 간격 읽기는 탭이 보일 때만 한다
+    visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  });
+  afterEach(() => {
+    visibility?.mockRestore();
+    visibility = null;
+    vi.useRealTimers();
+    resetFakeStream();
+  });
+
+  const tick = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+
+  it("연결이 끊겨 있으면 30초마다, 붙어 있으면 5분마다만 다시 읽는다", async () => {
+    renderCard();
+    await tick(0);
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(1);
+    await tick(30_000);
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(2);
+
+    await act(async () => setFakeStreamStatus("open"));
+    await tick(30_000);
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(2);
+    await tick(270_000);
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(3);
+  });
+
+  it("연결돼 있어도 서버 신호가 흘려보낸 창 이벤트에는 바로 다시 읽는다", async () => {
+    await act(async () => setFakeStreamStatus("open"));
+    renderCard();
+    await tick(0);
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      window.dispatchEvent(new Event("leave-approvals-changed"));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(api.fetchNotifications).toHaveBeenCalledTimes(2);
   });
 });

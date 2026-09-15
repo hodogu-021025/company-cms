@@ -7,6 +7,7 @@ import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
 import { useTheme } from "../../theme/ThemeContext";
 import { usePoll } from "../../lib/usePoll";
+import { STREAM_FALLBACK_CHAT_POLL_MS, useChatChanged, useIntranetStreamConnection, useStreamConnected } from "../../lib/useIntranetStream";
 import { chatAlertSound } from "./chatAlertSound";
 import { getChatSettings } from "./chatSettings";
 import { prefetchRooms, resetChatCaches } from "./chatCache";
@@ -93,17 +94,33 @@ export function IntranetChatButton() {
       if (sound) chatAlertSound.play(volume);
     }
   }
-  // 탭이 숨겨져 있으면 쉬고, 다시 보이면 바로 한 번 읽는다 (usePoll)
-  usePoll(
+  // 인트라넷 화면에 직원이 있는 동안 이 탭의 실시간 연결을 연다 (버튼은 앱에 늘 붙어 있어 여기서 맡는다)
+  useIntranetStreamConnection(active, userId);
+  const connected = useStreamConnected();
+  // 탭이 숨겨져 있으면 쉬고, 다시 보이면 바로 한 번 읽는다 (usePoll). 실시간 연결이 붙어 있으면 대비 간격으로만 읽는다
+  const refreshUnread = usePoll(
     (isLatest) =>
       fetchUnreadCounts()
         .then((counts) => isLatest() && applyUnread(counts))
         .catch(() => {
           // 배지는 부가 기능이라 실패해도 버튼은 그대로 동작한다
         }),
-    UNREAD_POLL_MS,
+    connected ? STREAM_FALLBACK_CHAT_POLL_MS : UNREAD_POLL_MS,
     active && !open,
   );
+  // 채팅 신호가 오면 배지를 바로 다시 읽는다. 다른 창에서 일하는 중(숨긴 탭)에도 읽어 알림음을 낸다 (D15).
+  // 패널이 열려 있으면 패널이 목록을 다시 읽어 알려 주므로, 숨긴 탭일 때만 배지를 직접 읽는다 (패널의 목록 읽기는 탭이 보일 때 한다)
+  useChatChanged(() => {
+    if (!open) {
+      refreshUnread({ evenIfHidden: true });
+    } else if (document.visibilityState === "hidden") {
+      fetchUnreadCounts()
+        .then(applyUnread)
+        .catch(() => {
+          // 다음 신호나 대비 폴링에서 다시 읽는다
+        });
+    }
+  }, active);
   const [hover, setHover] = useState(false);
   const [top, setTop] = useState(readSavedTop);
   const [dragging, setDragging] = useState(false);

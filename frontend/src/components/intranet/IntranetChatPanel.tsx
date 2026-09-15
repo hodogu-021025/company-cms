@@ -6,6 +6,7 @@ import { ApiError, downloadFile, fetchBlob } from "../../api/client";
 import { formatBytes } from "../../lib/format";
 import { LinkifiedText } from "../LinkifiedText";
 import { usePoll } from "../../lib/usePoll";
+import { STREAM_FALLBACK_CHAT_POLL_MS, useChatChanged, useIntranetStreamStatus } from "../../lib/useIntranetStream";
 import { announceNotificationsChanged } from "../../api/notifications";
 import { LogoLoader } from "../LogoLoader";
 import { getCachedChatUsers, getCachedMessages, getCachedRooms, loadChatUsers, loadRooms, setCachedMessages, setCachedRooms } from "./chatCache";
@@ -148,9 +149,13 @@ export function IntranetChatPanel({
   });
   const lastUnreadRef = useRef<UnreadCounts | null>(null);
 
+  // 실시간 연결이 붙어 있으면 폴링은 대비 간격으로만 하고, 채팅 신호가 올 때 바로 다시 읽는다
+  const streamStatus = useIntranetStreamStatus();
+  const connected = streamStatus === "open";
+
   // 목록 화면일 때만 주기적으로 갱신한다 (방 안에서는 메시지 폴링이 대신한다).
   // 방에서 목록으로 돌아올 때(openRoom → null)도 폴링이 다시 시작되며 목록을 새로 읽는다.
-  usePoll(
+  const refreshRooms = usePoll(
     (isLatest) =>
       loadRooms()
         .then((list) => {
@@ -167,9 +172,12 @@ export function IntranetChatPanel({
           }
         })
         .catch((err) => isLatest() && setError(errorMessage(err, "대화 목록을 불러오지 못했습니다."))),
-    roomsPollMs,
+    connected ? Math.max(roomsPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : roomsPollMs,
     openRoom === null,
   );
+  // 어느 방이든 바뀌면 목록(마지막 메시지·안 읽은 수)을 다시 읽는다. 목록 화면이 아니면 아무것도 하지 않고,
+  // 숨긴 탭이면 건너뛰었다가 다시 보일 때 읽는다 (그동안의 알림음은 버튼이 맡는다)
+  useChatChanged(() => refreshRooms());
 
   // 직원 목록은 "+ 새 대화"에 마우스를 올릴 때 미리 받아 두어 눌렀을 때 바로 보인다
   function preloadUsers() {
@@ -219,7 +227,7 @@ export function IntranetChatPanel({
       <RoomView
         key={openRoom.id}
         room={openRoom}
-        pollMs={messagesPollMs}
+        pollMs={connected ? Math.max(messagesPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : messagesPollMs}
         canWrite={(openRoom.type !== "COMPANY" || admin) && !openRoom.bot}
         admin={admin}
         // 목록으로 돌아가면 위 effect 가 목록을 다시 읽는다
@@ -321,6 +329,12 @@ export function IntranetChatPanel({
         </div>
       )}
       {error && <p style={{ margin: 0, padding: "8px 14px", fontSize: 12, color: "var(--color-danger)" }}>{error}</p>}
+      {/* 같은 계정으로 탭을 너무 많이 열어 서버가 이 탭의 실시간 연결을 닫았다. 채팅은 몇 초 간격 확인으로 계속 된다 */}
+      {streamStatus === "limited" && (
+        <p role="status" style={{ margin: 0, padding: "6px 14px", fontSize: 12, color: "var(--color-text-muted)", borderBottom: "1px solid var(--color-border)" }}>
+          다른 탭이 많이 열려 있어 이 탭의 실시간 알림을 멈췄습니다. 새 메시지는 몇 초마다 확인합니다.
+        </p>
+      )}
       <div style={{ padding: "8px 12px", borderBottom: "1px solid var(--color-border)" }}>
         <input
           type="search"
@@ -498,7 +512,7 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
   // 폴링은 매번 최근 메시지 창을 통째로 받아 화면과 겹쳐 맞춘다. 새 메시지만 받으면 수정·삭제처럼
   // 이미 있던 메시지가 바뀌거나 사라진 것을 알 수 없기 때문이다. 내용이 같으면 상태를 바꾸지 않아 다시 그리지 않는다.
   // 바뀐 게 없으면 서버가 304 로 답해 본문이 오지 않는다(null) — 그때는 아무것도 하지 않는다.
-  usePoll(
+  const refreshMessages = usePoll(
     (isLatest) =>
       fetchMessages(room.id)
         .then((latest) => {
@@ -523,6 +537,11 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
         }),
     pollMs,
   );
+  // 이 방이 바뀌었다는 신호면 메시지를 바로 다시 읽는다. 방 번호가 없는 신호(재연결 뒤 전체 재조회, 상단 고정 등)에도
+  // 읽는다 — 끊겨 있던 동안 이 방에 온 메시지를 메우기 위해서다. 바뀐 게 없으면 304 라 싸다
+  useChatChanged((roomIds) => {
+    if (roomIds.length === 0 || roomIds.includes(room.id)) refreshMessages();
+  });
 
   useEffect(() => {
     inputRef.current?.focus();

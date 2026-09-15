@@ -5,6 +5,7 @@ import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markN
 import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { formatDateTime } from "../../lib/format";
+import { STREAM_FALLBACK_NOTIFICATION_REFRESH_MS, useStreamConnected } from "../../lib/useIntranetStream";
 
 const MAX_ITEMS = 5;
 // 화면을 옮기지 않아도 새 알림이 뜨도록 이 간격으로 다시 읽는다 (탭이 숨겨져 있으면 건너뛴다)
@@ -48,20 +49,22 @@ export function NotificationCard() {
   // 누르거나 "모두 읽음"으로 치운 알림. 읽음 기록이 서버에 닿기 전에 다시 읽은 목록이 도착해도 되살아나지 않게 숨겨 둔다
   const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => new Set());
 
-  // 승인·반려·읽음 처리 직후, 그리고 일정 간격마다 다시 읽는다
+  // 승인·반려·읽음 처리 직후, 그리고 일정 간격마다 다시 읽는다.
+  // 실시간 연결이 붙어 있으면 서버 신호가 같은 창 이벤트로 오므로 간격 읽기는 대비용(5분)으로만 한다
+  const refreshMs = useStreamConnected() ? STREAM_FALLBACK_NOTIFICATION_REFRESH_MS : REFRESH_MS;
   useEffect(() => {
     const bump = () => setVersion((v) => v + 1);
     const offApprovals = onLeaveApprovalsChanged(bump);
     const offNotifications = onNotificationsChanged(bump);
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") bump();
-    }, REFRESH_MS);
+    }, refreshMs);
     return () => {
       offApprovals();
       offNotifications();
       window.clearInterval(timer);
     };
-  }, []);
+  }, [refreshMs]);
 
   // 인트라넷 화면을 옮길 때마다 다시 읽는다. 직원은 승인함을 읽지 않는다
   useEffect(() => {

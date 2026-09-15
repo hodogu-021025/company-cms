@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,9 +29,22 @@ vi.mock("../../api/messenger", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
+// 실시간 연결 상태는 가짜로 둔다 (기본 idle = 끊김이라 기존 검사는 폴링 기준 그대로)
+vi.mock("../../lib/intranetStream", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/intranetStream")>();
+  const { fakeStream } = await import("../../test/fakeIntranetStream");
+  return { ...actual, intranetStream: fakeStream };
+});
+
 import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel } from "./IntranetChatPanel";
 import { NOTIFICATIONS_CHANGED_EVENT } from "../../api/notifications";
+import { CHAT_CHANGED_EVENT } from "../../lib/intranetStream";
+import { resetFakeStream, setFakeStreamStatus } from "../../test/fakeIntranetStream";
+
+function emitChatChanged(roomIds: number[]) {
+  window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: { roomIds } }));
+}
 
 const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1, pinned: false, bot: false };
 const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0, pinned: false, bot: false };
@@ -532,5 +545,68 @@ describe("IntranetChatPanel STAR Bot 방 읽음 연동", () => {
     await waitFor(() => expect(api.fetchMessages).toHaveBeenCalledWith(9));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe("IntranetChatPanel 실시간 신호", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetChatCaches();
+    resetFakeStream();
+    api.fetchRooms.mockResolvedValue([company, direct]);
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
+    return () => resetFakeStream();
+  });
+
+  it("목록 화면에서는 어느 방의 신호든 목록을 바로 다시 읽는다", async () => {
+    renderPanel();
+    await screen.findByRole("button", { name: "공지 대화방 열기" });
+    expect(api.fetchRooms).toHaveBeenCalledTimes(1);
+
+    emitChatChanged([2]);
+    await waitFor(() => expect(api.fetchRooms).toHaveBeenCalledTimes(2));
+    emitChatChanged([]);
+    await waitFor(() => expect(api.fetchRooms).toHaveBeenCalledTimes(3));
+  });
+
+  it("방 화면에서는 그 방 신호와 방 번호 없는 신호에만 메시지를 다시 읽고, 목록은 읽지 않는다", async () => {
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    expect(api.fetchMessages).toHaveBeenCalledTimes(1);
+    const roomCalls = api.fetchRooms.mock.calls.length;
+
+    emitChatChanged([2]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(api.fetchMessages).toHaveBeenCalledTimes(1);
+
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), message(12, "장소는 3층", false)]);
+    emitChatChanged([2, 1]);
+    expect(await screen.findByText("장소는 3층")).toBeInTheDocument();
+    expect(api.fetchMessages).toHaveBeenCalledTimes(2);
+
+    // 재연결 뒤 전체 재조회(방 번호 없음)에도 끊긴 동안 온 메시지를 메우려고 읽는다
+    emitChatChanged([]);
+    await waitFor(() => expect(api.fetchMessages).toHaveBeenCalledTimes(3));
+    expect(api.fetchRooms).toHaveBeenCalledTimes(roomCalls);
+  });
+
+  it("연결돼 있으면 메시지를 짧은 간격으로 폴링하지 않는다", async () => {
+    await act(async () => setFakeStreamStatus("open"));
+    renderPanel(undefined, true, 50);
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(api.fetchMessages).toHaveBeenCalledTimes(1);
+
+    // 끊기면 원래 간격으로 돌아간다
+    await act(async () => setFakeStreamStatus("connecting"));
+    await waitFor(() => expect(api.fetchMessages.mock.calls.length).toBeGreaterThanOrEqual(2));
+  });
+
+  it("탭이 너무 많아 실시간 연결이 멈추면 목록 위에 안내한다", async () => {
+    await act(async () => setFakeStreamStatus("limited"));
+    renderPanel();
+    expect(await screen.findByText(/다른 탭이 많이 열려 있어 이 탭의 실시간 알림을 멈췄습니다/)).toBeInTheDocument();
   });
 });
