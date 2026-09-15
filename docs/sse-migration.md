@@ -1,6 +1,6 @@
 # SSE 전환 설계 (0단계 확정본)
 
-- 작성일: 2026-09-15
+- 작성일: 2026-09-15 (점검 반영 2차)
 - 상태: 설계 확정, 구현 전
 - 대상: 인트라넷 채팅 알림, 알림 카드
 
@@ -35,7 +35,10 @@
 - **휴가 이벤트**: `LeaveService.approve`, `reject`만 `LeaveDecidedEvent`를 낸다. `request`, `cancel`은 이벤트가 없다.
 - **참여자 조회**: `ChatRoomMemberRepository`에 방 참여자 id를 한 번에 읽는 쿼리가 없다.
 - **읽음 동기화**: 봇 방을 읽으면 `BotRoomReadEvent`로 알림 카드의 휴가 알림이 읽음 처리되고, 알림 카드에서 다 읽으면 `LeaveNotificationsReadEvent`로 봇 방이 읽음 처리된다.
-- **운영 구성**: 백엔드 컨테이너 한 대. 요청은 Caddy(HTTPS), nginx(`/api/`), Spring 순으로 지난다.
+- **프론트 갱신 신호**: 알림 카드는 이미 창 이벤트 `notifications-changed`, `leave-approvals-changed`를 듣고 다시 읽는다. 채팅 패널도 봇 방을 읽으면 `announceNotificationsChanged()`를 부른다. SSE 신호는 이 창 이벤트에 얹는다(8절).
+- **접근 로그**: 백엔드의 `AccessLogInterceptor`는 `/api/intranet/**` 전체를 제외하므로 스트림 주소의 티켓이 DB 접근 로그에 남지 않는다. nginx 접근 로그만 따로 끈다(9절).
+- **테스트 방식**: 백엔드 테스트는 전부 MockMvc다. MockMvc는 비동기 응답의 첫 바이트를 기다리지 않으므로 스트림 수신 검사는 실제 포트 테스트가 필요하다(10절).
+- **운영 구성**: 백엔드 컨테이너 한 대. 요청은 Caddy(HTTPS), nginx(`/api/`), Spring 순으로 지난다. 종료 훅과 스케줄링 설정은 아직 없다.
 - **쿼리 수 테스트**: `MessengerQueryCountTest`가 목록 8, 배지 4, 사용자 4, 메시지 6, 보내기 8 이하와 "폴링에는 알림 쿼리가 없어야 한다"를 지킨다.
 
 ---
@@ -56,6 +59,10 @@
 | D10 | 탭 하나에 연결 하나, 여러 화면이 공유 | 화면마다 연결하면 탭당 연결이 3개가 된다 |
 | D11 | 계정 잠금·삭제·권한 회수 시 그 사람 연결을 즉시 종료 | 30분을 기다리지 않고 차단한다 |
 | D12 | 1·2단계 뒤 3단계에서 1차 배포, 5단계에서 2차 배포 | 프론트를 붙이기 전에 서버 스트림만 운영에서 먼저 검증한다 |
+| D13 | SSE 신호를 기존 창 이벤트로 흘려보낸다 | 알림 카드는 코드 변경 없이 동작한다. 새 구독 API를 만들지 않는다 |
+| D14 | 전원 대상 신호는 클라이언트가 0~1초 무작위로 늦춰 재조회 | 공지 한 건에 직원 전원이 같은 순간 원격 DB를 두드리지 않게 한다 |
+| D15 | 숨긴 탭에서도 `chat` 신호를 받으면 배지를 다시 읽고 알림음을 낸다 | 다른 창에서 일할 때 새 메시지를 알리는 것이 알림의 목적이다 |
+| D16 | 서버가 정상 종료한 연결은 즉시 재연결, 오류로 끊긴 연결만 점점 늦춰 재연결 | 30분 제한과 재배포는 오류가 아니다 |
 
 ---
 
@@ -65,22 +72,23 @@
 : connected
 
 event: chat
-data: {"roomId":12}
+data: {"roomId":12,"broadcast":false}
 
 event: chat
-data: {"roomId":null}
+data: {"roomId":null,"broadcast":false}
 
 event: notifications
-data: {}
+data: {"broadcast":true}
 
 : ping
 ```
 
-- `: connected`, `: ping`은 SSE 주석이라 브라우저가 무시한다. `connected`는 프록시가 응답 헤더를 바로 넘기게 하고, `ping`은 서버가 전송 실패로 죽은 연결을 찾게 한다.
+- `: connected`, `: ping`은 SSE 주석이라 브라우저가 무시한다. `connected`는 연결 확인용이고 없어도 동작한다(헤더는 nginx 버퍼링만 끄면 바로 나간다). `ping`은 서버가 전송 실패로 죽은 연결을 찾게 한다.
 - `chat`에 `roomId`가 있으면 그 방에 변화가 있다. 받는 쪽은 배지와 목록을 다시 읽고, 그 방이 열려 있으면 메시지도 다시 읽는다.
 - `chat`의 `roomId`가 `null`이면 목록 수준 변화(고정 등)다. 배지와 목록만 다시 읽는다.
 - `notifications`는 알림 카드 전체(결정할 휴가, 알림, 내 진행 중 휴가)를 다시 읽는다.
-- 연결이 열리면(`open`) 클라이언트가 전체를 한 번 다시 읽어 끊긴 동안 놓친 변화를 메운다.
+- `broadcast`가 `true`면 여러 사람에게 동시에 간 신호다. 클라이언트는 0~1초 무작위로 늦춰 재조회한다(D14).
+- 연결이 열리면(`open`) 클라이언트가 전체를 한 번 다시 읽어 끊긴 동안 놓친 변화를 메운다. `Last-Event-ID`는 쓰지 않는다.
 
 ---
 
@@ -88,29 +96,27 @@ data: {}
 
 ### 5.1 `chat`
 
-| 변화 | 위치 | 받는 사람 | roomId |
-|---|---|---|---|
-| 메시지 보내기 | `MessengerService.send` | 방 참여자 전원 | 그 방 |
-| 첨부 보내기 | `MessengerService.sendAttachment` | 방 참여자 전원 | 그 방 |
-| 메시지 수정 | `MessengerService.editMessage` | 방 참여자 전원 | 그 방 |
-| 메시지 삭제 | `MessengerService.deleteMessage` | 방 참여자 전원 | 그 방 |
-| STAR Bot 알림 | `MessengerService.sendBotMessage` | 받는 사람 | 봇 방 |
-| 새 1:1 방 | `MessengerService.openDirectRoom` | 두 사람 | 그 방 |
-| 상단 고정 | `MessengerService.setPinned` | 본인 | null |
-| 읽음 위치 전진 | `MessengerService.listMessages` | 본인 | 그 방 |
-| 공지 게시·수정·삭제 | `announceNotice`, `updateNotice`, `retractNotice` | 연결된 직원 전원 | 공지 방 |
-| 알림 카드에서 휴가 알림을 다 읽음 | `MessengerService.onLeaveNotificationsRead` | 본인 | 봇 방 |
-
-> 읽음 위치 신호는 **실제로 전진했을 때만** 보낸다. 무조건 보내면 "신호, 재조회, 읽음 갱신, 신호"가 되풀이된다.
+| 변화 | 위치 | 받는 사람 | roomId | 비고 |
+|---|---|---|---|---|
+| 메시지 보내기 | `MessengerService.send` | 방 참여자 전원 | 그 방 | |
+| 첨부 보내기 | `MessengerService.sendAttachment` | 방 참여자 전원 | 그 방 | |
+| 메시지 수정 | `MessengerService.editMessage` | 방 참여자 전원 | 그 방 | |
+| 메시지 삭제 | `MessengerService.deleteMessage` | 방 참여자 전원 | 그 방 | 관리자가 남의 방 메시지를 지우면 관리자 본인은 참여자가 아니라 신호를 받지 않는다. 관리자 화면은 삭제 응답으로 이미 갱신되므로 문제없다 |
+| STAR Bot 알림 | `MessengerService.sendBotMessage` | 받는 사람 | 봇 방 | |
+| 새 1:1 방 | `MessengerService.openDirectRoom` | 두 사람 | 그 방 | 방이 **새로 만들어졌을 때만**. 기존 방을 돌려줄 때는 보내지 않는다 |
+| 상단 고정 | `MessengerService.setPinned` | 본인 | null | |
+| 읽음 위치 전진 | `MessengerService.listMessages` | 본인 | 그 방 | 같은 사람의 **다른 탭** 배지를 맞추기 위한 신호다. 탭이 하나면 자기 재조회 한 번이 더 생기지만 304라 싸다. **실제로 전진했을 때만** 보낸다. 무조건 보내면 "신호, 재조회, 읽음 갱신, 신호"가 되풀이된다 |
+| 공지 게시·수정·삭제 | `announceNotice`, `updateNotice`, `retractNotice` | 연결된 직원 전원 | 공지 방 | `broadcast: true` |
+| 알림 카드에서 휴가 알림을 다 읽음 | `MessengerService.onLeaveNotificationsRead` | 본인 | 봇 방 | 다른 탭의 봇 방 배지를 맞춘다 |
 
 ### 5.2 `notifications`
 
-| 변화 | 위치 | 받는 사람 |
-|---|---|---|
-| 휴가 신청 | `LeaveService.request` (새 이벤트) | 본인, 같은 부서 팀장, 관리자 전원 |
-| 휴가 취소 | `LeaveService.cancel` (새 이벤트) | 본인, 같은 부서 팀장, 관리자 전원 |
-| 1차 승인, 최종 승인, 반려 | `LeaveDecidedEvent` | 본인, 같은 부서 팀장, 관리자 전원 |
-| 알림 읽음 | `NotificationService.markRead`, `markAllRead`, `markLeaveRead` | 본인 |
+| 변화 | 위치 | 받는 사람 | 비고 |
+|---|---|---|---|
+| 휴가 신청 | `LeaveService.request` (새 이벤트) | 본인, 같은 부서 팀장, 관리자 전원 | `broadcast: true` |
+| 휴가 취소 | `LeaveService.cancel` (새 이벤트) | 본인, 같은 부서 팀장, 관리자 전원 | `broadcast: true` |
+| 1차 승인, 최종 승인, 반려 | `LeaveDecidedEvent` | 본인, 같은 부서 팀장, 관리자 전원 | `broadcast: true`. 알림 카드 INSERT(`LeaveDecisionNotifier`)와 봇 메시지가 같은 트랜잭션에 있으므로 커밋 뒤 한 번만 보낸다 |
+| 알림 읽음 | `NotificationService.markRead`, `markAllRead`, `markLeaveRead` | 본인 | 다른 탭용 |
 
 결정권자는 기존 `UserRoleRepository.findUsersByRoleAndDepartment`, `findUsersByRole`로 구한다. 단계와 무관하게 셋 모두에게 보낸다. 재조회라 넉넉히 보내도 해가 없다.
 
@@ -118,7 +124,7 @@ data: {}
 
 - `ChatRoomMemberRepository.findUserIdsByRoomId(roomId)`: 방 참여자 id 목록, 쿼리 1
 - `LeaveChangedEvent(requesterId, department)`: 신청·취소 때 발행
-- `IntranetStreamEvent(type, recipientIds, allStaff, roomId)`: 트랜잭션 안에서 받는 사람까지 계산해 발행
+- `IntranetStreamEvent(type, recipientIds, allStaff, roomId, broadcast)`: 트랜잭션 안에서 받는 사람까지 계산해 발행
 - `IntranetStreamPublisher`: `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)`로 받아 전송
 
 ---
@@ -130,34 +136,40 @@ data: {}
 3. `StreamTicketFilter`가 `JwtAuthenticationFilter` 앞에서 이 경로의 GET만 처리한다. 티켓을 원자적으로 꺼내 삭제하고, 발급 때 저장한 userId, username, 역할로 인증을 세운다. 연결 순간 잠금 상태를 한 번 더 확인한다.
 4. 이후에는 기존 `/api/intranet/**` 직원 권한 규칙이 그대로 적용된다.
 5. 티켓 저장소는 서버 메모리(`ConcurrentHashMap`)이고, 발급할 때 만료된 것을 정리한다. 서버가 한 대라 충분하다.
-6. 티켓이 주소에 실리므로 nginx 스트림 경로는 접근 로그를 끈다.
+6. 티켓이 주소에 실린다. 백엔드 접근 로그는 이미 `/api/intranet/**`를 제외하고 있고, nginx 스트림 경로만 접근 로그를 끈다.
 
 ---
 
 ## 7. 연결 수명
 
-- `new SseEmitter(30분)`로 만들고, 연결 즉시 `: connected`를 보낸다.
-- 사용자당 연결은 최대 5개. 넘으면 가장 오래된 연결을 닫는다.
-- 25초마다 모든 연결에 `: ping`을 보내고 실패한 연결을 제거한다. 스케줄링 설정을 새로 추가한다(현재 `@EnableScheduling` 없음).
-- 같은 주기에 연결된 사용자의 접속 시각을 갱신한다. `touchLastSeen`의 30초 쓰기 제한을 재사용하도록 공개 메서드를 하나 둔다.
+- `new SseEmitter(30분)`로 만들고, 연결 즉시 `: connected`를 보낸다. `SseEmitter`의 제한 시간은 그 요청의 비동기 제한 시간이 되므로 서버 전역 비동기 설정은 바꾸지 않는다.
+- 사용자당 연결은 최대 10개. 넘으면 가장 오래된 연결을 서버가 닫는다(정상 종료). 브라우저 두 개에 탭을 여러 개 열어도 충분하다.
+- 25초마다 모든 연결에 `: ping`을 보내고 실패한 연결을 제거한다. `@EnableScheduling` 설정을 새로 추가한다.
+- 같은 주기에 연결된 사용자의 접속 시각을 갱신한다. `touchLastSeen`의 30초 쓰기 제한을 재사용하도록 공개 메서드를 하나 둔다. 사용자당 약 50초에 한 번 DB에 쓴다.
 - 한 연결에 유지 신호와 이벤트가 동시에 쓰일 수 있어 연결마다 잠금으로 순서를 지킨다. `SseEmitter.send`는 동시 호출에 안전하지 않다.
 - `UserService.lockUser`, `deleteUser`, `revokeRole` 때 그 사람의 연결을 모두 닫는다.
+- **종료 처리**: 백엔드가 내려갈 때(`@PreDestroy`) 열린 연결을 모두 `complete()`로 닫는다. 그래야 재배포 때 브라우저가 TCP 끊김을 기다리지 않고 바로 재연결한다.
 - 전송은 우선 요청 스레드에서 바로 한다. 공지 방송 대상이 크게 늘면 별도 실행기로 옮긴다.
 
 ---
 
 ## 8. 프론트 구조
 
-- `frontend/src/lib/intranetStream.ts`: 탭당 하나인 연결 관리자. `subscribe(type, cb)`, 연결 상태 구독, `start()`, `stop()`.
+- `frontend/src/lib/intranetStream.ts`: 탭당 하나인 연결 관리자. `start()`, `stop()`, 연결 상태 구독만 제공한다. 신호는 아래 창 이벤트로 흘려보낸다(D13).
+  - `chat` → 새 창 이벤트 `chat-changed` (detail에 `roomId`)
+  - `notifications` → 기존 `notifications-changed`와 `leave-approvals-changed`
+  - 연결됨(`open`) → 위 이벤트를 모두 한 번씩 발생시켜 끊긴 동안 놓친 변화를 메운다
 - 연결 조건은 지금 폴링과 같다. 직원·관리자 로그인 상태에서 인트라넷 화면일 때만 연결하고, 로그아웃하거나 벗어나면 닫는다.
-- 재연결: 오류가 나면 연결을 닫고 1, 2, 4, 8, 16, 30초 간격(±20% 무작위)으로 새 티켓을 받아 다시 연결한다. 티켓이 1회용이라 브라우저 자동 재시도는 쓰지 않는다. 연결되면 간격을 초기화하고 모든 구독자에게 전체 재조회를 알린다.
-- 구독자별로 300ms 안에 온 신호는 묶어 재조회를 한 번만 한다.
+- 재연결(D16)
+  - 서버가 정상 종료한 경우(30분 제한, 재배포, 연결 수 초과): 즉시 새 티켓으로 재연결하고 간격을 초기화한다. 연결 수 초과로 닫힌 탭은 재시도하지 않고 "다른 탭이 많아 알림을 멈췄습니다"만 표시한다. 서버는 종료 직전 `event: bye` + `data: {"reason":"timeout|shutdown|limit"}`를 보내 구분한다.
+  - 오류로 끊긴 경우: 연결을 닫고 1, 2, 4, 8, 16, 30초 간격(±20% 무작위)으로 새 티켓을 받아 다시 연결한다. 티켓이 1회용이라 브라우저 자동 재시도는 쓰지 않는다.
+- 구독자별로 300ms 안에 온 신호는 묶어 재조회를 한 번만 한다. `broadcast` 신호는 여기에 0~1초 무작위 지연을 더한다(D14).
 - 소비 화면
-  - `IntranetChatButton`: `chat`이 오면 배지 재조회. 알림음 규칙은 그대로.
-  - `IntranetChatPanel`: `chat`이 오면 목록 재조회, `roomId`가 열린 방이면 메시지 재조회.
-  - `NotificationCard`: `notifications`가 오면 전체 재조회.
+  - `IntranetChatButton`: `chat-changed`가 오면 배지 재조회. 알림음 규칙은 그대로.
+  - `IntranetChatPanel`: `chat-changed`가 오면 목록 재조회, `roomId`가 열린 방이면 메시지 재조회.
+  - `NotificationCard`: 변경 없음. 기존 창 이벤트로 이미 다시 읽는다.
 - 폴링 간격은 연결되어 있으면 D8의 대비 간격, 끊겨 있으면 지금 간격.
-- 탭이 숨겨져도 연결은 유지하고, 재조회는 다시 보일 때 한 번 한다(`usePoll` 기존 동작).
+- 탭이 숨겨져도 연결은 유지한다. 숨긴 탭에서 `chat-changed`가 오면 배지만 다시 읽어 알림음을 내고(D15), 목록과 메시지 재조회는 다시 보일 때 한 번 한다(`usePoll` 기존 동작).
 
 ---
 
@@ -165,12 +177,16 @@ data: {}
 
 - **nginx** (`deploy/nginx.conf`): `location = /api/intranet/stream`을 `/api/` 블록과 같은 resolver, `$backend` 변수, 전달 헤더로 추가하고 다음을 넣는다.
   ```nginx
+  proxy_http_version 1.1;
+  proxy_set_header Connection "";
   proxy_buffering off;
   proxy_cache off;
+  chunked_transfer_encoding off;
   proxy_read_timeout 1h;
   gzip off;
   access_log off;
   ```
+  `Connection ""`는 업스트림 연결을 keep-alive로 유지하고, `chunked_transfer_encoding off`는 일부 프록시 조합에서 생기는 지연을 막는다.
 - **Spring 응답 헤더**: `Cache-Control: no-cache`, `X-Accel-Buffering: no`.
 - **Caddy**: `text/event-stream` 응답은 기본으로 즉시 흘려보낸다. 3단계에서 운영 확인한다.
 - **로컬 개발**: Vite 프록시(`/api`)가 스트림을 그대로 넘긴다. 로컬은 HTTP/1.1이라 브라우저의 호스트당 동시 연결 6개 제한이 있으니 탭은 서너 개까지만 열어 검증한다. 운영은 Caddy가 HTTP/2라 해당 없음.
@@ -181,18 +197,18 @@ data: {}
 
 ### 백엔드
 
+- **실제 포트 테스트 기반 추가**: MockMvc는 `SseEmitter` 응답을 기다리지 않는다. `@SpringBootTest(webEnvironment = RANDOM_PORT)`와 `RestClient`(또는 `java.net.http.HttpClient`)로 스트림을 실제로 읽는 테스트 클래스를 하나 만든다. 프로젝트에 이런 테스트가 없어 기반 작업이 1~2시간 든다.
 - 새로 작성
-  - 티켓 발급, 만료, 재사용 거절, 티켓 없이 401, 직원 아닌 계정 403
-  - 커밋 뒤에만 전송, 롤백되면 미전송
-  - 받는 사람 계산: 다른 방 참여자에게는 안 감, 공지는 연결된 직원 전원
-  - 계정 잠금 시 연결 종료, 유지 신호 실패 시 정리, 사용자당 5개 제한
+  - MockMvc: 티켓 발급, 만료, 재사용 거절, 티켓 없이 401, 직원 아닌 계정 403
+  - 실제 포트: 연결 후 `ping` 수신, 메시지를 보내면 상대 연결에 `chat` 도착, 롤백되면 미전송, 다른 방 참여자에게는 안 감, 공지는 연결된 직원 전원, 계정 잠금 시 `bye` 뒤 종료, 사용자당 10개 제한
+  - 단위: 레지스트리의 유지 신호 실패 시 정리, 종료 훅이 모든 연결을 닫음
 - 수정
   - `MessengerQueryCountTest`: 보내기 상한에 참여자 조회 1 반영. "폴링에는 알림 쿼리가 없어야 한다"는 그대로 통과해야 한다.
 
 ### 프론트
 
-- 새로 작성: 가짜 `EventSource`로 연결, 신호 수신, 재연결 간격, 전체 재조회, 로그아웃 종료, 300ms 묶기
-- 수정: `IntranetChatButton.test.tsx`, `IntranetChatPanel.test.tsx`, `NotificationCard.test.tsx`에 스트림 모듈 모의를 넣는다. 기본은 끊김 상태로 두어 기존 폴링 테스트를 유지하고, 연결 상태 테스트를 추가한다.
+- 새로 작성: 가짜 `EventSource`로 연결, 신호가 창 이벤트로 나감, `bye` 사유별 재연결 구분, 오류 재연결 간격, 연결 시 전체 재조회, 로그아웃 종료, 300ms 묶기, `broadcast` 지연
+- 수정: `IntranetChatButton.test.tsx`, `IntranetChatPanel.test.tsx`에 스트림 모듈 모의를 넣는다. 기본은 끊김 상태로 두어 기존 폴링 테스트를 유지하고, 연결 상태와 숨긴 탭 알림음 테스트를 추가한다. `NotificationCard.test.tsx`는 변경 없음.
 
 ---
 
@@ -209,38 +225,40 @@ data: {}
 | 위험 | 대응 | 확인 단계 |
 |---|---|---|
 | nginx 버퍼링으로 운영에서만 지연 | 스트림 전용 location, 응답 헤더 | 3 |
-| 재배포 때 전원 끊김 | 재연결과 전체 재조회, 끊긴 동안 기존 간격 폴링 | 3, 5 |
+| 재배포 때 전원 끊김 | 종료 훅으로 즉시 닫고 `bye`, 즉시 재연결과 전체 재조회, 끊긴 동안 기존 간격 폴링 | 3, 5 |
+| 전원 대상 신호로 요청 몰림 | `broadcast` 신호는 0~1초 무작위 지연 | 5 |
 | 읽음 신호 되풀이 | 실제 전진 시에만 발행, 클라이언트 300ms 묶기 | 2, 5 |
-| 죽은 연결 누적 | 유지 신호 실패 시 제거, 사용자당 5개 제한 | 1 |
+| 정상 종료를 오류로 보고 재연결이 늦어짐 | `bye` 사유로 구분, 정상 종료는 즉시 재연결 | 4, 5 |
+| 죽은 연결 누적 | 유지 신호 실패 시 제거, 사용자당 10개 제한 | 1 |
 | 온라인 표시 멈춤 | 유지 신호마다 접속 시각 갱신 | 2 |
 | 동시 전송 오류 | 연결별 잠금 | 1 |
-| 티켓 노출 | 30초 1회용, 스트림 경로 접근 로그 끔 | 1, 3 |
+| 티켓 노출 | 30초 1회용, 백엔드 접근 로그 제외 확인, nginx 접근 로그 끔 | 1, 3 |
+| 스트림을 테스트로 못 잡음 | 실제 포트 테스트 기반 | 1 |
 
 ---
 
 ## 13. 단계별 작업
 
-알림 카드와 휴가 신청·취소 신호가 범위에 들어와 처음 계획보다 2~3시간 늘었다.
-
 | 단계 | 내용 | 시간 | 완료 기준 |
 |---|---|---|---|
-| 1 | 백엔드 연결 기반: 레지스트리, 티켓, 필터, 스트림 API, 유지 신호, 잠금 시 종료, 테스트 | 7~9h | 로컬 `curl -N`에 25초마다 ping |
-| 2 | 발행: 스트림 이벤트와 전송기, 채팅 10곳, 알림 4곳, 휴가 신청·취소 이벤트, 참여자 쿼리, 접속 시각, 테스트 | 9~12h | 메시지를 보내면 상대 curl에 1초 안에 `event: chat` |
-| 3 | nginx 설정, 1차 배포, 운영 curl 검증 | 2~3h | 운영에서 ping과 chat이 즉시 도착, 재배포 뒤 재접속 |
-| 4 | 프론트 연결 관리자, 구독 훅, 재연결, 테스트 | 5~6h | 단위 테스트 통과, 화면 변화 없음 |
-| 5 | 채팅 버튼·패널·알림 카드 연결, 폴링 간격 전환, 기존 테스트 수정, 2차 배포 | 7~9h | 아래 체크리스트 통과 |
+| 1 | 백엔드 연결 기반: 레지스트리(잠금·제한·종료 훅), 티켓, 필터, 스트림 API, 유지 신호, `bye`, 잠금 시 종료, 실제 포트 테스트 기반, 테스트 | 8~11h | 로컬 `curl -N`에 25초마다 ping, 백엔드를 끄면 `bye` 뒤 즉시 종료 |
+| 2 | 발행: 스트림 이벤트와 전송기, 채팅 10곳(조건 포함), 알림 4곳, 휴가 신청·취소 이벤트, 참여자 쿼리, 접속 시각, 테스트 | 9~12h | 메시지를 보내면 상대 curl에 1초 안에 `event: chat` |
+| 3 | nginx 설정, 1차 배포, 운영 curl 검증 | 2~3h | 운영에서 ping과 chat이 즉시 도착, 재배포 뒤 즉시 재접속 |
+| 4 | 프론트 연결 관리자(창 이벤트 방식), 재연결 구분, 묶기·지연, 테스트 | 4~5h | 단위 테스트 통과, 화면 변화 없음 |
+| 5 | 채팅 버튼·패널 연결, 숨긴 탭 알림음, 폴링 간격 전환, 기존 테스트 수정, 2차 배포 | 6~8h | 아래 체크리스트 통과 |
 | 6 | 관찰과 정리: 연결 수 로그, 대비 폴링 완화, 이 문서에 결과 기록 | 2~3h | 하루치 운영 로그 이상 없음 |
 
-**합계 32~42시간.** 각 단계는 커밋 하나로 묶는다.
+**합계 31~42시간.** 각 단계는 커밋 하나로 묶는다.
 
 ### 5단계 운영 체크리스트
 
 - [ ] 다른 계정의 브라우저 두 개로 메시지를 보내면 1초 안에 상대 화면에 표시
-- [ ] 관리자가 공지를 올리면 직원 배지가 즉시 증가
+- [ ] 관리자가 공지를 올리면 직원 배지가 즉시 증가하고, 직원들의 재조회가 1초 안에 흩어져 들어옴
 - [ ] 휴가 신청 시 팀장·관리자 알림 카드에 즉시 표시
 - [ ] 승인 시 신청자의 STAR Bot 방과 알림 카드에 즉시 표시
-- [ ] 재배포 중 끊긴 뒤 자동 재연결, 그 사이 보낸 메시지 표시
-- [ ] 30분 넘게 켜 둔 탭이 계속 수신
+- [ ] 재배포 중 `bye`로 끊긴 뒤 즉시 재연결, 그 사이 보낸 메시지 표시
+- [ ] 30분 넘게 켜 둔 탭이 제한 시간 뒤 끊김 없이 이어 받음
+- [ ] 다른 창에서 일하는 동안 새 메시지 알림음이 남
 - [ ] 온라인 표시 정상
 - [ ] 계정을 잠그면 그 사람의 스트림이 즉시 종료
 
