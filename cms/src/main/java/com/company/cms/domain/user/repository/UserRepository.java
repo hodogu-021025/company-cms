@@ -43,6 +43,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id = :userId AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :staleBefore)")
     int touchLastSeen(@Param("userId") Long userId, @Param("at") LocalDateTime at, @Param("staleBefore") LocalDateTime staleBefore);
 
+    // 인트라넷 스트림에 연결된 사람들의 접속 시각을 한 번에 갱신한다 (StreamPresenceUpdater). 사람 수와 무관하게 UPDATE 한 번
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id IN :userIds AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :staleBefore)")
+    int touchLastSeenAll(@Param("userIds") Collection<Long> userIds, @Param("at") LocalDateTime at, @Param("staleBefore") LocalDateTime staleBefore);
+
     // 사내 채팅의 대화 상대 목록: 나를 뺀 활성 직원·관리자를 이름순으로. 권한 컬렉션까지 딸린 엔티티 대신
     // 필요한 컬럼만 프로젝션해서 사용자가 많아도 쿼리 한 번, 데이터도 적게 가져온다.
     @Query("""

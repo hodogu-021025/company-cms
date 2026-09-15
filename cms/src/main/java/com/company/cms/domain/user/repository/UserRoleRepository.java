@@ -21,6 +21,15 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
     @Query("SELECT ur.user FROM UserRole ur WHERE ur.role.roleName = :roleName AND ur.user.department = :department")
     List<User> findUsersByRoleAndDepartment(@Param("roleName") String roleName, @Param("department") String department);
 
+    // 휴가 알림 카드를 함께 보는 사람: 관리자 전원 + 그 부서 팀장. 사용자 정보는 읽지 않고 id 만, 쿼리 한 번.
+    // 부서가 없으면(null) 팀장 조건은 맞지 않아 관리자만 나온다
+    @Query("""
+        SELECT DISTINCT ur.user.id FROM UserRole ur
+        WHERE ur.role.roleName = 'ROLE_ADMIN'
+           OR (ur.role.roleName = 'ROLE_MANAGER' AND ur.user.department = :department)
+        """)
+    List<Long> findLeaveWatcherIds(@Param("department") String department);
+
     // 이 사용자에게 주어진 권한 중 하나라도 남아 있는지 (예: 권한 회수 뒤 인트라넷 권한이 남았는지)
     boolean existsByUser_IdAndRole_RoleNameIn(Long userId, Collection<String> roleNames);
 

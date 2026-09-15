@@ -156,6 +156,11 @@ public class IntranetStreamRegistry {
         }
     }
 
+    // 지금 연결이 하나라도 남아 있는 사용자 id (StreamPresenceUpdater 가 접속 시각을 갱신하는 데 쓴다)
+    public java.util.Set<Long> connectedUserIds() {
+        return java.util.Set.copyOf(connections.keySet());
+    }
+
     public int connectionCount() {
         return connections.values().stream().mapToInt(List::size).sum();
     }

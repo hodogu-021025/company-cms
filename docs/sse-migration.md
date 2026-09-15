@@ -1,7 +1,7 @@
 # SSE 전환 설계 (0단계 확정본)
 
 - 작성일: 2026-09-15 (점검 반영 2차)
-- 상태: 설계 확정, 구현 전
+- 상태: 1단계 구현(`b5b814e`), 2단계 구현. 구현하며 설계와 달라진 점은 해당 절에 "구현:"으로 적었다.
 - 대상: 인트라넷 채팅 알림, 알림 카드
 
 ---
@@ -109,6 +109,11 @@ data: {"broadcast":true}
 | 공지 게시·수정·삭제 | `announceNotice`, `updateNotice`, `retractNotice` | 연결된 직원 전원 | 공지 방 | `broadcast: true` |
 | 알림 카드에서 휴가 알림을 다 읽음 | `MessengerService.onLeaveNotificationsRead` | 본인 | 봇 방 | 다른 탭의 봇 방 배지를 맞춘다 |
 
+구현:
+- 보내기·첨부·수정·삭제가 **공지 방**에서 일어나면(관리자가 공지 방에 직접 쓴 메시지) 참여자를 조회하지 않고 연결된 직원 전원에게 `broadcast: true`로 보낸다. 공지 방 참여자는 사실상 직원 전원이라 요청이 한꺼번에 몰리지 않게 한다. 한곳(`MessengerService.publishRoomChanged`)에서 판단한다.
+- 상단 고정은 값이 실제로 바뀔 때만 보낸다.
+- 알림 카드에서 휴가 알림을 다 읽었을 때의 신호는 봇 방 번호를 따로 읽지 않도록 `roomId: null`(목록 수준)로 보낸다. 받는 쪽은 배지와 목록을 다시 읽으므로 목적이 같다. 봇 방 읽음 위치가 실제로 움직였을 때만 보낸다.
+
 ### 5.2 `notifications`
 
 | 변화 | 위치 | 받는 사람 | 비고 |
@@ -118,14 +123,21 @@ data: {"broadcast":true}
 | 1차 승인, 최종 승인, 반려 | `LeaveDecidedEvent` | 본인, 같은 부서 팀장, 관리자 전원 | `broadcast: true`. 알림 카드 INSERT(`LeaveDecisionNotifier`)와 봇 메시지가 같은 트랜잭션에 있으므로 커밋 뒤 한 번만 보낸다 |
 | 알림 읽음 | `NotificationService.markRead`, `markAllRead`, `markLeaveRead` | 본인 | 다른 탭용 |
 
-결정권자는 기존 `UserRoleRepository.findUsersByRoleAndDepartment`, `findUsersByRole`로 구한다. 단계와 무관하게 셋 모두에게 보낸다. 재조회라 넉넉히 보내도 해가 없다.
+단계와 무관하게 셋 모두에게 보낸다. 재조회라 넉넉히 보내도 해가 없다.
 
-### 5.3 새로 만들 것
+구현: 기존 `findUsersByRoleAndDepartment`, `findUsersByRole`은 사용자 정보 전체를 읽는 쿼리 두 번이라, id만 읽는 `UserRoleRepository.findLeaveWatcherIds(department)`(관리자 전원 + 그 부서 팀장) 한 번으로 바꿨다. 휴가 코드에 받는 사람 계산을 넣지 않도록 `LeaveStreamNotifier`가 `LeaveChangedEvent`와 `LeaveDecidedEvent`를 받아 계산한다. 알림 읽음은 실제로 읽음 처리된 것이 있을 때만 보낸다.
+
+### 5.3 새로 만든 것 (2단계)
 
 - `ChatRoomMemberRepository.findUserIdsByRoomId(roomId)`: 방 참여자 id 목록, 쿼리 1
+- `UserRoleRepository.findLeaveWatcherIds(department)`: 휴가 알림 카드를 함께 보는 사람 id, 쿼리 1
+- `UserRepository.touchLastSeenAll(userIds, at, staleBefore)`: 연결된 사람 접속 시각을 UPDATE 한 번으로
 - `LeaveChangedEvent(requesterId, department)`: 신청·취소 때 발행
 - `IntranetStreamEvent(type, recipientIds, allStaff, roomId, broadcast)`: 트랜잭션 안에서 받는 사람까지 계산해 발행
-- `IntranetStreamPublisher`: `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)`로 받아 전송
+- `IntranetStreamPublisher`: `@TransactionalEventListener(phase = AFTER_COMMIT, fallbackExecution = true)`로 받아 전송. 전송 실패는 로그만 남긴다(이미 저장된 작업이 오류로 보이지 않게)
+- `LeaveStreamNotifier`: 휴가 이벤트를 알림 카드 신호로 바꾼다
+- `StreamPresenceUpdater`: 유지 신호 주기로 연결된 사용자의 접속 시각을 갱신한다
+- `IntranetStreamRegistry.connectedUserIds()`: 연결 관리가 채팅 코드를 직접 부르지 않도록 연결 목록만 내준다
 
 ---
 
@@ -147,6 +159,7 @@ data: {"broadcast":true}
 - 사용자당 연결은 최대 10개. 넘으면 가장 오래된 연결을 서버가 닫는다(정상 종료). 브라우저 두 개에 탭을 여러 개 열어도 충분하다.
 - 25초마다 모든 연결에 `: ping`을 보내고 실패한 연결을 제거한다. `@EnableScheduling` 설정을 새로 추가한다.
 - 같은 주기에 연결된 사용자의 접속 시각을 갱신한다. `touchLastSeen`의 30초 쓰기 제한을 재사용하도록 공개 메서드를 하나 둔다. 사용자당 약 50초에 한 번 DB에 쓴다.
+  - 구현: 사용자마다 UPDATE를 보내면 연결 수만큼 쓰기가 늘어나므로, 30초 제한을 통과한 사람만 모아 `touchLastSeenAll` UPDATE 한 번으로 쓴다(`MessengerService.touchLastSeenOfConnected`). 연결 관리는 연결 목록만 내주고, 채팅 쪽 `StreamPresenceUpdater`가 받아 갱신한다. 폴링 쪽 갱신은 그대로라 두 경로가 같은 30초 제한을 공유한다.
 - 한 연결에 유지 신호와 이벤트가 동시에 쓰일 수 있어 연결마다 잠금으로 순서를 지킨다. `SseEmitter.send`는 동시 호출에 안전하지 않다.
 - `UserService.lockUser`, `deleteUser` 때, 그리고 `revokeRole`로 직원·관리자 권한이 하나도 남지 않을 때 그 사람의 연결을 모두 `bye(revoked)`로 닫는다. 트랜잭션이 커밋된 뒤에만 닫아 롤백된 작업으로 연결이 끊기지 않게 한다.
 - **종료 처리**: 백엔드가 내려갈 때 열린 연결을 모두 `bye(shutdown)` 뒤 `complete()`로 닫는다. `@PreDestroy`는 Tomcat이 이미 멈춘 뒤라 `bye`가 닿지 않으므로, 웹 서버 정지보다 먼저 오는 `ContextClosedEvent`에서 처리한다. 그래야 재배포 때 브라우저가 TCP 끊김을 기다리지 않고 바로 재연결한다.

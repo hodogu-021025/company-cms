@@ -38,6 +38,17 @@ class IntranetStreamRegistryTest {
     }
 
     @Test
+    void 연결된_사용자_id_는_연결이_남아_있는_사람만_한_번씩() {
+        registry.connect(1L);
+        registry.connect(1L);
+        registry.connect(2L);
+        assertEquals(Set.of(1L, 2L), registry.connectedUserIds());
+
+        created.get(2).fireCompletion();
+        assertEquals(Set.of(1L), registry.connectedUserIds());
+    }
+
+    @Test
     void 사용자당_최대_개수를_넘으면_가장_오래된_연결을_limit_으로_닫는다() {
         for (int i = 0; i < 4; i++) {
             registry.connect(1L);

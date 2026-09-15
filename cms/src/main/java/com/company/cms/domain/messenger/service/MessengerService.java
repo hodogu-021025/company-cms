@@ -29,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.company.cms.domain.messenger.event.BotRoomReadEvent;
 import com.company.cms.domain.notification.event.LeaveNotificationsReadEvent;
+import com.company.cms.domain.stream.event.IntranetStreamEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -98,7 +100,7 @@ public class MessengerService {
         Long botId = botId();
         if (botId != null && !botId.equals(userId) && rows.stream().noneMatch(row -> isBot(row.other()))) {
             // 처음 한 번만: 봇 방을 만들고 그 줄을 읽어 붙인다
-            ChatRoom botRoom = ensureDirectRoom(botId, userId);
+            ChatRoom botRoom = ensureDirectRoom(botId, userId).room();
             rows.add(memberRepository.findRoomRow(userId, botRoom.getId()).orElseGet(() ->
                     new RoomRow(botRoom, userRepository.findById(botId).orElse(null), null, 0L, 0L, null)));
         }
@@ -121,7 +123,10 @@ public class MessengerService {
         if (isBotRoom(membership.getRoom())) {
             throw new IllegalArgumentException("STAR Bot 방은 항상 공지 아래에 있어 고정할 수 없습니다.");
         }
+        if (membership.isPinned() == pinned) return;
         membership.setPinned(pinned);
+        // 같은 사람의 다른 탭 목록 순서를 맞춘다 (목록 수준 변화라 방 번호 없이)
+        eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId), null));
     }
 
     // 1:1 방을 찾거나 만든다. 상대는 직원·관리자여야 한다.
@@ -133,7 +138,12 @@ public class MessengerService {
         if (!isStaff(other)) {
             throw new IllegalArgumentException("직원·관리자와만 대화할 수 있습니다.");
         }
-        ChatRoom room = ensureDirectRoom(userId, otherUserId);
+        DirectRoom direct = ensureDirectRoom(userId, otherUserId);
+        ChatRoom room = direct.room();
+        // 새로 만든 방일 때만 두 사람 목록에 알린다 (이미 있던 방을 열 때는 바뀐 것이 없다)
+        if (direct.created()) {
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId, otherUserId), room.getId()));
+        }
         // 방은 있는데 내 참여 기록만 없는 경우(예: 계정이 지워졌다 같은 id 로 복구된 경우)에도 방을 또 만들지 않고 참여만 다시 잡는다
         RoomRow row = memberRepository.findRoomRow(userId, room.getId()).orElseGet(() -> {
             memberRepository.insertIgnore(room.getId(), userId, null);
@@ -142,17 +152,32 @@ public class MessengerService {
         return summarize(row);
     }
 
+    // 찾은 1:1 방과, 이번 요청이 그 방을 새로 만들었는지
+    private record DirectRoom(ChatRoom room, boolean created) {
+    }
+
     // 두 사람의 1:1 방을 찾거나 만든다 (둘 다 참여자로)
-    private ChatRoom ensureDirectRoom(Long userId, Long otherUserId) {
+    private DirectRoom ensureDirectRoom(Long userId, Long otherUserId) {
         String key = ChatRoom.directKeyOf(userId, otherUserId);
-        return roomRepository.findByDirectKey(key).orElseGet(() -> {
-            // 두 사람이 동시에 서로를 골라도 INSERT IGNORE 라 한 방만 생기고, 둘 다 그 방을 읽는다
-            roomRepository.insertDirectIgnore(key);
-            ChatRoom created = roomRepository.findByDirectKey(key).orElseThrow(() -> new IllegalStateException("대화방을 만들지 못했습니다."));
-            memberRepository.insertIgnore(created.getId(), userId, null);
-            memberRepository.insertIgnore(created.getId(), otherUserId, null);
-            return created;
-        });
+        Optional<ChatRoom> existing = roomRepository.findByDirectKey(key);
+        if (existing.isPresent()) return new DirectRoom(existing.get(), false);
+        // 두 사람이 동시에 서로를 골라도 INSERT IGNORE 라 한 방만 생기고, 둘 다 그 방을 읽는다.
+        // 실제로 행을 넣은 요청만 "새로 만든 방"으로 본다 (겹친 쪽은 0행)
+        boolean created = roomRepository.insertDirectIgnore(key) == 1;
+        ChatRoom room = roomRepository.findByDirectKey(key).orElseThrow(() -> new IllegalStateException("대화방을 만들지 못했습니다."));
+        memberRepository.insertIgnore(room.getId(), userId, null);
+        memberRepository.insertIgnore(room.getId(), otherUserId, null);
+        return new DirectRoom(room, created);
+    }
+
+    // 방에 변화가 생겼음을 참여자에게 알린다. 공지 방은 직원 전원이 참여하므로 참여자를 읽지 않고
+    // 연결된 전원에게, 한꺼번에 몰리지 않도록 흩어 재조회하라는 표시와 함께 보낸다 (그 밖의 방은 참여자 조회 한 번)
+    private void publishRoomChanged(ChatRoom room) {
+        if (room.getType() == ChatRoomType.COMPANY) {
+            eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(room.getId()));
+        } else {
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(memberRepository.findUserIdsByRoomId(room.getId()), room.getId()));
+        }
     }
 
     // STAR Bot 이 사용자에게 알림을 보낸다. 봇과의 1:1 방을 (없으면 만들어) 쓰고, 봇 쪽은 읽은 것으로 둔다.
@@ -161,10 +186,12 @@ public class MessengerService {
     public void sendBotMessage(Long userId, String content) {
         User bot = userRepository.findByUsername(BOT_USERNAME).orElse(null);
         if (bot == null || bot.getId().equals(userId)) return;
-        ChatRoom room = ensureDirectRoom(bot.getId(), userId);
+        ChatRoom room = ensureDirectRoom(bot.getId(), userId).room();
         memberRepository.insertIgnore(room.getId(), userId, null);
         ChatMessage message = messageRepository.save(new ChatMessage(room, bot, content));
         memberRepository.findMembership(room.getId(), bot.getId()).ifPresent(m -> m.markReadUpTo(message.getId()));
+        // 봇은 연결하지 않으므로 받는 사람에게만
+        eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId), room.getId()));
     }
 
     // 봇 계정 id (없으면 null). 한 번 찾으면 기억한다
@@ -225,9 +252,14 @@ public class MessengerService {
         MessageWindow window = new MessageWindow(
                 messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList(),
                 etagOf(messages, userId));
-        // 응답을 다 만든 뒤에 알린다 (리스너의 UPDATE 가 지연 로딩 중인 메시지에 영향을 주지 않게)
-        if (!Objects.equals(readBefore, membership.getLastReadMessageId()) && isBotRoom(membership.getRoom())) {
-            eventPublisher.publishEvent(new BotRoomReadEvent(userId));
+        // 응답을 다 만든 뒤에 알린다 (리스너의 UPDATE 가 지연 로딩 중인 메시지에 영향을 주지 않게).
+        // 읽은 위치가 실제로 움직였을 때만: 무조건 보내면 "신호 → 재조회 → 읽음 갱신 → 신호"가 되풀이된다
+        if (!Objects.equals(readBefore, membership.getLastReadMessageId())) {
+            // 같은 사람의 다른 탭 배지를 맞춘다
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId), roomId));
+            if (isBotRoom(membership.getRoom())) {
+                eventPublisher.publishEvent(new BotRoomReadEvent(userId));
+            }
         }
         return window;
     }
@@ -247,6 +279,7 @@ public class MessengerService {
             throw new IllegalArgumentException("보낸 지 " + EDIT_WINDOW.toMinutes() + "분이 지난 메시지는 고칠 수 없습니다.");
         }
         message.edit(content.strip());
+        publishRoomChanged(message.getRoom());
         return ChatMessageResponse.from(message, userId);
     }
 
@@ -257,6 +290,8 @@ public class MessengerService {
         ChatMessage message = requireChangeable(messageId, userId, admin);
         String storedUrl = message.getAttachmentStoredUrl();
         message.softDelete();
+        // 관리자가 남의 방 메시지를 지우면 관리자는 참여자가 아니라 신호를 받지 않는다. 관리자 화면은 삭제 응답으로 이미 갱신된다
+        publishRoomChanged(message.getRoom());
         if (storedUrl != null) {
             try {
                 fileStorageService.delete(storedUrl);
@@ -295,6 +330,7 @@ public class MessengerService {
         // 참여 기록에 사용자가 함께 실려 오므로 보낸 사람을 다시 읽지 않는다
         ChatMessage message = messageRepository.save(new ChatMessage(membership.getRoom(), membership.getUser(), content.strip()));
         membership.markReadUpTo(message.getId());
+        publishRoomChanged(membership.getRoom());
         return ChatMessageResponse.from(message, userId);
     }
 
@@ -320,6 +356,7 @@ public class MessengerService {
                 membership.getRoom(), membership.getUser(), content, filename, storedUrl, file.getSize(),
                 file.getContentType() == null ? "application/octet-stream" : file.getContentType()));
         membership.markReadUpTo(message.getId());
+        publishRoomChanged(membership.getRoom());
         return ChatMessageResponse.from(message, userId);
     }
 
@@ -347,18 +384,29 @@ public class MessengerService {
         ChatMessage message = messageRepository.save(
                 ChatMessage.notice(company, membership.getUser(), event.postId(), event.title(), event.summary()));
         membership.markReadUpTo(message.getId());
+        eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(company.getId()));
     }
 
     // 공지 제목·요약이 수정되면 알림 카드도 같은 내용으로 맞춘다
     @EventListener
     public void updateNotice(NoticeUpdatedEvent event) {
-        messageRepository.findAllByNoticePostId(event.postId()).forEach(message -> message.updateNotice(event.title(), event.summary()));
+        List<ChatMessage> messages = messageRepository.findAllByNoticePostId(event.postId());
+        messages.forEach(message -> message.updateNotice(event.title(), event.summary()));
+        publishNoticeRoomChanged(messages);
     }
 
     // 공지가 삭제되면 그 공지의 알림 메시지도 채팅방에서 지운다. 아직 안 읽은 사람의 안 읽은 수도 그만큼 줄어든다.
     @EventListener
     public void retractNotice(NoticeDeletedEvent event) {
-        messageRepository.deleteAll(messageRepository.findAllByNoticePostId(event.postId()));
+        List<ChatMessage> messages = messageRepository.findAllByNoticePostId(event.postId());
+        publishNoticeRoomChanged(messages);
+        messageRepository.deleteAll(messages);
+    }
+
+    // 공지 알림 메시지가 있는 방(공지 방)을 연결된 직원 전원에게 알린다. 방 번호는 프록시에서 읽어 쿼리를 더하지 않는다
+    private void publishNoticeRoomChanged(List<ChatMessage> messages) {
+        if (messages.isEmpty()) return;
+        eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(messages.get(0).getRoom().getId()));
     }
 
     // 알림 카드에서 휴가 알림을 다 읽으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다 (UPDATE 한 번, 이미 다 읽었으면 0행).
@@ -367,7 +415,11 @@ public class MessengerService {
     public void onLeaveNotificationsRead(LeaveNotificationsReadEvent event) {
         Long botId = botId();
         if (botId == null || botId.equals(event.userId())) return;
-        memberRepository.markRoomReadToEnd(ChatRoom.directKeyOf(botId, event.userId()), event.userId());
+        int moved = memberRepository.markRoomReadToEnd(ChatRoom.directKeyOf(botId, event.userId()), event.userId());
+        // 다른 탭의 봇 방 배지를 맞춘다. 봇 방 번호를 따로 읽지 않도록 목록 수준 신호로 보낸다 (배지와 목록을 다시 읽는다)
+        if (moved > 0) {
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(event.userId()), null));
+        }
     }
 
     // 안 읽은 메시지 수(채팅 버튼의 두 배지: 일반 메시지/공지 알림). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.
@@ -389,6 +441,22 @@ public class MessengerService {
         if (previous != null && previous.isAfter(staleBefore)) return;
         lastTouched.put(userId, now);
         userRepository.touchLastSeen(userId, now, staleBefore);
+    }
+
+    // 인트라넷 스트림에 연결된 사람들의 접속 시각 (StreamPresenceUpdater 가 유지 신호 주기로 부른다).
+    // 폴링과 같은 30초 제한을 거쳐 갱신이 필요한 사람만 모으고, 사람 수와 무관하게 UPDATE 한 번으로 쓴다
+    public void touchLastSeenOfConnected(Collection<Long> userIds) {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime staleBefore = now.minus(LAST_SEEN_WRITE_INTERVAL);
+        List<Long> due = userIds.stream()
+                .filter(id -> {
+                    LocalDateTime previous = lastTouched.get(id);
+                    return previous == null || !previous.isAfter(staleBefore);
+                })
+                .toList();
+        if (due.isEmpty()) return;
+        due.forEach(id -> lastTouched.put(id, now));
+        userRepository.touchLastSeenAll(due, now, staleBefore);
     }
 
     private static boolean isOnline(User user) {

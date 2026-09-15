@@ -12,6 +12,7 @@ import com.company.cms.domain.leave.entity.LeaveRequest;
 import com.company.cms.domain.leave.entity.LeaveStatus;
 import com.company.cms.domain.leave.entity.LeaveStep;
 import com.company.cms.domain.leave.entity.LeaveType;
+import com.company.cms.domain.leave.event.LeaveChangedEvent;
 import com.company.cms.domain.leave.event.LeaveDecidedEvent;
 import com.company.cms.domain.leave.repository.LeaveBalanceRepository;
 import com.company.cms.domain.leave.repository.LeaveRequestRepository;
@@ -111,6 +112,8 @@ public class LeaveService {
         // 팀장·관리자의 신청은 팀장 단계를 건너뛰고 관리자 승인만 받는다
         LeaveStep first = (me.isManager() || me.isAdmin()) ? LeaveStep.ADMIN : LeaveStep.TEAM_LEAD;
         LeaveRequest saved = leaveRepository.save(new LeaveRequest(user, input.type(), start, end, days, input.reason().strip(), first));
+        // 결정할 사람과 본인의 알림 카드에 실시간 신호 (LeaveStreamNotifier)
+        eventPublisher.publishEvent(new LeaveChangedEvent(user.getId(), user.getDepartment()));
         return LeaveRequestResponse.from(saved, today);
     }
 
@@ -133,6 +136,7 @@ public class LeaveService {
             throw new IllegalArgumentException("이미 끝난 신청입니다.");
         }
         leave.cancel();
+        eventPublisher.publishEvent(new LeaveChangedEvent(userId, leave.getUser().getDepartment()));
         return LeaveRequestResponse.from(leave, today);
     }
 

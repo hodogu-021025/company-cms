@@ -57,6 +57,10 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
         """, nativeQuery = true)
     int markRoomReadToEnd(@Param("directKey") String directKey, @Param("userId") Long userId);
 
+    // 방 참여자 id (실시간 신호를 받을 사람). 쿼리 한 번
+    @Query("SELECT m.id.userId FROM ChatRoomMember m WHERE m.id.roomId = :roomId")
+    List<Long> findUserIdsByRoomId(@Param("roomId") Long roomId);
+
     @Query(ROOM_ROWS)
     List<RoomRow> findRoomRows(@Param("userId") Long userId);
 
