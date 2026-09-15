@@ -8,7 +8,8 @@ export function CareerApplyPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 24px" }}>
+      {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div className="page-fade-up" style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ ...panelCardStyle, padding: "30px 24px" }}>
           <h1 style={{ margin: "0 0 8px", fontSize: 22, color: "var(--color-text)" }}>채용지원</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
@@ -22,7 +23,7 @@ export function CareerApplyPage() {
           <p style={{ margin: "20px 0 0", fontSize: 13, color: "var(--color-text-muted)" }}>
             진행 중인 공고는{" "}
             <Link to="/careers" style={{ color: "var(--color-primary)", textDecoration: "none" }}>
-              채용정보
+              채용공고
             </Link>
             에서 확인할 수 있습니다.
           </p>

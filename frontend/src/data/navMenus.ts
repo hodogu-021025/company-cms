@@ -46,8 +46,8 @@ export const NAV_MENUS: NavMenu[] = [
     panelImage: inquiriesLogo,
     panelAlt: "문의하기",
     subLinks: [
+      { label: "문의하기", to: "/inquiries/new" },
       { label: "문의목록", to: "/inquiries/list" },
-      { label: "My 문의", to: "/inquiries" },
     ],
   },
   {
@@ -58,7 +58,7 @@ export const NAV_MENUS: NavMenu[] = [
     panelImage: careersLogo,
     panelAlt: "채용 안내",
     subLinks: [
-      { label: "채용정보", to: "/careers" },
+      { label: "채용공고", to: "/careers" },
       { label: "채용지원", to: "/careers/apply" },
     ],
   },
