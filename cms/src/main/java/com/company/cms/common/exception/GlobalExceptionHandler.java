@@ -15,6 +15,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.Map;
@@ -70,6 +71,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String, String>> handleUploadTooLarge(MaxUploadSizeExceededException e) {
         return respond(HttpStatus.CONTENT_TOO_LARGE, "업로드 용량 제한(파일당 20MB, 요청당 20MB)을 초과했습니다.", null);
+    }
+
+    // SSE 스트림처럼 비동기로 이어 쓰는 응답 도중에 브라우저가 연결을 끊은 경우(탭 닫기·새로고침·Ctrl+C).
+    // 서버 오류가 아니고, 응답을 쓸 곳도 없다. 아래 최종 폴백에 맡기면 연결이 끊길 때마다 ERROR 로그와 스택이 쌓이고,
+    // 끊긴 text/event-stream 응답에 JSON 을 쓰려다 "No converter" 경고가 한 번 더 난다. 그래서 아무것도 쓰지 않는다(void).
+    // 끊긴 연결의 정리는 IntranetStreamRegistry 가 컨테이너 알림(onError/onCompletion)으로 따로 한다.
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleClientDisconnected(AsyncRequestNotUsableException e) {
+        log.debug("클라이언트가 비동기 응답 중에 연결을 끊었습니다: {}", e.getMessage());
     }
 
     // 위에서 못 잡은 모든 예외의 최종 폴백. 스택트레이스나 내부 클래스명이 응답으로 새지 않게 하고,

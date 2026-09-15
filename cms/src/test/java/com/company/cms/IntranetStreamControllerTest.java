@@ -12,8 +12,11 @@ import com.company.cms.domain.user.service.UserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -23,7 +26,12 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -35,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -48,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "intranet.stream.heartbeat-ms=300")
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class IntranetStreamControllerTest {
 
     private static final String RAW_PASSWORD = "test1234!";
@@ -151,6 +161,40 @@ class IntranetStreamControllerTest {
             assertEquals(END, poll(frames));
             assertEquals(0, streamRegistry.connectionCount(employee.getId()));
         }
+    }
+
+    @Test
+    void 브라우저가_스트림을_끊으면_오류_로그_없이_연결만_정리한다(CapturedOutput output) throws Exception {
+        String ticket = issueTicket(login(employee));
+
+        // 브라우저 대신 날것의 소켓으로 연결한다. 닫으면 탭을 닫은 것처럼 TCP 연결이 바로 끊긴다
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.setSoTimeout((int) WAIT.toMillis());
+            OutputStream out = socket.getOutputStream();
+            out.write(("GET /api/intranet/stream?ticket=" + ticket + " HTTP/1.1\r\n"
+                    + "Host: localhost\r\nAccept: text/event-stream\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
+            String line;
+            boolean connected = false;
+            while (!connected && (line = reader.readLine()) != null) {
+                connected = line.contains(":connected");
+            }
+            assertTrue(connected, "스트림이 열리지 않았습니다.");
+            assertEquals(1, streamRegistry.connectionCount(employee.getId()));
+        }
+
+        // 유지 신호(300ms)를 쓰다가 끊긴 것을 알아채 목록에서 뺄 때까지 기다린다
+        long deadline = System.currentTimeMillis() + WAIT.toMillis();
+        while (streamRegistry.connectionCount(employee.getId()) > 0 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(100);
+        }
+        assertEquals(0, streamRegistry.connectionCount(employee.getId()));
+        // 컨테이너가 보내는 "클라이언트가 끊음" 알림이 오류 처리기까지 갈 시간을 준다
+        Thread.sleep(1500);
+
+        assertFalse(output.getOut().contains("처리되지 않은 예외"), "연결 종료가 ERROR 로 기록됐습니다.");
+        assertFalse(output.getOut().contains("No converter for"), "끊긴 스트림에 오류 응답을 쓰려 했습니다.");
     }
 
     private static final String END = "<end>";
