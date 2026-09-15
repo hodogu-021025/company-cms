@@ -15,11 +15,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongFunction;
 
 // 인트라넷 SSE 연결 관리 (docs/sse-migration.md 7절).
@@ -55,6 +59,14 @@ public class IntranetStreamRegistry {
     private final LongFunction<SseEmitter> emitterFactory;
     private final Map<Long, List<Connection>> connections = new ConcurrentHashMap<>();
 
+    // 운영 관찰용 현황 (docs/sse-migration.md 13절 6단계). logStats 가 주기적으로 가져가며 0으로 되돌린다
+    private final AtomicLong opened = new AtomicLong();
+    private final Map<CloseReason, AtomicLong> closedByReason = new EnumMap<>(CloseReason.class);
+    // 서버가 bye 로 닫은 것이 아니라 브라우저가 사라져 빠진 연결 (탭 닫기, 새로고침, 네트워크 끊김)
+    private final AtomicLong dropped = new AtomicLong();
+    private final AtomicInteger peakConnections = new AtomicInteger();
+    private volatile Instant statsSince;
+
     @Autowired
     public IntranetStreamRegistry(Clock clock,
                                   @Value("${intranet.stream.max-age-ms:1800000}") long maxAgeMs,
@@ -68,15 +80,20 @@ public class IntranetStreamRegistry {
         this.maxAge = maxAge;
         this.maxPerUser = maxPerUser;
         this.emitterFactory = emitterFactory;
+        for (CloseReason reason : CloseReason.values()) {
+            closedByReason.put(reason, new AtomicLong());
+        }
+        this.statsSince = clock.instant();
     }
 
     // 새 연결. 최대 수명에 서버가 bye(timeout)로 먼저 닫으므로, 컨테이너 쪽 비동기 제한 시간은 1분 넉넉히 둔다
     public SseEmitter connect(Long userId) {
         SseEmitter emitter = emitterFactory.apply(maxAge.plusMinutes(1).toMillis());
         Connection connection = new Connection(userId, emitter, clock.instant());
-        emitter.onCompletion(() -> remove(connection));
-        emitter.onTimeout(() -> remove(connection));
-        emitter.onError(error -> remove(connection));
+        emitter.onCompletion(() -> drop(connection));
+        emitter.onTimeout(() -> drop(connection));
+        emitter.onError(error -> drop(connection));
+        opened.incrementAndGet();
 
         // 목록에 넣고 빼는 일은 사용자 단위로 원자적으로 한다 (빈 목록을 치우는 쪽과 엇갈리지 않게)
         List<Connection> mine = connections.compute(userId, (id, list) -> {
@@ -86,11 +103,13 @@ public class IntranetStreamRegistry {
         });
         while (mine.size() > maxPerUser) {
             close(mine.get(0), CloseReason.LIMIT);
+            log.info("인트라넷 스트림 개수 초과로 가장 오래된 연결을 닫았습니다: userId={}, 사용자당 최대 {}개", userId, maxPerUser);
         }
+        peakConnections.accumulateAndGet(connectionCount(), Math::max);
 
         // 첫 바이트를 바로 보내 프록시가 응답 헤더를 넘기게 한다
         if (!connection.send(SseEmitter.event().comment("connected"))) {
-            remove(connection);
+            drop(connection);
         }
         log.debug("인트라넷 스트림 연결: userId={}, 이 사용자 {}개, 전체 {}개", userId, mine.size(), connectionCount());
         return emitter;
@@ -134,7 +153,7 @@ public class IntranetStreamRegistry {
                 if (!now.isBefore(connection.openedAt.plus(maxAge))) {
                     close(connection, CloseReason.TIMEOUT);
                 } else if (!connection.send(SseEmitter.event().comment("ping"))) {
-                    remove(connection);
+                    drop(connection);
                 }
             }
         }
@@ -156,6 +175,43 @@ public class IntranetStreamRegistry {
         }
     }
 
+    // 운영 관찰용 현황 로그. 연결도 없고 그동안 오간 것도 없으면 남기지 않는다 (밤사이 같은 줄이 쌓이지 않게)
+    @Scheduled(fixedRateString = "${intranet.stream.stats-log-ms:300000}", initialDelayString = "${intranet.stream.stats-log-ms:300000}")
+    public void logStats() {
+        Stats stats = takeStats();
+        if (stats.idle()) return;
+        log.info("인트라넷 스트림 현황(최근 {}분): 사용자 {}명·연결 {}개(최대 {}개), 새 연결 {}, 30분 제한 {}, 서버 종료 {}, 개수 초과 {}, 권한 회수 {}, 끊김 {}",
+                stats.period().toMinutes(), stats.users(), stats.connections(), stats.peakConnections(), stats.opened(),
+                stats.timeout(), stats.shutdown(), stats.limit(), stats.revoked(), stats.dropped());
+    }
+
+    // 지난번에 가져간 뒤의 현황을 돌려주고 수를 0으로 되돌린다. 최대 연결 수는 지금 연결 수부터 다시 잰다
+    Stats takeStats() {
+        Instant now = clock.instant();
+        int current = connectionCount();
+        Stats stats = new Stats(
+                Duration.between(statsSince, now),
+                connections.size(),
+                current,
+                Math.max(peakConnections.getAndSet(current), current),
+                opened.getAndSet(0),
+                closedByReason.get(CloseReason.TIMEOUT).getAndSet(0),
+                closedByReason.get(CloseReason.SHUTDOWN).getAndSet(0),
+                closedByReason.get(CloseReason.LIMIT).getAndSet(0),
+                closedByReason.get(CloseReason.REVOKED).getAndSet(0),
+                dropped.getAndSet(0));
+        statsSince = now;
+        return stats;
+    }
+
+    record Stats(Duration period, int users, int connections, int peakConnections, long opened,
+                 long timeout, long shutdown, long limit, long revoked, long dropped) {
+
+        boolean idle() {
+            return connections == 0 && opened == 0 && timeout == 0 && shutdown == 0 && limit == 0 && revoked == 0 && dropped == 0;
+        }
+    }
+
     // 지금 연결이 하나라도 남아 있는 사용자 id (StreamPresenceUpdater 가 접속 시각을 갱신하는 데 쓴다)
     public java.util.Set<Long> connectedUserIds() {
         return java.util.Set.copyOf(connections.keySet());
@@ -173,12 +229,20 @@ public class IntranetStreamRegistry {
         if (connection.send(SseEmitter.event().name(eventName).data(jsonData))) {
             return 1;
         }
-        remove(connection);
+        drop(connection);
         return 0;
     }
 
+    // 서버가 사유를 실어 닫는다. 닫는 동안 컨테이너 완료 알림(drop)이 먼저 올 수 있어 사유를 먼저 센다
     private void close(Connection connection, CloseReason reason) {
+        if (connection.markEnded()) closedByReason.get(reason).incrementAndGet();
         connection.close(reason);
+        remove(connection);
+    }
+
+    // 브라우저가 사라져 빠진 연결. 서버가 이미 닫은 연결의 뒤늦은 알림이면 세지 않는다
+    private void drop(Connection connection) {
+        if (connection.markEnded()) dropped.incrementAndGet();
         remove(connection);
     }
 
@@ -197,6 +261,12 @@ public class IntranetStreamRegistry {
         private final Instant openedAt;
         private final Object lock = new Object();
         private boolean closed;
+        // 현황에서 한 연결을 한 번만 세도록, 처음 끝난 이유만 센다
+        private final AtomicBoolean ended = new AtomicBoolean();
+
+        boolean markEnded() {
+            return ended.compareAndSet(false, true);
+        }
 
         private Connection(Long userId, SseEmitter emitter, Instant openedAt) {
             this.userId = userId;

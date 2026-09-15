@@ -130,6 +130,57 @@ class IntranetStreamRegistryTest {
         assertEquals(0, registry.connectionCount());
     }
 
+    @Test
+    void 현황은_새_연결과_끝난_이유별_수를_세고_가져가면_0으로_돌아간다() {
+        for (int i = 0; i < 4; i++) {
+            registry.connect(1L);
+        }
+        registry.connect(2L);
+        created.get(4).failOnSend = true;
+        clock.advance(Duration.ofMinutes(5));
+        registry.heartbeat();
+        registry.closeUser(1L, IntranetStreamRegistry.CloseReason.REVOKED);
+
+        IntranetStreamRegistry.Stats stats = registry.takeStats();
+
+        assertEquals(new IntranetStreamRegistry.Stats(Duration.ofMinutes(5), 0, 0, 4, 5, 0, 0, 1, 3, 1), stats);
+        assertFalse(stats.idle());
+        IntranetStreamRegistry.Stats next = registry.takeStats();
+        assertEquals(new IntranetStreamRegistry.Stats(Duration.ZERO, 0, 0, 0, 0, 0, 0, 0, 0, 0), next);
+        assertTrue(next.idle());
+    }
+
+    @Test
+    void 서버가_닫은_연결의_뒤늦은_완료_알림은_끊김으로_다시_세지_않는다() {
+        registry.connect(1L);
+        registry.connect(2L);
+
+        // 가짜 연결은 complete() 안에서 완료 알림을 바로 부른다 (실제 컨테이너는 나중에 부른다)
+        registry.closeUser(1L, IntranetStreamRegistry.CloseReason.REVOKED);
+        created.get(0).fireCompletion();
+        created.get(1).fireCompletion();
+        created.get(1).fireCompletion();
+
+        IntranetStreamRegistry.Stats stats = registry.takeStats();
+        assertEquals(1, stats.revoked());
+        assertEquals(1, stats.dropped());
+    }
+
+    @Test
+    void 연결이_남아_있으면_가져간_뒤에도_지금_연결_수가_현황에_남는다() {
+        registry.connect(1L);
+        registry.connect(1L);
+        registry.takeStats();
+
+        IntranetStreamRegistry.Stats stats = registry.takeStats();
+
+        assertEquals(1, stats.users());
+        assertEquals(2, stats.connections());
+        assertEquals(2, stats.peakConnections());
+        assertEquals(0, stats.opened());
+        assertFalse(stats.idle());
+    }
+
     // 실제 응답 없이 보낸 내용을 기록한다. 한 이벤트의 조각을 이어 붙여 "필드:값" 을 공백으로 구분한 한 줄로 만든다
     static final class FakeEmitter extends SseEmitter {
 
