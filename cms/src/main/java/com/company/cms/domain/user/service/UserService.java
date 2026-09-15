@@ -4,6 +4,7 @@ import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.inquiry.repository.InquiryAnswerRepository;
 import com.company.cms.domain.inquiry.repository.InquiryRepository;
 import com.company.cms.domain.post.repository.PostRepository;
+import com.company.cms.domain.stream.service.IntranetStreamRegistry;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
@@ -21,6 +22,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
@@ -28,6 +31,9 @@ import java.util.List;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class UserService {
+
+    // 인트라넷(/api/intranet/**)에 들어갈 수 있는 권한
+    private static final List<String> INTRANET_ROLES = List.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -37,6 +43,7 @@ public class UserService {
     private final PostRepository postRepository;
     private final InquiryRepository inquiryRepository;
     private final InquiryAnswerRepository inquiryAnswerRepository;
+    private final IntranetStreamRegistry streamRegistry;
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 사원/관리자 권한은 지금처럼 관리자가 createUser로 직접 만들어야 한다.
@@ -168,6 +175,11 @@ public class UserService {
         }
 
         userRoleRepository.deleteById(userRoleId);
+
+        // 직원·관리자 권한이 하나도 남지 않으면 인트라넷 실시간 연결도 닫는다
+        if (INTRANET_ROLES.contains(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, INTRANET_ROLES)) {
+            closeStreamsAfterCommit(userId);
+        }
     }
 
     // 관리자가 계정을 명시적으로 잠근다. 잠기면 로그인이 막히고, 이미 발급된 토큰도 보안 상태 캐시를 비워 즉시 거부된다.
@@ -180,6 +192,7 @@ public class UserService {
         }
         findUser(userId).lock();
         userSecurityStateService.evict(userId);
+        closeStreamsAfterCommit(userId);
     }
 
     // 관리자가 계정을 완전히 삭제한다. 자기 자신은 안 되고, 게시글·문의 답변의 작성자로 남아 있는 계정은
@@ -199,6 +212,7 @@ public class UserService {
         userRoleRepository.deleteAllByUserId(userId);
         userRepository.delete(user);
         userSecurityStateService.evict(userId);
+        closeStreamsAfterCommit(userId);
     }
 
     @Transactional
@@ -206,6 +220,21 @@ public class UserService {
         assertAdmin(isAdmin);
         findUser(userId).unlock();
         userSecurityStateService.evict(userId);
+    }
+
+    // 인트라넷 실시간 연결을 bye(revoked)로 닫는다. 변경이 실제로 저장된 뒤에만 닫아야, 되돌려진 작업 때문에
+    // 멀쩡한 사용자의 연결이 끊기지 않는다 (docs/sse-migration.md 7절)
+    private void closeStreamsAfterCommit(Long userId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            streamRegistry.closeUser(userId, IntranetStreamRegistry.CloseReason.REVOKED);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                streamRegistry.closeUser(userId, IntranetStreamRegistry.CloseReason.REVOKED);
+            }
+        });
     }
 
     private User findUser(Long userId) {

@@ -1,0 +1,162 @@
+package com.company.cms.domain.stream.service;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class IntranetStreamRegistryTest {
+
+    private final StreamTicketServiceTest.MutableClock clock =
+            new StreamTicketServiceTest.MutableClock(Instant.parse("2026-09-15T00:00:00Z"));
+    private final List<FakeEmitter> created = new ArrayList<>();
+    private final IntranetStreamRegistry registry = new IntranetStreamRegistry(clock, Duration.ofMinutes(30), 3, timeout -> {
+        FakeEmitter emitter = new FakeEmitter(timeout);
+        created.add(emitter);
+        return emitter;
+    });
+
+    @Test
+    void 연결하면_connected_주석을_바로_보내고_제한_시간은_최대_수명보다_길다() {
+        registry.connect(1L);
+
+        FakeEmitter emitter = created.get(0);
+        assertEquals(List.of(":connected"), emitter.frames());
+        assertTrue(emitter.getTimeout() > Duration.ofMinutes(30).toMillis());
+        assertEquals(1, registry.connectionCount(1L));
+    }
+
+    @Test
+    void 사용자당_최대_개수를_넘으면_가장_오래된_연결을_limit_으로_닫는다() {
+        for (int i = 0; i < 4; i++) {
+            registry.connect(1L);
+        }
+
+        assertEquals(3, registry.connectionCount(1L));
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"limit\"}"), created.get(0).frames());
+        assertTrue(created.get(0).completed);
+        assertFalse(created.get(3).completed);
+    }
+
+    @Test
+    void 이벤트는_지정한_사용자의_모든_연결에만_간다() {
+        registry.connect(1L);
+        registry.connect(1L);
+        registry.connect(2L);
+
+        int delivered = registry.sendToUsers(List.of(1L, 1L, 99L), "chat", "{\"roomId\":5}");
+
+        assertEquals(2, delivered);
+        assertTrue(created.get(0).frames().contains("event:chat data:{\"roomId\":5}"));
+        assertTrue(created.get(1).frames().contains("event:chat data:{\"roomId\":5}"));
+        assertEquals(List.of(":connected"), created.get(2).frames());
+        assertEquals(3, registry.sendToAll("notifications", "{}"));
+    }
+
+    @Test
+    void 유지_신호는_ping_을_보내고_보내기에_실패한_연결은_치운다() {
+        registry.connect(1L);
+        registry.connect(2L);
+        created.get(1).failOnSend = true;
+
+        registry.heartbeat();
+
+        assertEquals(List.of(":connected", ":ping"), created.get(0).frames());
+        assertEquals(1, registry.connectionCount());
+        assertEquals(0, registry.connectionCount(2L));
+    }
+
+    @Test
+    void 최대_수명이_지난_연결은_timeout_으로_닫는다() {
+        registry.connect(1L);
+        clock.advance(Duration.ofMinutes(20));
+        registry.connect(1L);
+        clock.advance(Duration.ofMinutes(10));
+
+        registry.heartbeat();
+
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"timeout\"}"), created.get(0).frames());
+        assertTrue(created.get(0).completed);
+        assertEquals(List.of(":connected", ":ping"), created.get(1).frames());
+        assertEquals(1, registry.connectionCount(1L));
+    }
+
+    @Test
+    void 계정_회수와_서버_종료는_사유를_실어_닫는다() {
+        registry.connect(1L);
+        registry.connect(2L);
+
+        registry.closeUser(1L, IntranetStreamRegistry.CloseReason.REVOKED);
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"revoked\"}"), created.get(0).frames());
+        assertEquals(0, registry.connectionCount(1L));
+
+        registry.shutdown();
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"shutdown\"}"), created.get(1).frames());
+        assertEquals(0, registry.connectionCount());
+
+        // 닫힌 연결에는 더 보내지 않는다
+        assertEquals(0, registry.sendToAll("notifications", "{}"));
+        assertEquals(2, created.get(1).frames().size());
+    }
+
+    @Test
+    void 브라우저가_끊으면_컨테이너_알림으로_목록에서_빠진다() {
+        registry.connect(1L);
+
+        created.get(0).fireCompletion();
+
+        assertEquals(0, registry.connectionCount());
+    }
+
+    // 실제 응답 없이 보낸 내용을 기록한다. 한 이벤트의 조각을 이어 붙여 "필드:값" 을 공백으로 구분한 한 줄로 만든다
+    static final class FakeEmitter extends SseEmitter {
+
+        private final List<String> frames = new ArrayList<>();
+        private Runnable completionCallback = () -> { };
+        boolean failOnSend;
+        boolean completed;
+
+        FakeEmitter(Long timeout) {
+            super(timeout);
+        }
+
+        @Override
+        public void send(SseEventBuilder builder) throws IOException {
+            if (failOnSend) throw new IOException("broken pipe");
+            if (completed) throw new IllegalStateException("already completed");
+            Set<ResponseBodyEmitter.DataWithMediaType> parts = builder.build();
+            String raw = parts.stream().map(part -> String.valueOf(part.getData())).collect(Collectors.joining());
+            frames.add(raw.trim().lines().map(String::trim).collect(Collectors.joining(" ")));
+        }
+
+        @Override
+        public synchronized void complete() {
+            completed = true;
+            completionCallback.run();
+        }
+
+        @Override
+        public synchronized void onCompletion(Runnable callback) {
+            completionCallback = callback;
+        }
+
+        void fireCompletion() {
+            completionCallback.run();
+        }
+
+        List<String> frames() {
+            return frames;
+        }
+    }
+}

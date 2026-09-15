@@ -1,6 +1,8 @@
 package com.company.cms.common.security;
 
 import com.company.cms.common.security.jwt.JwtAuthenticationFilter;
+import com.company.cms.common.security.stream.StreamTicketFilter;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -20,6 +22,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final StreamTicketFilter streamTicketFilter;
     private final CorsConfigurationSource corsConfigurationSource;
 
     @Bean
@@ -31,6 +34,9 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // SSE 스트림은 응답을 비동기로 이어 쓴다. 비동기 재진입(ASYNC) 때는 요청 인증이 이미 끝났고
+                        // 티켓도 소모돼 인증을 다시 세울 수 없으므로 통과시킨다 (최초 요청에서 권한 검사를 마쳤다)
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         // "/api/posts/**" permitAll보다 먼저 와야 함: 더 구체적인 규칙이 우선 적용되도록
@@ -57,7 +63,9 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, accessDeniedException) ->
                                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "접근 권한이 없습니다."))
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // EventSource 는 헤더를 못 붙이므로 스트림 연결만 1회용 티켓으로 인증한다
+                .addFilterAfter(streamTicketFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

@@ -133,8 +133,9 @@ data: {"broadcast":true}
 
 1. 브라우저가 `POST /api/intranet/stream/ticket`을 부른다. 기존 JWT 필터가 잠금과 비밀번호 변경까지 검사한다. 응답은 `{"ticket":"...","expiresInSeconds":30}`.
 2. `GET /api/intranet/stream?ticket=...`으로 연결한다.
-3. `StreamTicketFilter`가 `JwtAuthenticationFilter` 앞에서 이 경로의 GET만 처리한다. 티켓을 원자적으로 꺼내 삭제하고, 발급 때 저장한 userId, username, 역할로 인증을 세운다. 연결 순간 잠금 상태를 한 번 더 확인한다.
+3. `StreamTicketFilter`가 `JwtAuthenticationFilter` 뒤에서 이 경로의 GET만 처리한다. 티켓을 원자적으로 꺼내 삭제하고, 발급 때 저장한 userId, username, 역할로 인증을 세운다. 연결 순간 잠금 상태를 한 번 더 확인한다. 같은 요청이 `/error`로 다시 들어오면 요청 속성에 남긴 사용자를 다시 쓴다(티켓은 이미 소모됨).
 4. 이후에는 기존 `/api/intranet/**` 직원 권한 규칙이 그대로 적용된다.
+   - `SseEmitter`는 응답을 비동기로 이어 쓰므로 비동기 재진입(`DispatcherType.ASYNC`)이 생긴다. 최초 요청에서 권한 검사를 마쳤고 티켓으로 인증을 다시 세울 수 없으므로 `SecurityConfig`에서 ASYNC 재진입은 통과시킨다.
 5. 티켓 저장소는 서버 메모리(`ConcurrentHashMap`)이고, 발급할 때 만료된 것을 정리한다. 서버가 한 대라 충분하다.
 6. 티켓이 주소에 실린다. 백엔드 접근 로그는 이미 `/api/intranet/**`를 제외하고 있고, nginx 스트림 경로만 접근 로그를 끈다.
 
@@ -147,8 +148,8 @@ data: {"broadcast":true}
 - 25초마다 모든 연결에 `: ping`을 보내고 실패한 연결을 제거한다. `@EnableScheduling` 설정을 새로 추가한다.
 - 같은 주기에 연결된 사용자의 접속 시각을 갱신한다. `touchLastSeen`의 30초 쓰기 제한을 재사용하도록 공개 메서드를 하나 둔다. 사용자당 약 50초에 한 번 DB에 쓴다.
 - 한 연결에 유지 신호와 이벤트가 동시에 쓰일 수 있어 연결마다 잠금으로 순서를 지킨다. `SseEmitter.send`는 동시 호출에 안전하지 않다.
-- `UserService.lockUser`, `deleteUser`, `revokeRole` 때 그 사람의 연결을 모두 닫는다.
-- **종료 처리**: 백엔드가 내려갈 때(`@PreDestroy`) 열린 연결을 모두 `complete()`로 닫는다. 그래야 재배포 때 브라우저가 TCP 끊김을 기다리지 않고 바로 재연결한다.
+- `UserService.lockUser`, `deleteUser` 때, 그리고 `revokeRole`로 직원·관리자 권한이 하나도 남지 않을 때 그 사람의 연결을 모두 `bye(revoked)`로 닫는다. 트랜잭션이 커밋된 뒤에만 닫아 롤백된 작업으로 연결이 끊기지 않게 한다.
+- **종료 처리**: 백엔드가 내려갈 때 열린 연결을 모두 `bye(shutdown)` 뒤 `complete()`로 닫는다. `@PreDestroy`는 Tomcat이 이미 멈춘 뒤라 `bye`가 닿지 않으므로, 웹 서버 정지보다 먼저 오는 `ContextClosedEvent`에서 처리한다. 그래야 재배포 때 브라우저가 TCP 끊김을 기다리지 않고 바로 재연결한다.
 - 전송은 우선 요청 스레드에서 바로 한다. 공지 방송 대상이 크게 늘면 별도 실행기로 옮긴다.
 
 ---
@@ -161,7 +162,8 @@ data: {"broadcast":true}
   - 연결됨(`open`) → 위 이벤트를 모두 한 번씩 발생시켜 끊긴 동안 놓친 변화를 메운다
 - 연결 조건은 지금 폴링과 같다. 직원·관리자 로그인 상태에서 인트라넷 화면일 때만 연결하고, 로그아웃하거나 벗어나면 닫는다.
 - 재연결(D16)
-  - 서버가 정상 종료한 경우(30분 제한, 재배포, 연결 수 초과): 즉시 새 티켓으로 재연결하고 간격을 초기화한다. 연결 수 초과로 닫힌 탭은 재시도하지 않고 "다른 탭이 많아 알림을 멈췄습니다"만 표시한다. 서버는 종료 직전 `event: bye` + `data: {"reason":"timeout|shutdown|limit"}`를 보내 구분한다.
+  - 서버가 정상 종료한 경우(30분 제한, 재배포, 연결 수 초과): 즉시 새 티켓으로 재연결하고 간격을 초기화한다. 연결 수 초과로 닫힌 탭은 재시도하지 않고 "다른 탭이 많아 알림을 멈췄습니다"만 표시한다. 서버는 종료 직전 `event: bye` + `data: {"reason":"timeout|shutdown|limit|revoked"}`를 보내 구분한다.
+  - 계정 잠금·삭제·권한 회수(`revoked`): 재연결하지 않는다. 다음 API 호출이 401/403으로 로그인 흐름을 탄다.
   - 오류로 끊긴 경우: 연결을 닫고 1, 2, 4, 8, 16, 30초 간격(±20% 무작위)으로 새 티켓을 받아 다시 연결한다. 티켓이 1회용이라 브라우저 자동 재시도는 쓰지 않는다.
 - 구독자별로 300ms 안에 온 신호는 묶어 재조회를 한 번만 한다. `broadcast` 신호는 여기에 0~1초 무작위 지연을 더한다(D14).
 - 소비 화면
