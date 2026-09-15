@@ -95,7 +95,8 @@ describe("SchedulePage", () => {
     expect(api.createSchedule.mock.calls[0][0]).toMatchObject({ date: existing.date, startHour: 9, endHour: 12, type: "PERSONAL", title: "새 회의" });
     // 저장 후 목록을 다시 불러온다
     await waitFor(() => expect(api.fetchSchedules).toHaveBeenCalledTimes(2));
-  });
+    // 슬롯 24개를 훑고 드롭다운을 여러 번 여닫는 검사라 기본 5초로는 다른 파일과 함께 돌 때 모자란다
+  }, 15000);
 
   it("종료를 시작보다 앞에 눌러도 범위가 뒤집혀 잡히고, 같은 칸을 두 번 누르면 1시간이다", async () => {
     render(<SchedulePage />);

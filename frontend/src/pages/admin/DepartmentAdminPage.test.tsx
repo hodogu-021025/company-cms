@@ -64,7 +64,8 @@ describe("DepartmentAdminPage", () => {
     await userEvent.click(within(list).getByRole("button", { name: "영업팀 삭제" }));
     expect(api.deleteDepartment).toHaveBeenCalledWith(2);
     confirmSpy.mockRestore();
-  });
+    // 폼 입력과 드롭다운 조작이 많아 기본 5초로는 다른 파일과 함께 돌 때 모자란다
+  }, 15000);
 
   it("직원 배정 표에는 직원·팀장·관리자만 나오고 부서를 고르면 바로 배정한다", async () => {
     render(<DepartmentAdminPage />);
