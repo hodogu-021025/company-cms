@@ -235,6 +235,82 @@ class LeaveControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void 일정표_달력에는_내_휴가는_대기_중에도_보이고_남의_대기는_보이지_않는다() throws Exception {
+        String emp = login(employee.getUsername());
+        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-02\",\"endDate\":\"2026-11-03\",\"reason\":\"가족 여행\"}");
+
+        // 신청자 본인: 승인 전에도 달력에 보인다. 사유는 내려주지 않는다
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].mine").value(true))
+                .andExpect(jsonPath("$[0].userName").value(employee.getFullName()))
+                .andExpect(jsonPath("$[0].reason").doesNotExist());
+
+        // 같은 부서 사람도, 다른 부서 사람도 남의 "대기 중" 휴가는 보지 않는다
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", "Bearer " + login(manager.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", "Bearer " + login(otherManager.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void 관리자는_부서와_상관없이_승인된_휴가를_달력에서_보고_남의_대기는_보지_않는다() throws Exception {
+        // 다른 부서 팀장의 휴가를 관리자가 최종 승인한다 (팀장 신청은 관리자 승인만 거친다)
+        String other = login(otherManager.getUsername());
+        String adm = login(admin.getUsername());
+        long approvedId = request(other, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-02\",\"endDate\":\"2026-11-03\",\"reason\":\"출장 후 휴식\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + approvedId + "/approve").header("Authorization", "Bearer " + adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+
+        // 같은 기간에 같은 부서 직원이 낸 대기 중 신청
+        String emp = login(employee.getUsername());
+        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-04\",\"endDate\":\"2026-11-04\",\"reason\":\"개인 사정\"}");
+
+        // 관리자: 다른 부서의 승인된 휴가는 보이고, 남의 대기 중 신청은 보이지 않는다
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", "Bearer " + adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(approvedId))
+                .andExpect(jsonPath("$[0].department").value("다른팀"))
+                .andExpect(jsonPath("$[0].mine").value(false));
+
+        // 일반 직원: 다른 부서의 승인된 휴가는 보이지 않고, 자기 신청만 보인다
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .header("Authorization", "Bearer " + emp))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].mine").value(true));
+    }
+
+    @Test
+    void 달력_기간이_거꾸로거나_너무_길면_400_이다() throws Exception {
+        String emp = login(employee.getUsername());
+
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-11-30").param("to", "2026-11-01")
+                        .header("Authorization", "Bearer " + emp))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/intranet/leaves/calendar")
+                        .param("from", "2026-01-01").param("to", "2026-12-31")
+                        .header("Authorization", "Bearer " + emp))
+                .andExpect(status().isBadRequest());
+    }
+
     private long request(String token, String json) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/intranet/leaves")
                         .header("Authorization", "Bearer " + token)

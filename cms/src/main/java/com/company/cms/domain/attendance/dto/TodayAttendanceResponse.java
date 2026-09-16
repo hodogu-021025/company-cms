@@ -12,6 +12,9 @@ public record TodayAttendanceResponse(
         // "09:00" / "18:00"
         String workStart,
         String workEnd,
+        // 점심시간 "12:00" / "13:00" (근무 시간에서 빠지고, 화면의 근무 현황 막대에도 표시된다)
+        String lunchStart,
+        String lunchEnd,
         // 지각 허용 분 (화면 안내용)
         int lateAllowanceMinutes
 ) {

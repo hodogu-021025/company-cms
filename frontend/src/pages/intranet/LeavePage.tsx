@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
+import { countWorkdays, useHolidays } from "../../api/holidays";
+import { DatePicker } from "../../components/DatePicker";
 import {
   LEAVE_TYPE_LABEL,
   cancelLeave,
@@ -156,6 +158,8 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const half = isHalfDay(type);
+  // 고른 날짜가 속한 해의 공휴일을 받아 둔다 (차감 일수 미리보기가 서버와 같은 기준이 되도록)
+  useHolidays([new Date().getFullYear(), ...[startDate, endDate].filter(Boolean).map((d) => Number(d.slice(0, 4)))]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -185,12 +189,12 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
         </span>
         <label style={labelStyle}>
           {half ? "날짜" : "시작일"}
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required style={inputStyle} aria-label={half ? "날짜" : "시작일"} />
+          <DatePicker value={startDate} onChange={setStartDate} required style={inputStyle} ariaLabel={half ? "날짜" : "시작일"} />
         </label>
         {!half && (
           <label style={labelStyle}>
             종료일
-            <input type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} aria-label="종료일" placeholder="비우면 하루" />
+            <DatePicker value={endDate} onChange={setEndDate} min={startDate || undefined} style={inputStyle} ariaLabel="종료일" />
           </label>
         )}
       </div>
@@ -199,7 +203,10 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} rows={2} style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }} aria-label="사유" />
       </label>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: "auto" }}>
-        <span style={{ flex: 1 }} />
+        {/* 서버와 같은 기준(주말·공휴일 제외)으로 미리 보여준다. 신청 뒤 숫자가 달라 놀라지 않도록 */}
+        <span style={{ flex: 1, fontSize: 12, color: "var(--color-text-muted)" }}>
+          {startDate && (half ? "차감 0.5일" : `차감 ${countWorkdays(startDate, endDate || startDate)}일 · 주말과 공휴일은 빠집니다`)}
+        </span>
         {error && <span style={{ fontSize: 13, color: "var(--color-danger)" }}>{error}</span>}
         <button type="submit" disabled={!startDate || !reason.trim() || submitting} style={{ ...smallButton, padding: "8px 18px", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", border: "none", opacity: !startDate || !reason.trim() || submitting ? 0.6 : 1 }}>
           {submitting ? "신청 중..." : "신청"}

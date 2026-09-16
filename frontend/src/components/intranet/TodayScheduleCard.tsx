@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { holidayName, useHolidays } from "../../api/holidays";
 import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
@@ -22,6 +23,9 @@ export function TodayScheduleCard() {
   const active = !loading && isEmployee(user) && isIntranetPath(pathname);
   const today = new Date();
   const todayKey = toDateKey(today);
+  // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다)
+  useHolidays([today.getFullYear()]);
+  const todayHoliday = holidayName(todayKey);
   const myUserId = user?.userId ?? null;
 
   // 일정 페이지에서 일정을 추가·수정·삭제하면 바로 알림이 와서 값이 올라가고, 아래 effect 가 다시 읽는다
@@ -95,6 +99,7 @@ export function TodayScheduleCard() {
     <aside className="today-card" aria-label="오늘 할 일">
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
         <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 할 일</strong>
+        {todayHoliday && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>{todayHoliday}</span>}
         <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{label}</span>
       </div>
 

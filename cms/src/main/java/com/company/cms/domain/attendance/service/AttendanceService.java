@@ -13,6 +13,9 @@ import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,12 +24,16 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 
 // 출퇴근 기록. 시각은 주입된 Clock(한국 시간) 기준이라 클라이언트 시계와 무관하다.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AttendanceService {
+
+    private static final Logger log = LoggerFactory.getLogger(AttendanceService.class);
+    public static final String AUTO_CLOCK_OUT_NOTE = "18:00 자동 퇴근";
 
     private final AttendanceRecordRepository recordRepository;
     private final LeaveRequestRepository leaveRepository;
@@ -35,11 +42,16 @@ public class AttendanceService {
 
     public TodayAttendanceResponse today(Long userId) {
         LocalDateTime now = LocalDateTime.now(clock);
-        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate()).orElse(null);
+        // 자정을 넘겨 일하는 중이면 어제 기록이 아직 열려 있다. 그 기록을 그대로 보여줘야 퇴근을 찍을 수 있다
+        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate())
+                .or(() -> openRecordOf(userId, now.toLocalDate().minusDays(1)))
+                .orElse(null);
         return new TodayAttendanceResponse(
                 now.toLocalDate(), now, AttendanceRules.isWorkday(now.toLocalDate()),
                 record == null ? null : AttendanceRecordResponse.from(record),
-                AttendanceRules.WORK_START.toString(), AttendanceRules.WORK_END.toString(), AttendanceRules.LATE_ALLOWANCE_MINUTES);
+                AttendanceRules.WORK_START.toString(), AttendanceRules.WORK_END.toString(),
+                AttendanceRules.LUNCH_START.toString(), AttendanceRules.LUNCH_END.toString(),
+                AttendanceRules.LATE_ALLOWANCE_MINUTES);
     }
 
     // 출근: 하루 한 번. 09:00 을 넘겼으면 지각 (주말은 판정 없음)
@@ -49,6 +61,9 @@ public class AttendanceService {
         LocalDate today = now.toLocalDate();
         if (recordRepository.findByUserIdAndWorkDate(userId, today).isPresent()) {
             throw new IllegalArgumentException("오늘은 이미 출근했습니다.");
+        }
+        if (openRecordOf(userId, today.minusDays(1)).isPresent()) {
+            throw new IllegalArgumentException("어제 퇴근 기록이 없습니다. 먼저 퇴근을 눌러 마감해 주세요.");
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
@@ -62,13 +77,66 @@ public class AttendanceService {
     public AttendanceRecordResponse clockOut(Long userId) {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
-        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, today)
-                .orElseThrow(() -> new IllegalArgumentException("먼저 출근을 눌러주세요."));
-        if (record.isClockedOut()) {
+        AttendanceRecord todayRecord = recordRepository.findByUserIdAndWorkDate(userId, today).orElse(null);
+        if (todayRecord != null && todayRecord.isClockedOut()) {
             throw new IllegalArgumentException("오늘은 이미 퇴근했습니다.");
         }
-        record.clockOut(now, AttendanceRules.isEarlyLeave(today, now.toLocalTime()));
+        // 오늘 출근 기록이 없으면, 자정을 넘겨 일하는 중일 수 있으니 어제의 열린 기록을 마감한다
+        AttendanceRecord record = todayRecord != null
+                ? todayRecord
+                : openRecordOf(userId, today.minusDays(1))
+                        .orElseThrow(() -> new IllegalArgumentException("먼저 출근을 눌러주세요."));
+        // 조퇴 판정은 그 기록의 근무일 기준이다 (다음 날 새벽 퇴근은 조퇴가 아니다)
+        record.clockOut(now, AttendanceRules.isEarlyLeave(record.getWorkDate(), now));
         return AttendanceRecordResponse.from(record);
+    }
+
+    // 초과 근무 시작: 퇴근이 찍힌 뒤에만 누를 수 있다 (18:00 자동 퇴근 뒤 더 일하는 경우)
+    @Transactional
+    public AttendanceRecordResponse startOvertime(Long userId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate())
+                .orElseThrow(() -> new IllegalArgumentException("오늘 출근 기록이 없습니다."));
+        record.startOvertime(now);
+        return AttendanceRecordResponse.from(record);
+    }
+
+    // 초과 근무 종료. 자정을 넘겨 눌러도 어제 시작한 구간을 닫는다
+    @Transactional
+    public AttendanceRecordResponse endOvertime(Long userId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate())
+                .filter(AttendanceRecord::isOvertimeRunning)
+                .or(() -> recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate().minusDays(1))
+                        .filter(AttendanceRecord::isOvertimeRunning))
+                .orElseThrow(() -> new IllegalArgumentException("시작한 초과 근무가 없습니다."));
+        record.endOvertime(now);
+        return AttendanceRecordResponse.from(record);
+    }
+
+    // 매일 근무 종료 시각(18:00)에 아직 퇴근하지 않은 기록을 자동으로 마감한다.
+    // 더 일할 사람은 "초과 근무" 버튼을 눌러 따로 기록한다. 18시 뒤에 출근한 기록은 건드리지 않는다
+    @Scheduled(cron = "${attendance.auto-clock-out-cron:0 0 18 * * *}", zone = "Asia/Seoul")
+    @Transactional
+    public int autoClockOut() {
+        LocalDate today = LocalDate.now(clock);
+        LocalDateTime at = AttendanceRules.workEndOf(today);
+        int closed = 0;
+        for (AttendanceRecord record : recordRepository.findAllByWorkDateAndClockOutIsNull(today)) {
+            if (record.getClockIn().isAfter(at)) continue;
+            record.clockOut(at, false);
+            record.markAutoClosed(AUTO_CLOCK_OUT_NOTE);
+            closed++;
+        }
+        if (closed > 0) {
+            log.info("{} 근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", today, closed);
+        }
+        return closed;
+    }
+
+    // 그 날짜의 기록이 아직 퇴근 전이면 돌려준다
+    private Optional<AttendanceRecord> openRecordOf(Long userId, LocalDate date) {
+        return recordRepository.findByUserIdAndWorkDate(userId, date).filter(r -> !r.isClockedOut());
     }
 
     public MonthlyAttendanceResponse month(Long userId, YearMonth month) {

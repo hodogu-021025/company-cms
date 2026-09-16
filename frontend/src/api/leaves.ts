@@ -40,6 +40,21 @@ export interface LeaveRequest {
   cancelable: boolean;
 }
 
+// 일정표 달력에 얹는 휴가. 사유는 담기지 않는다 (같은 부서 사람에게도 보이므로 이름과 종류까지만)
+export interface LeaveCalendarEntry {
+  id: number;
+  userId: number;
+  userName: string;
+  // 관리자는 다른 부서 휴가까지 보므로 누구인지 구분할 수 있게 함께 온다
+  department: string | null;
+  type: LeaveType;
+  status: LeaveStatus;
+  // YYYY-MM-DD
+  startDate: string;
+  endDate: string;
+  mine: boolean;
+}
+
 export interface LeaveBalance {
   year: number;
   granted: number;
@@ -89,6 +104,11 @@ export function requestLeave(input: LeaveRequestInput): Promise<LeaveRequest> {
 
 export function cancelLeave(id: number): Promise<LeaveRequest> {
   return apiJson<LeaveRequest>(`/intranet/leaves/${id}`, { method: "DELETE" }).then(notifyApprovalsChanged);
+}
+
+// 일정표 달력용. 내 휴가(대기·승인)와 같은 부서 사람의 승인된 휴가를 기간으로 읽는다
+export function fetchLeaveCalendar(from: string, to: string): Promise<LeaveCalendarEntry[]> {
+  return apiJson<LeaveCalendarEntry[]>(`/intranet/leaves/calendar?from=${from}&to=${to}`);
 }
 
 // 내가 결정할 차례인 신청 (팀장: 같은 부서 1차, 관리자: 2차)

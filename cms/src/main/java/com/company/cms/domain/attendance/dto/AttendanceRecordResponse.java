@@ -14,10 +14,15 @@ public record AttendanceRecordResponse(
         LocalDateTime clockOut,
         AttendanceStatus status,
         // 출근~퇴근 분. 퇴근 전이면 null
-        Long workedMinutes
+        Long workedMinutes,
+        // 초과 근무 구간 (버튼으로 시작·종료). 시작 전이면 둘 다 null
+        LocalDateTime overtimeStart,
+        LocalDateTime overtimeEnd,
+        // 끝난 초과 근무의 분. 진행 중이면 0 (화면이 시작 시각부터 직접 센다)
+        long overtimeMinutes
 ) {
     public static AttendanceRecordResponse from(AttendanceRecord record) {
         return new AttendanceRecordResponse(record.getId(), record.getWorkDate(), record.getClockIn(), record.getClockOut(),
-                record.getStatus(), record.workedMinutes());
+                record.getStatus(), record.workedMinutes(), record.getOvertimeStart(), record.getOvertimeEnd(), record.overtimeMinutes());
     }
 }

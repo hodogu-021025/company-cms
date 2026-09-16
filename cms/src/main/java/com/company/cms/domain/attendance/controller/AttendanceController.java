@@ -41,6 +41,17 @@ public class AttendanceController {
         return ResponseEntity.ok(attendanceService.clockOut(currentUser.userId()));
     }
 
+    // 초과 근무는 18:00 자동 퇴근 뒤 본인이 눌러 시작하고 끝낸다
+    @PostMapping("/overtime/start")
+    public ResponseEntity<AttendanceRecordResponse> startOvertime(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(attendanceService.startOvertime(currentUser.userId()));
+    }
+
+    @PostMapping("/overtime/end")
+    public ResponseEntity<AttendanceRecordResponse> endOvertime(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(attendanceService.endOvertime(currentUser.userId()));
+    }
+
     // month = "2026-09"
     @GetMapping("/records")
     public ResponseEntity<MonthlyAttendanceResponse> records(

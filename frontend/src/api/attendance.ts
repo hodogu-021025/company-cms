@@ -21,6 +21,11 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
   // 출근~퇴근 분. 퇴근 전이면 null
   workedMinutes: number | null;
+  // 초과 근무 구간 (버튼으로 시작·종료). 시작 전이면 둘 다 null
+  overtimeStart: string | null;
+  overtimeEnd: string | null;
+  // 끝난 초과 근무의 분. 진행 중이면 0 (화면이 시작 시각부터 직접 센다)
+  overtimeMinutes: number;
 }
 
 export interface TodayAttendance {
@@ -31,6 +36,9 @@ export interface TodayAttendance {
   record: AttendanceRecord | null;
   workStart: string;
   workEnd: string;
+  // 점심시간 "12:00" / "13:00". 이 시간은 근무 시간에서 빠진다
+  lunchStart: string;
+  lunchEnd: string;
   // 지각 허용 분 (09:00 + 이 값까지는 정상)
   lateAllowanceMinutes: number;
 }
@@ -40,6 +48,9 @@ export interface AttendanceSummary {
   lateDays: number;
   earlyLeaveDays: number;
   totalWorkedMinutes: number;
+  // 초과 근무가 있던 날 수와 그 합계 분
+  overtimeDays: number;
+  totalOvertimeMinutes: number;
 }
 
 // 그 달에 걸친 승인된 휴가 구간 (표에 연차·반차·병가로 표시)
@@ -68,6 +79,15 @@ export function clockIn(): Promise<AttendanceRecord> {
 
 export function clockOut(): Promise<AttendanceRecord> {
   return apiJson<AttendanceRecord>("/intranet/attendance/clock-out", { method: "POST" });
+}
+
+// 초과 근무는 18:00 자동 퇴근 뒤 본인이 눌러 시작하고 끝낸다
+export function startOvertime(): Promise<AttendanceRecord> {
+  return apiJson<AttendanceRecord>("/intranet/attendance/overtime/start", { method: "POST" });
+}
+
+export function endOvertime(): Promise<AttendanceRecord> {
+  return apiJson<AttendanceRecord>("/intranet/attendance/overtime/end", { method: "POST" });
 }
 
 export function fetchMonthlyAttendance(month: string): Promise<MonthlyAttendance> {

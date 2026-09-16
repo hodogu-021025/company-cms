@@ -90,5 +90,31 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
         """)
     List<LeaveRequest> findApprovedBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    // 일정표 달력에 얹을 휴가: 내 것은 대기 중인 것까지, 같은 부서 사람은 승인된 것만
+    @Query("""
+        SELECT l FROM LeaveRequest l JOIN FETCH l.user u
+        WHERE l.startDate <= :to AND l.endDate >= :from
+          AND (
+            (u.id = :userId AND l.status IN (com.company.cms.domain.leave.entity.LeaveStatus.PENDING,
+                                             com.company.cms.domain.leave.entity.LeaveStatus.APPROVED))
+            OR (:department IS NOT NULL AND u.department = :department AND u.id <> :userId
+                AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED)
+          )
+        ORDER BY l.startDate ASC, l.id ASC
+        """)
+    List<LeaveRequest> findCalendarBetween(@Param("userId") Long userId, @Param("department") String department,
+                                           @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // 관리자용: 승인된 휴가는 부서와 상관없이 모두 본다. 대기 중인 것은 여전히 본인 것만
+    @Query("""
+        SELECT l FROM LeaveRequest l JOIN FETCH l.user u
+        WHERE l.startDate <= :to AND l.endDate >= :from
+          AND (l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
+               OR (u.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING))
+        ORDER BY l.startDate ASC, l.id ASC
+        """)
+    List<LeaveRequest> findCalendarForAdminBetween(@Param("userId") Long userId,
+                                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
+
     List<LeaveRequest> findAllByUserId(Long userId);
 }

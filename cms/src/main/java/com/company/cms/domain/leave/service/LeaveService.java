@@ -26,6 +26,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.company.cms.domain.leave.dto.LeaveCalendarEntry;
+
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -43,6 +45,8 @@ import java.util.Objects;
 public class LeaveService {
 
     public static final int PAGE_SIZE = 10;
+    // 일정표 달력 한 화면(6주)에 앞뒤 여유를 둔 상한
+    public static final int MAX_CALENDAR_DAYS = 62;
     private static final List<LeaveStatus> ACTIVE = List.of(LeaveStatus.PENDING, LeaveStatus.APPROVED);
     private static final List<LeaveType> ANNUAL_TYPES = Arrays.stream(LeaveType.values()).filter(LeaveType::consumesAnnual).toList();
 
@@ -69,6 +73,26 @@ public class LeaveService {
     public PageResponse<LeaveRequestResponse> myRequests(Long userId, int page) {
         LocalDate today = LocalDate.now(clock);
         return PageResponse.from(leaveRepository.findMine(userId, PageRequest.of(Math.max(page, 0), PAGE_SIZE)), l -> LeaveRequestResponse.from(l, today));
+    }
+
+    // 일정표 달력에 얹을 휴가. 내 것(대기·승인)과 같은 부서 사람의 승인된 것을 쿼리 두 번(사용자 1, 휴가 1)으로 읽는다.
+    // 한 번에 볼 수 있는 기간은 달력 한 화면(6주)을 조금 넘는 정도로 제한한다
+    public List<LeaveCalendarEntry> calendar(Long userId, boolean isAdmin, LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) {
+            throw new IllegalArgumentException("기간이 올바르지 않습니다.");
+        }
+        if (ChronoUnit.DAYS.between(from, to) > MAX_CALENDAR_DAYS) {
+            throw new IllegalArgumentException("한 번에 볼 수 있는 기간은 " + MAX_CALENDAR_DAYS + "일까지입니다.");
+        }
+        // 관리자는 부서와 상관없이 승인된 휴가를 모두 본다 (결재는 이미 전사를 보므로 달력만 맞춘다)
+        List<LeaveRequest> found;
+        if (isAdmin) {
+            found = leaveRepository.findCalendarForAdminBetween(userId, from, to);
+        } else {
+            String department = userRepository.findById(userId).map(User::getDepartment).orElse(null);
+            found = leaveRepository.findCalendarBetween(userId, department, from, to);
+        }
+        return found.stream().map(l -> LeaveCalendarEntry.of(l, userId)).toList();
     }
 
     // 내가 낸 진행 중 신청 (인트라넷 알림 카드의 승인 현황). 쿼리 한 번

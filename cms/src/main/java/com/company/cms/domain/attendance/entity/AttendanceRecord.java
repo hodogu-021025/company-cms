@@ -1,6 +1,7 @@
 package com.company.cms.domain.attendance.entity;
 
 import com.company.cms.common.entity.BaseTimeEntity;
+import com.company.cms.domain.attendance.AttendanceRules;
 import com.company.cms.domain.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -46,6 +47,13 @@ public class AttendanceRecord extends BaseTimeEntity {
     @Column(name = "clock_out")
     private LocalDateTime clockOut;
 
+    // 초과 근무는 본인이 버튼으로 시작하고 끝낸다 (18:00 자동 퇴근 뒤 더 일할 때)
+    @Column(name = "overtime_start")
+    private LocalDateTime overtimeStart;
+
+    @Column(name = "overtime_end")
+    private LocalDateTime overtimeEnd;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "status", length = 20, nullable = false)
     private AttendanceStatus status;
@@ -69,8 +77,42 @@ public class AttendanceRecord extends BaseTimeEntity {
         this.status = AttendanceStatus.of(status.isLate(), earlyLeave);
     }
 
-    // 출근부터 퇴근까지의 분. 아직 퇴근 전이면 null (화면은 "근무 중" 으로 경과 시간을 직접 센다)
+    // 출근부터 퇴근까지의 분에서 점심시간(12:00~13:00)을 뺀 값. 아직 퇴근 전이면 null
     public Long workedMinutes() {
-        return clockOut == null ? null : Duration.between(clockIn, clockOut).toMinutes();
+        if (clockOut == null) return null;
+        long total = Duration.between(clockIn, clockOut).toMinutes();
+        return Math.max(0, total - AttendanceRules.lunchBreakMinutes(workDate, clockIn, clockOut));
+    }
+
+    // 초과 근무 분. 버튼으로 시작해 끝낸 구간만 센다 (진행 중이면 아직 0)
+    public long overtimeMinutes() {
+        if (overtimeStart == null || overtimeEnd == null) return 0;
+        return Math.max(0, Duration.between(overtimeStart, overtimeEnd).toMinutes());
+    }
+
+    public boolean isOvertimeRunning() {
+        return overtimeStart != null && overtimeEnd == null;
+    }
+
+    public void startOvertime(LocalDateTime at) {
+        if (clockOut == null) {
+            throw new IllegalArgumentException("퇴근 뒤에 초과 근무를 시작할 수 있습니다.");
+        }
+        if (overtimeStart != null) {
+            throw new IllegalArgumentException("오늘 초과 근무는 이미 기록했습니다.");
+        }
+        this.overtimeStart = at;
+    }
+
+    public void endOvertime(LocalDateTime at) {
+        if (!isOvertimeRunning()) {
+            throw new IllegalArgumentException("시작한 초과 근무가 없습니다.");
+        }
+        this.overtimeEnd = at;
+    }
+
+    // 자동 퇴근으로 닫혔는지 (사유를 남겨 실제 퇴근과 구분한다)
+    public void markAutoClosed(String reason) {
+        this.note = reason;
     }
 }

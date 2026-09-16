@@ -13,5 +13,8 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     List<AttendanceRecord> findAllByUserIdAndWorkDateBetweenOrderByWorkDateAsc(Long userId, LocalDate from, LocalDate to);
 
+    // 자동 퇴근 처리 대상: 그날 아직 퇴근하지 않은 기록
+    List<AttendanceRecord> findAllByWorkDateAndClockOutIsNull(LocalDate workDate);
+
     List<AttendanceRecord> findAllByUserId(Long userId);
 }

@@ -20,6 +20,16 @@ class LeaveRulesTest {
     }
 
     @Test
+    void 공휴일은_휴가_일수에서_빠진다() {
+        // 2026-09-23(수) ~ 2026-09-28(월): 24~25일은 추석 연휴, 26~27일은 주말이라 23일과 28일만 센다
+        assertEquals(2, LeaveRules.countWorkdays(LocalDate.of(2026, 9, 23), LocalDate.of(2026, 9, 28)));
+        assertEquals(new BigDecimal("2.0"),
+                LeaveRules.daysOf(LeaveType.ANNUAL, LocalDate.of(2026, 9, 23), LocalDate.of(2026, 9, 28)));
+        // 공휴일만 신청하면 0일이다
+        assertEquals(0, LeaveRules.countWorkdays(LocalDate.of(2026, 9, 25), LocalDate.of(2026, 9, 25)));
+    }
+
+    @Test
     void 반차는_0_5일_연차_병가는_평일_수다() {
         assertEquals(new BigDecimal("0.5"), LeaveRules.daysOf(LeaveType.HALF_AM, LocalDate.of(2099, 3, 12), LocalDate.of(2099, 3, 12)));
         assertEquals(new BigDecimal("3.0"), LeaveRules.daysOf(LeaveType.ANNUAL, LocalDate.of(2099, 3, 12), LocalDate.of(2099, 3, 16)));

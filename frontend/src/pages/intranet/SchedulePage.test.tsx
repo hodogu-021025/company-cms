@@ -19,6 +19,13 @@ vi.mock("../../api/schedules", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
+const leaveApi = vi.hoisted(() => ({ fetchLeaveCalendar: vi.fn() }));
+vi.mock("../../api/leaves", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/leaves")>();
+  return { ...actual, ...leaveApi };
+});
+
+import { clearHolidays, primeHolidays } from "../../api/holidays";
 import { SchedulePage } from "./SchedulePage";
 
 const existing: Schedule = {
@@ -38,10 +45,57 @@ const existing: Schedule = {
 describe("SchedulePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearHolidays();
     const today = new Date();
     existing.date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
     api.fetchSchedules.mockResolvedValue([existing]);
+    leaveApi.fetchLeaveCalendar.mockResolvedValue([]);
     api.createSchedule.mockResolvedValue({ ...existing, id: 8, title: "새 회의", startHour: 9, endHour: 10 });
+  });
+
+  it("휴가는 기간 내내 칸에 붙고, 승인 대기는 따로 표시된다", async () => {
+    const day = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    leaveApi.fetchLeaveCalendar.mockResolvedValue([
+      { id: 1, userId: 2, userName: "김직원", type: "ANNUAL", status: "APPROVED", startDate: day(0), endDate: day(1), mine: false },
+      { id: 2, userId: 1, userName: "나", type: "HALF_AM", status: "PENDING", startDate: day(0), endDate: day(0), mine: true },
+    ]);
+
+    render(<SchedulePage />);
+
+    // 이틀짜리 휴가는 두 칸에 걸쳐 붙는다
+    expect(await screen.findAllByTitle("김직원 연차")).toHaveLength(2);
+    // 내 휴가는 이름 없이, 승인 전이면 대기로 보인다
+    expect(screen.getByTitle("나 반차(오전) (승인 대기)")).toBeInTheDocument();
+    const [from, to] = leaveApi.fetchLeaveCalendar.mock.calls[0];
+    expect(from <= day(0) && day(0) <= to).toBe(true);
+  });
+
+  it("공휴일은 날짜 칸에 이름이 붙고, 그날을 열면 제목에도 나온다", async () => {
+    // 공휴일은 서버에서 받는다. 테스트에서는 표를 직접 채운다
+    primeHolidays([
+      { date: "2026-09-24", name: "추석 연휴" },
+      { date: "2026-09-25", name: "추석" },
+      { date: "2026-09-26", name: "추석 연휴" },
+    ]);
+    // 달력은 오늘이 속한 달을 연다. 공휴일이 확실한 달로 고정한다 (2026년 9월: 추석 24~26일)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 8, 15, 9, 0));
+    try {
+      render(<SchedulePage />);
+      await waitFor(() => expect(api.fetchSchedules).toHaveBeenCalled());
+
+      expect(screen.getByText("추석")).toBeInTheDocument();
+      expect(screen.getAllByText("추석 연휴")).toHaveLength(2);
+
+      await userEvent.click(screen.getByText("추석").closest("button")!);
+      expect(screen.getByText("9월 25일 (금) · 추석")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("이번 달 달력을 그리고 기간으로 일정을 불러온다", async () => {

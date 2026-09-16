@@ -18,11 +18,15 @@ import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
+import { holidayName, useHolidays, yearsAround } from "../../api/holidays";
+import { fetchLeaveCalendar, LEAVE_TYPE_LABEL, onLeaveApprovalsChanged, type LeaveCalendarEntry } from "../../api/leaves";
 import { panelCardStyle } from "../../styles/shared";
 
 // 인트라넷 일정: 월간 달력. 일자 칸을 누르면 그 주 아래로 칸이 확장되어 0~23시 1시간 단위 슬롯이 나오고,
 // 빈 슬롯을 두 번 눌러(시작 → 마지막) 범위를 잡은 뒤 입력 폼에서 종류·제목을 정한다. 외부 달력 라이브러리 없이 직접 그린다.
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+// 휴가 칩 색 (일정 종류 색과 겹치지 않게)
+const LEAVE_CHIP_COLOR = "#0d9488";
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 const MAX_CHIPS = 3;
 
@@ -53,7 +57,10 @@ export function SchedulePage() {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
+  // 이 달을 그리는 데 필요한 해의 공휴일을 받아 둔다 (달력은 앞뒤 달에 걸친다)
+  useHolidays(yearsAround(month));
   const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  const [leaves, setLeaves] = useState<LeaveCalendarEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // 닫을 때 바로 없애지 않고 닫힘 애니메이션이 끝날 때까지 편집기를 남겨 둔다
@@ -78,6 +85,23 @@ export function SchedulePage() {
     };
   }, [rangeFrom, rangeTo, reloadKey]);
 
+  // 휴가는 일정과 함께 달력에 얹는다. 내 휴가(대기 포함)와 같은 부서의 승인된 휴가만 온다.
+  // 실패해도 일정은 그대로 보여준다 (부가 정보라 화면을 막지 않는다)
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      fetchLeaveCalendar(rangeFrom, rangeTo)
+        .then((list) => !cancelled && setLeaves(list))
+        .catch(() => !cancelled && setLeaves([]));
+    void load();
+    // 휴가를 내거나 승인·반려가 나면 달력도 따라 바뀐다
+    const stop = onLeaveApprovalsChanged(() => void load());
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [rangeFrom, rangeTo, reloadKey]);
+
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const byDate = useMemo(() => {
@@ -89,6 +113,20 @@ export function SchedulePage() {
     }
     return map;
   }, [schedules]);
+
+  // 휴가는 기간이라 걸치는 날마다 칸에 넣는다 (달력 밖으로 나가는 부분은 자른다)
+  const leavesByDate = useMemo(() => {
+    const map = new Map<string, LeaveCalendarEntry[]>();
+    for (const leave of leaves) {
+      const from = leave.startDate < rangeFrom ? rangeFrom : leave.startDate;
+      const to = leave.endDate > rangeTo ? rangeTo : leave.endDate;
+      for (const day = new Date(`${from}T00:00:00`); toDateKey(day) <= to; day.setDate(day.getDate() + 1)) {
+        const key = toDateKey(day);
+        map.set(key, [...(map.get(key) ?? []), leave]);
+      }
+    }
+    return map;
+  }, [leaves, rangeFrom, rangeTo]);
 
   const todayKey = toDateKey(new Date());
 
@@ -161,6 +199,7 @@ export function SchedulePage() {
                   key={wi}
                   week={week}
                   byDate={byDate}
+                  leavesByDate={leavesByDate}
                   todayKey={todayKey}
                   selectedIndex={selectedIndex}
                   closing={selectedKey === null && closingKey !== null}
@@ -182,6 +221,7 @@ export function SchedulePage() {
 function WeekRow({
   week,
   byDate,
+  leavesByDate,
   todayKey,
   selectedIndex,
   closing,
@@ -193,6 +233,7 @@ function WeekRow({
 }: {
   week: DayCell[];
   byDate: Map<string, Schedule[]>;
+  leavesByDate: Map<string, LeaveCalendarEntry[]>;
   todayKey: string;
   selectedIndex: number;
   closing: boolean;
@@ -208,6 +249,7 @@ function WeekRow({
         const items = byDate.get(cell.key) ?? [];
         const selected = i === selectedIndex && !closing;
         const isToday = cell.key === todayKey;
+        const holiday = holidayName(cell.key);
         return (
           <button
             key={cell.key}
@@ -244,12 +286,48 @@ function WeekRow({
                 justifyContent: "center",
                 fontSize: 13,
                 fontWeight: isToday ? 800 : 600,
-                color: isToday ? "var(--color-primary-text)" : i === 0 ? "var(--color-danger)" : i === 6 ? "var(--color-primary)" : "inherit",
+                color: isToday
+                  ? "var(--color-primary-text)"
+                  : i === 0 || holiday
+                    ? "var(--color-danger)"
+                    : i === 6
+                      ? "var(--color-primary)"
+                      : "inherit",
                 backgroundColor: isToday ? "var(--color-primary)" : "transparent",
               }}
             >
               {cell.date.getDate()}
             </span>
+            {/* 공휴일 이름은 일정보다 위에 둔다. 그날 일정이 많아도 왜 쉬는 날인지는 늘 보이게 한다 */}
+            {holiday && (
+              <span style={{ fontSize: 11, lineHeight: "14px", fontWeight: 600, color: "var(--color-danger)" }}>{holiday}</span>
+            )}
+            {/* 휴가는 일정보다 먼저 보여준다. 그날 누가 없는지가 일정을 잡을 때 먼저 필요한 정보다 */}
+            {(leavesByDate.get(cell.key) ?? []).map((leave) => {
+              const label = `${leave.mine ? "" : `${leave.userName} `}${LEAVE_TYPE_LABEL[leave.type]}`;
+              const pending = leave.status === "PENDING";
+              return (
+                <span
+                  key={`leave-${leave.id}`}
+                  title={`${leave.userName}${leave.department && !leave.mine ? ` (${leave.department})` : ""} ${LEAVE_TYPE_LABEL[leave.type]}${pending ? " (승인 대기)" : ""}`}
+                  style={{
+                    fontSize: 11,
+                    lineHeight: "16px",
+                    padding: "0 6px",
+                    borderRadius: 4,
+                    color: pending ? LEAVE_CHIP_COLOR : "#fff",
+                    backgroundColor: pending ? "transparent" : LEAVE_CHIP_COLOR,
+                    border: pending ? `1px dashed ${LEAVE_CHIP_COLOR}` : "none",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {label}
+                  {pending ? " 대기" : ""}
+                </span>
+              );
+            })}
             {items.slice(0, MAX_CHIPS).map((s) => (
               <span
                 key={s.id}
@@ -362,7 +440,8 @@ function DayEditor({
   }, [items]);
   const laneCount = Math.max(1, ...laned.map((l) => l.lane + 1));
 
-  const label = `${cell.date.getMonth() + 1}월 ${cell.date.getDate()}일 (${WEEKDAYS[cell.date.getDay()]})`;
+  const holiday = holidayName(cell.key);
+  const label = `${cell.date.getMonth() + 1}월 ${cell.date.getDate()}일 (${WEEKDAYS[cell.date.getDay()]})${holiday ? ` · ${holiday}` : ""}`;
 
   async function handleDelete(schedule: Schedule) {
     if (!window.confirm(`"${schedule.title}" 일정을 삭제할까요?`)) return;
