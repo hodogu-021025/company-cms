@@ -43,7 +43,7 @@ class SubscriptionTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "%s", "password": "%s", "fullName": "구독테스터",
-                                 "phoneNumber": "010-0000-0000", "email": "%s@example.com"}
+                                 "phoneNumber": "01000000000", "email": "%s@example.com"}
                                 """.formatted(USERNAME, PASSWORD, USERNAME)))
                 .andExpect(status().isCreated());
 
@@ -62,6 +62,26 @@ class SubscriptionTest {
                     .toList());
             userRepository.delete(user);
         });
+    }
+
+    @Test
+    void 가입_전화번호는_010으로_시작하는_숫자_11자리만_받고_하이픈을_넣어_저장한다() throws Exception {
+        // setUp 에서 01000000000 으로 가입했다
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phoneNumber").value("010-0000-0000"));
+
+        for (String phone : new String[] {"010-1234-5678", "0212345678", "0101234567", "011123456789", "01112345678"}) {
+            mockMvc.perform(post("/api/auth/signup")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"username": "%s_phone", "password": "%s", "fullName": "형식검사",
+                                     "phoneNumber": "%s", "email": "%s_phone@example.com"}
+                                    """.formatted(USERNAME, PASSWORD, phone, USERNAME)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(
+                            "phoneNumber: 전화번호는 010으로 시작하는 숫자 11자리로 입력해주세요. (예: 01012345678)"));
+        }
     }
 
     @Test
