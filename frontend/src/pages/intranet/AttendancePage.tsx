@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ATTENDANCE_STATUS_LABEL,
   clockIn,
@@ -81,6 +81,19 @@ export function AttendancePage() {
   }, [loadToday]);
   useEffect(() => loadMonth(), [loadMonth]);
 
+  // 근무 종료 시각이 지나 자동 퇴근을 반영하려고 다시 읽는 것은 기록마다 한 번만 한다.
+  // 카드는 응답마다 새로 마운트되므로(key) 카드 안에서 막으면, 서버가 그 기록을 닫지 않았을 때
+  // (18시 뒤 출근, 18시에 서버가 꺼져 있었음 등) 읽기 → 새 카드 → 또 읽기가 끝없이 돌고, 퇴근 확인 상자도 그때마다 닫힌다
+  const staleReloadedRef = useRef<number | null>(null);
+  const reloadAfterWorkEnd = useCallback(
+    (recordId: number) => {
+      if (staleReloadedRef.current === recordId) return;
+      staleReloadedRef.current = recordId;
+      void loadToday();
+    },
+    [loadToday],
+  );
+
   async function punch(kind: PunchKind) {
     if (busy) return;
     setBusy(true);
@@ -117,7 +130,7 @@ export function AttendancePage() {
         {today === null && !error ? (
           <LogoLoader />
         ) : (
-          today && <TodayCard key={today.now} today={today} busy={busy} onPunch={punch} onStale={loadToday} />
+          today && <TodayCard key={today.now} today={today} busy={busy} onPunch={punch} onStale={reloadAfterWorkEnd} />
         )}
 
         <div style={{ ...panelCardStyle, marginTop: 20, padding: 0, overflow: "hidden" }}>
@@ -157,8 +170,8 @@ function TodayCard({
   today: TodayAttendance;
   busy: boolean;
   onPunch: (kind: PunchKind) => void;
-  // 18:00 자동 퇴근처럼 서버 쪽에서 상태가 바뀌었을 때 다시 읽게 한다
-  onStale: () => void;
+  // 18:00 자동 퇴근처럼 서버 쪽에서 상태가 바뀌었을 때 다시 읽게 한다 (부모가 기록마다 한 번만 읽는다)
+  onStale: (recordId: number) => void;
 }) {
   const record = today.record;
   const date = new Date(today.date);
@@ -198,12 +211,15 @@ function TodayCard({
       : 0;
   const earlyLeaveIfNow = today.workday && `${String(nowClock.getHours()).padStart(2, "0")}:${String(nowClock.getMinutes()).padStart(2, "0")}` < today.workEnd;
 
-  // 근무 종료 시각이 지나면 서버가 자동으로 퇴근 처리한다. 화면이 "근무 중"에 머무르지 않도록 그때 다시 읽는다
+  // 근무 종료 시각이 지나면 서버가 자동으로 퇴근 처리한다. 화면이 "근무 중"에 머무르지 않도록 그때 다시 읽는다.
+  // 서버는 근무 종료 전에 출근한 기록만 닫으므로, 그 뒤에 출근한 기록(저녁 출근)은 다시 읽지 않는다
   const nowMs = nowClock.getTime();
   useEffect(() => {
     if (!working || !record) return;
-    if (nowMs < new Date(`${record.workDate}T${today.workEnd}:00`).getTime()) return;
-    onStale();
+    const workEndMs = new Date(`${record.workDate}T${today.workEnd}:00`).getTime();
+    if (new Date(record.clockIn).getTime() > workEndMs) return;
+    if (nowMs < workEndMs) return;
+    onStale(record.id);
   }, [working, record, today.workEnd, nowMs, onStale]);
 
   const phase = !record ? "before" : overtimeRunning ? "overtime" : record.clockOut ? "done" : "working";

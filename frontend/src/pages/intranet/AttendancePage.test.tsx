@@ -112,6 +112,35 @@ describe("AttendancePage", () => {
     await waitFor(() => expect(api.fetchTodayAttendance.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
+  it("서버가 기록을 닫지 않았으면 다시 읽기를 한 번만 하고, 퇴근 확인 상자가 닫히지 않는다", async () => {
+    // 18시에 서버가 꺼져 있어 자동 퇴근이 돌지 않은 경우: 다시 읽어도 여전히 열려 있다
+    api.fetchTodayAttendance.mockImplementation(() => Promise.resolve({ ...before, now: at(18, 5 + api.fetchTodayAttendance.mock.calls.length), record: working }));
+    render(<AttendancePage />);
+    await waitFor(() => expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(2));
+    await userEvent.click(await screen.findByRole("button", { name: "퇴근" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("group", { name: "퇴근 확인" })).toBeInTheDocument();
+  });
+
+  it("근무 종료 뒤에 출근한 기록은 다시 읽지 않고 퇴근 확인을 거쳐 퇴근한다", async () => {
+    // 20:20 출근(서버 자동 퇴근 대상이 아니다), 지금 20:31
+    const evening: AttendanceRecord = { ...working, clockIn: at(20, 20), status: "NORMAL" };
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(20, 31), record: evening });
+    api.clockOut.mockImplementation(() => {
+      api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(20, 32), record: { ...evening, clockOut: at(20, 32), workedMinutes: 12 } });
+      return Promise.resolve({ ...evening, clockOut: at(20, 32), workedMinutes: 12 });
+    });
+    render(<AttendancePage />);
+
+    await userEvent.click(await screen.findByRole("button", { name: "퇴근" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(screen.getByRole("group", { name: "퇴근 확인" })).getByRole("button", { name: "퇴근 확인" }));
+    expect(api.clockOut).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("퇴근 완료 · 12분 근무")).toBeInTheDocument();
+  });
+
   it("점심시간은 근무 시간에서 빠지고 현황 막대에도 표시된다", async () => {
     // 09:00 출근, 지금 14:00 → 5시간 중 점심 1시간을 뺀 4시간
     const since9: AttendanceRecord = { ...working, clockIn: at(9, 0), status: "NORMAL" };
