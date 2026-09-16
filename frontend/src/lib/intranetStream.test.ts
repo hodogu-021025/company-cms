@@ -7,9 +7,12 @@ import {
   CHAT_CHANGED_EVENT,
   type ChatChangedDetail,
   createIntranetStream,
+  DEFAULT_ALIVE_EVERY_MS,
   IMMEDIATE_RECONNECT_SPREAD_MS,
   MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS,
   onChatChanged,
+  STALE_AFTER_MISSED_ALIVE,
+  STALE_SLACK_MS,
 } from "./intranetStream";
 
 // jsdom 에는 EventSource 가 없어 가짜로 대신한다. 테스트가 연결됨·신호·오류를 직접 일으킨다
@@ -311,6 +314,69 @@ describe("intranetStream 종료 신호(bye)", () => {
     await advance(60_000);
     expect(requestTicket).toHaveBeenCalledTimes(2);
     expect(FakeEventSource.instances).toHaveLength(2);
+  });
+});
+
+describe("intranetStream 유지 신호", () => {
+  // 서버가 기본 주기(25초)로 보낸다고 보고, 그 세 배에 여유를 더한 만큼 조용하면 죽은 연결로 본다
+  const staleAfter = DEFAULT_ALIVE_EVERY_MS * STALE_AFTER_MISSED_ALIVE + STALE_SLACK_MS;
+
+  it("유지 신호가 오는 동안에는 연결을 그대로 둔다", async () => {
+    await startOpen();
+
+    for (let i = 0; i < 5; i++) {
+      await advance(DEFAULT_ALIVE_EVERY_MS);
+      latest().emit("alive", `{"everyMs":${DEFAULT_ALIVE_EVERY_MS}}`);
+    }
+
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
+  it("아무것도 오지 않으면 죽은 연결로 보고 흩어서 다시 붙는다", async () => {
+    const stream = await startOpen();
+    const first = latest();
+
+    await advance(staleAfter - 1);
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+
+    await advance(1);
+    expect(first.closed).toBe(true);
+    expect(stream.getStatus()).toBe("connecting");
+    // 재연결은 0~2초 흩어진다 (random 0.5 이므로 1초)
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    await advance(IMMEDIATE_RECONNECT_SPREAD_MS * 0.5);
+    expect(requestTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("서버가 알려 준 주기를 기준으로 삼는다", async () => {
+    await startOpen();
+    latest().emit("alive", '{"everyMs":1000}');
+
+    await advance(1000 * STALE_AFTER_MISSED_ALIVE + STALE_SLACK_MS - 1);
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    await advance(1 + IMMEDIATE_RECONNECT_SPREAD_MS * 0.5);
+    expect(requestTicket).toHaveBeenCalledTimes(2);
+  });
+
+  it("채팅 신호도 연결이 살아 있다는 증거로 본다", async () => {
+    await startOpen();
+
+    await advance(staleAfter - 1);
+    latest().emit("chat", '{"roomId":5,"broadcast":false}');
+    await advance(staleAfter - 1);
+
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("멈추면 더 이상 다시 붙지 않는다", async () => {
+    const stream = await startOpen();
+
+    stream.stop();
+    await advance(staleAfter + 60_000);
+
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    expect(stream.getStatus()).toBe("idle");
   });
 });
 

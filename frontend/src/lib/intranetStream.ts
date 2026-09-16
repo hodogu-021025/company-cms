@@ -43,6 +43,13 @@ export const MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS = 5000;
 // 정상 종료 뒤 곧바로 붙을 때 0~2초를 무작위로 기다린다. 재배포는 모든 탭을 같은 순간에 닫으므로,
 // 그대로 두면 전원이 같은 순간에 티켓 발급과 연결을 요청한다
 export const IMMEDIATE_RECONNECT_SPREAD_MS = 2000;
+// 서버 유지 신호(alive)를 이만큼 놓치면 죽은 연결로 본다. 서버가 보내는 주기를 신호에 실어 주므로 그 값을 쓴다.
+// 절전에서 깨어났거나 중간 장비가 소켓을 조용히 정리한 경우, 브라우저는 끊긴 줄 모르고 그대로 있는다
+export const STALE_AFTER_MISSED_ALIVE = 3;
+// 주기가 정확히 맞아떨어지지 않아도(작업 지연, 네트워크 흔들림) 멀쩡한 연결을 끊지 않도록 두는 여유
+export const STALE_SLACK_MS = 5000;
+// 첫 유지 신호가 오기 전에 쓸 기본 주기 (서버 기본값과 같다)
+export const DEFAULT_ALIVE_EVERY_MS = 25_000;
 
 interface PendingSignals {
   roomIds: Set<number>;
@@ -108,6 +115,9 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
   let retryTimer: number | null = null;
   let retryIndex = 0;
   let openedAt = 0;
+  // 서버가 알려 준 유지 신호 주기와, 그만큼 조용하면 다시 붙게 하는 타이머
+  let aliveEveryMs = DEFAULT_ALIVE_EVERY_MS;
+  let staleTimer: number | null = null;
   // 한 번이라도 연결됐었는지. 재연결 때만 전체를 다시 읽는다 (첫 연결 때는 화면이 방금 읽었다)
   let everOpened = false;
 
@@ -121,12 +131,29 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
   }
 
   function closeSource() {
+    clearStale();
     if (source) {
       source.onopen = null;
       source.onerror = null;
       source.close();
       source = null;
     }
+  }
+
+  function clearStale() {
+    if (staleTimer !== null) window.clearTimeout(staleTimer);
+    staleTimer = null;
+  }
+
+  // 무엇이든 받을 때마다 다시 잰다. 유지 신호를 연달아 놓치면 연결이 살아 있다고 믿을 수 없다
+  function armStale() {
+    clearStale();
+    staleTimer = window.setTimeout(() => {
+      staleTimer = null;
+      closeSource();
+      // 서버는 멀쩡한데 이 소켓만 죽었을 수 있다. 오류 간격까지 갈 것 없이 짧게 흩어서 다시 붙는다
+      scheduleReconnect(deps.random() * IMMEDIATE_RECONNECT_SPREAD_MS);
+    }, aliveEveryMs * STALE_AFTER_MISSED_ALIVE + STALE_SLACK_MS);
   }
 
   function clearRetry() {
@@ -167,11 +194,19 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
 
   function onOnline() {
     // 네트워크가 돌아왔다. 재연결을 기다리는 중이면 바로 시도하고, 연결돼 있다고 믿는 중이면
-    // 절전 등으로 조용히 죽었을 수 있으니 새로 연결한다 (: ping 은 주석이라 브라우저 코드가 볼 수 없다)
+    // 절전 등으로 조용히 죽었을 수 있으니 새로 연결한다 (유지 신호가 끊긴 것을 기다리지 않고 바로 확인한다)
     if (retryTimer !== null || source !== null) reconnectNow();
   }
 
+  // 유지 신호. 나르는 내용은 없고, 연결이 살아 있다는 것과 다음 신호까지의 주기만 알려 준다
+  function onAlive(event: MessageEvent) {
+    const everyMs = parseJson(event.data)?.everyMs;
+    if (typeof everyMs === "number" && everyMs > 0) aliveEveryMs = everyMs;
+    armStale();
+  }
+
   function onChat(event: MessageEvent) {
+    armStale();
     const data = parseJson(event.data);
     if (!data) return;
     const roomId = typeof data.roomId === "number" ? data.roomId : null;
@@ -183,6 +218,7 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
   }
 
   function onNotifications(event: MessageEvent) {
+    armStale();
     const data = parseJson(event.data);
     if (!data) return;
     const batch = data.broadcast === true ? broadcastBatch : normalBatch;
@@ -231,6 +267,7 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
       if (source !== next) return;
       retryIndex = 0;
       openedAt = Date.now();
+      armStale();
       setStatus("open");
       if (everOpened) {
         // 끊겨 있던 동안 놓친 변화를 메운다. 재배포 뒤에는 전원이 함께 재연결하므로 흩어서 읽는다
@@ -246,6 +283,7 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
       closeSource();
       scheduleRetry();
     };
+    next.addEventListener("alive", onAlive);
     next.addEventListener("chat", onChat);
     next.addEventListener("notifications", onNotifications);
     next.addEventListener("bye", onBye);

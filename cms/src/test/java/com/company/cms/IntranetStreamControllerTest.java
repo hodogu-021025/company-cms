@@ -142,7 +142,7 @@ class IntranetStreamControllerTest {
     }
 
     @Test
-    void 연결하면_connected_뒤로_ping_이_오고_계정이_잠기면_revoked_로_닫힌다() throws Exception {
+    void 연결하면_connected_뒤로_유지_신호가_오고_계정이_잠기면_revoked_로_닫힌다() throws Exception {
         String ticket = issueTicket(login(employee));
 
         try (Stream<String> lines = openStream(ticket, 200)) {
@@ -150,13 +150,13 @@ class IntranetStreamControllerTest {
 
             assertEquals(":connected", poll(frames));
             streamRegistry.heartbeat();
-            assertEquals(":ping", poll(frames));
+            assertEquals("event:alive data:{\"everyMs\":600000}", poll(frames));
             assertEquals(1, streamRegistry.connectionCount(employee.getId()));
 
             userService.lockUser(employee.getId(), -1L, true);
 
             String frame;
-            while ((frame = poll(frames)).equals(":ping")) {
+            while ((frame = poll(frames)).startsWith("event:alive")) {
                 // 잠그기 직전에 나간 유지 신호는 건너뛴다
             }
             assertEquals("event:bye data:{\"reason\":\"revoked\"}", frame);

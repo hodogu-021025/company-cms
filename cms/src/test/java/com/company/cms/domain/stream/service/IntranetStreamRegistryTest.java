@@ -21,7 +21,7 @@ class IntranetStreamRegistryTest {
     private final StreamTicketServiceTest.MutableClock clock =
             new StreamTicketServiceTest.MutableClock(Instant.parse("2026-09-15T00:00:00Z"));
     private final List<FakeEmitter> created = new ArrayList<>();
-    private final IntranetStreamRegistry registry = new IntranetStreamRegistry(clock, Duration.ofMinutes(30), 3, timeout -> {
+    private final IntranetStreamRegistry registry = new IntranetStreamRegistry(clock, Duration.ofMinutes(30), 3, Duration.ofSeconds(25), timeout -> {
         FakeEmitter emitter = new FakeEmitter(timeout);
         created.add(emitter);
         return emitter;
@@ -76,14 +76,15 @@ class IntranetStreamRegistryTest {
     }
 
     @Test
-    void 유지_신호는_ping_을_보내고_보내기에_실패한_연결은_치운다() {
+    void 유지_신호는_주기와_함께_가고_보내기에_실패한_연결은_치운다() {
         registry.connect(1L);
         registry.connect(2L);
         created.get(1).failOnSend = true;
 
         registry.heartbeat();
 
-        assertEquals(List.of(":connected", ":ping"), created.get(0).frames());
+        // 브라우저 코드가 볼 수 있도록 주석이 아니라 이름 있는 이벤트로 보낸다. 주기를 실어 클라이언트가 기준을 맞춘다
+        assertEquals(List.of(":connected", "event:alive data:{\"everyMs\":25000}"), created.get(0).frames());
         assertEquals(1, registry.connectionCount());
         assertEquals(0, registry.connectionCount(2L));
     }
@@ -99,7 +100,7 @@ class IntranetStreamRegistryTest {
 
         assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"timeout\"}"), created.get(0).frames());
         assertTrue(created.get(0).completed);
-        assertEquals(List.of(":connected", ":ping"), created.get(1).frames());
+        assertEquals(List.of(":connected", "event:alive data:{\"everyMs\":25000}"), created.get(1).frames());
         assertEquals(1, registry.connectionCount(1L));
     }
 

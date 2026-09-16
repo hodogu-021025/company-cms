@@ -28,7 +28,9 @@ import java.util.function.LongFunction;
 
 // 인트라넷 SSE 연결 관리 (docs/sse-migration.md 7절).
 //  - 사용자별로 여러 탭의 연결을 들고 있고, 사용자당 최대 개수를 넘으면 가장 오래된 연결을 닫는다.
-//  - 유지 신호(": ping" 주석)를 주기적으로 보내 죽은 연결을 치우고, 최대 수명이 지난 연결은 bye(timeout)로 닫는다.
+//  - 유지 신호(event: alive)를 주기적으로 보내 죽은 연결을 치우고, 최대 수명이 지난 연결은 bye(timeout)로 닫는다.
+//    주석이 아니라 이름 있는 이벤트라서 브라우저 코드도 볼 수 있다. 조용히 죽은 연결(절전, 중간 장비의 소켓 정리)을
+//    클라이언트가 스스로 알아채고 다시 붙게 하려는 것이다. 보내는 주기를 함께 실어 클라이언트가 기준을 맞춘다.
 //  - 계정 잠금·삭제·권한 회수(revoked), 서버 종료(shutdown), 개수 초과(limit) 때도 bye 에 사유를 실어 닫는다.
 //    클라이언트는 사유를 보고 즉시 다시 붙을지(timeout, shutdown) 멈출지(limit, revoked) 정한다.
 //  - 한 연결에 유지 신호와 이벤트가 동시에 쓰일 수 있어 연결마다 잠금으로 순서를 지킨다.
@@ -38,6 +40,7 @@ public class IntranetStreamRegistry {
     private static final Logger log = LoggerFactory.getLogger(IntranetStreamRegistry.class);
 
     public static final String BYE_EVENT = "bye";
+    public static final String ALIVE_EVENT = "alive";
 
     public enum CloseReason {
         TIMEOUT("timeout"), SHUTDOWN("shutdown"), LIMIT("limit"), REVOKED("revoked");
@@ -56,6 +59,8 @@ public class IntranetStreamRegistry {
     private final Clock clock;
     private final Duration maxAge;
     private final int maxPerUser;
+    // 유지 신호에 실어 보내는 주기. 클라이언트는 이 값의 세 배가 지나도록 아무것도 못 받으면 죽은 연결로 본다
+    private final String aliveData;
     private final LongFunction<SseEmitter> emitterFactory;
     private final Map<Long, List<Connection>> connections = new ConcurrentHashMap<>();
 
@@ -70,15 +75,19 @@ public class IntranetStreamRegistry {
     @Autowired
     public IntranetStreamRegistry(Clock clock,
                                   @Value("${intranet.stream.max-age-ms:1800000}") long maxAgeMs,
-                                  @Value("${intranet.stream.max-connections-per-user:10}") int maxPerUser) {
-        this(clock, Duration.ofMillis(maxAgeMs), maxPerUser, timeoutMs -> new SseEmitter(timeoutMs));
+                                  @Value("${intranet.stream.max-connections-per-user:10}") int maxPerUser,
+                                  @Value("${intranet.stream.heartbeat-ms:25000}") long heartbeatMs) {
+        this(clock, Duration.ofMillis(maxAgeMs), maxPerUser, Duration.ofMillis(heartbeatMs),
+                timeoutMs -> new SseEmitter(timeoutMs));
     }
 
     // 테스트에서 가짜 연결을 넣을 수 있게 연결 생성을 받는다
-    IntranetStreamRegistry(Clock clock, Duration maxAge, int maxPerUser, LongFunction<SseEmitter> emitterFactory) {
+    IntranetStreamRegistry(Clock clock, Duration maxAge, int maxPerUser, Duration heartbeat,
+                           LongFunction<SseEmitter> emitterFactory) {
         this.clock = clock;
         this.maxAge = maxAge;
         this.maxPerUser = maxPerUser;
+        this.aliveData = "{\"everyMs\":" + heartbeat.toMillis() + "}";
         this.emitterFactory = emitterFactory;
         for (CloseReason reason : CloseReason.values()) {
             closedByReason.put(reason, new AtomicLong());
@@ -152,7 +161,7 @@ public class IntranetStreamRegistry {
             for (Connection connection : list) {
                 if (!now.isBefore(connection.openedAt.plus(maxAge))) {
                     close(connection, CloseReason.TIMEOUT);
-                } else if (!connection.send(SseEmitter.event().comment("ping"))) {
+                } else if (!connection.send(SseEmitter.event().name(ALIVE_EVENT).data(aliveData))) {
                     drop(connection);
                 }
             }

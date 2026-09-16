@@ -95,7 +95,7 @@ class IntranetStreamPublisherTest {
         boolean failOnSend;
 
         RecordingRegistry() {
-            super(Clock.systemUTC(), Duration.ofMinutes(30), 10, timeout -> {
+            super(Clock.systemUTC(), Duration.ofMinutes(30), 10, Duration.ofSeconds(25), timeout -> {
                 throw new UnsupportedOperationException("연결을 만들지 않는다");
             });
         }
