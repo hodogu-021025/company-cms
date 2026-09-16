@@ -40,6 +40,9 @@ export const BATCH_MS = 300;
 export const BROADCAST_SPREAD_MS = 1000;
 // 정상 종료(bye)를 받아도, 연결된 지 이만큼이 안 됐으면 즉시 재연결하지 않고 오류처럼 간격을 둔다 (닫기·연결이 빠르게 되풀이되지 않게)
 export const MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS = 5000;
+// 정상 종료 뒤 곧바로 붙을 때 0~2초를 무작위로 기다린다. 재배포는 모든 탭을 같은 순간에 닫으므로,
+// 그대로 두면 전원이 같은 순간에 티켓 발급과 연결을 요청한다
+export const IMMEDIATE_RECONNECT_SPREAD_MS = 2000;
 
 interface PendingSignals {
   roomIds: Set<number>;
@@ -140,16 +143,20 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
     setStatus(next);
   }
 
-  function scheduleRetry() {
+  // 재연결을 delay 뒤로 미룬다. 기다리는 동안은 connecting 이고, stop() 이나 다음 예약이 취소한다
+  function scheduleReconnect(delay: number) {
     clearRetry();
     setStatus("connecting");
-    const base = RETRY_DELAYS_MS[Math.min(retryIndex, RETRY_DELAYS_MS.length - 1)];
-    retryIndex++;
-    const delay = base * (0.8 + deps.random() * 0.4);
     retryTimer = window.setTimeout(() => {
       retryTimer = null;
       void connect();
     }, delay);
+  }
+
+  function scheduleRetry() {
+    const base = RETRY_DELAYS_MS[Math.min(retryIndex, RETRY_DELAYS_MS.length - 1)];
+    retryIndex++;
+    scheduleReconnect(base * (0.8 + deps.random() * 0.4));
   }
 
   function reconnectNow() {
@@ -192,9 +199,9 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
     } else if (reason === "revoked") {
       halt("stopped");
     } else if (Date.now() - openedAt >= MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS) {
-      // 30분 제한(timeout)·재배포(shutdown)는 오류가 아니다. 바로 다시 붙는다.
+      // 30분 제한(timeout)·재배포(shutdown)는 오류가 아니다. 짧게 흩어서 바로 다시 붙는다.
       // 서버가 아직 내려가 있으면 티켓 요청이 실패해 오류 간격으로 넘어간다
-      void connect();
+      scheduleReconnect(deps.random() * IMMEDIATE_RECONNECT_SPREAD_MS);
     } else {
       scheduleRetry();
     }

@@ -53,9 +53,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // 인트라넷 SSE 스트림 (docs/sse-migration.md 6, 7, 10절).
 // MockMvc 는 SseEmitter 가 비동기로 쓰는 내용을 읽지 못하므로, 실제로 흐르는 신호는 진짜 포트로 띄워 HttpClient 로 읽는다.
-// 유지 신호 간격은 테스트가 오래 기다리지 않게 짧게 줄인다.
+// 유지 신호는 간격을 길게 두고 필요한 순간에 heartbeat() 를 직접 불러 확인한다. 기다리지 않아 빠르고,
+// IntranetStreamSignalTest 와 설정이 같아 스프링 컨텍스트를 함께 쓴다.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "intranet.stream.heartbeat-ms=300")
+        properties = "intranet.stream.heartbeat-ms=600000")
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class IntranetStreamControllerTest {
@@ -148,6 +149,7 @@ class IntranetStreamControllerTest {
             BlockingQueue<String> frames = drainInBackground(lines);
 
             assertEquals(":connected", poll(frames));
+            streamRegistry.heartbeat();
             assertEquals(":ping", poll(frames));
             assertEquals(1, streamRegistry.connectionCount(employee.getId()));
 
@@ -184,9 +186,10 @@ class IntranetStreamControllerTest {
             assertEquals(1, streamRegistry.connectionCount(employee.getId()));
         }
 
-        // 유지 신호(300ms)를 쓰다가 끊긴 것을 알아채 목록에서 뺄 때까지 기다린다
+        // 유지 신호를 쓰다가 끊긴 것을 알아채 목록에서 뺄 때까지 기다린다 (컨테이너가 먼저 알려 주기도 한다)
         long deadline = System.currentTimeMillis() + WAIT.toMillis();
         while (streamRegistry.connectionCount(employee.getId()) > 0 && System.currentTimeMillis() < deadline) {
+            streamRegistry.heartbeat();
             Thread.sleep(100);
         }
         assertEquals(0, streamRegistry.connectionCount(employee.getId()));

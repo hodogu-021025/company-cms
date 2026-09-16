@@ -7,6 +7,7 @@ import {
   CHAT_CHANGED_EVENT,
   type ChatChangedDetail,
   createIntranetStream,
+  IMMEDIATE_RECONNECT_SPREAD_MS,
   MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS,
   onChatChanged,
 } from "./intranetStream";
@@ -239,13 +240,32 @@ describe("intranetStream 종료 신호(bye)", () => {
     expect(announcements.seen).toEqual(["chat:[]", "notifications", "leave-approvals"]);
   });
 
+  it("재배포(shutdown)로 닫히면 0~2초 흩어서 다시 붙는다", async () => {
+    random = 0.5;
+    const stream = await startOpen();
+    await advance(MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS);
+
+    latest().emit("bye", '{"reason":"shutdown"}');
+    await flush();
+    // 재배포는 모든 탭을 같은 순간에 닫는다. 곧바로 붙지 않고 흩어져야 한 순간에 몰리지 않는다
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    expect(stream.getStatus()).toBe("connecting");
+
+    await advance(IMMEDIATE_RECONNECT_SPREAD_MS * 0.5 - 1);
+    expect(requestTicket).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(requestTicket).toHaveBeenCalledTimes(2);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
   it("재배포(shutdown) 중이라 티켓 요청이 실패하면 오류 간격으로 다시 시도한다", async () => {
     const stream = await startOpen();
     await advance(MIN_OPEN_FOR_IMMEDIATE_RECONNECT_MS);
     requestTicket.mockRejectedValueOnce(new ApiError("Bad Gateway", 502));
 
     latest().emit("bye", '{"reason":"shutdown"}');
-    await flush();
+    // random 0.5 이므로 흩어짐은 절반이다. 여기서 받은 티켓 요청이 실패한다
+    await advance(IMMEDIATE_RECONNECT_SPREAD_MS * 0.5);
     expect(requestTicket).toHaveBeenCalledTimes(2);
     expect(stream.getStatus()).toBe("connecting");
 
@@ -290,6 +310,7 @@ describe("intranetStream 종료 신호(bye)", () => {
     first.fail();
     await advance(60_000);
     expect(requestTicket).toHaveBeenCalledTimes(2);
+    expect(FakeEventSource.instances).toHaveLength(2);
   });
 });
 
