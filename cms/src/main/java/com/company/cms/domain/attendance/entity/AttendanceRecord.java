@@ -29,6 +29,9 @@ import java.time.LocalDateTime;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class AttendanceRecord extends BaseTimeEntity {
 
+    // 근무일 18:00 뒤에 출근 없이 바로 초과 근무를 시작한 날의 표시 (note 에 남긴다)
+    public static final String OVERTIME_ONLY_NOTE = "초과 근무만";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "record_id")
@@ -66,6 +69,20 @@ public class AttendanceRecord extends BaseTimeEntity {
         this.workDate = workDate;
         this.clockIn = clockIn;
         this.status = AttendanceStatus.of(late, false);
+    }
+
+    // 근무 종료 뒤 출근 없이 초과 근무만 한 날. 출근 칸은 비울 수 없어 출근=퇴근=시작 시각(정규 근무 0분)으로 두고,
+    // 판정(지각·조퇴)도 하지 않는다. 화면은 출근·퇴근 시각 대신 초과 근무만 보여 준다
+    public static AttendanceRecord overtimeOnly(User user, LocalDate workDate, LocalDateTime at) {
+        AttendanceRecord record = new AttendanceRecord(user, workDate, at, false);
+        record.clockOut = at;
+        record.overtimeStart = at;
+        record.note = OVERTIME_ONLY_NOTE;
+        return record;
+    }
+
+    public boolean isOvertimeOnly() {
+        return OVERTIME_ONLY_NOTE.equals(note);
     }
 
     public boolean isClockedOut() {

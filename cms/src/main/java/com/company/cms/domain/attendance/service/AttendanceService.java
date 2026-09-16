@@ -34,6 +34,7 @@ public class AttendanceService {
 
     private static final Logger log = LoggerFactory.getLogger(AttendanceService.class);
     public static final String AUTO_CLOCK_OUT_NOTE = "18:00 자동 퇴근";
+    public static final String AFTER_WORK_END_MESSAGE = "오늘 근무 시간(18:00)이 끝나 출근할 수 없습니다. 더 일하려면 초과 근무를 눌러 주세요.";
 
     private final AttendanceRecordRepository recordRepository;
     private final LeaveRequestRepository leaveRepository;
@@ -57,13 +58,22 @@ public class AttendanceService {
     // 출근: 하루 한 번. 09:00 을 넘겼으면 지각 (주말은 판정 없음)
     @Transactional
     public AttendanceRecordResponse clockIn(Long userId) {
-        LocalDateTime now = LocalDateTime.now(clock);
+        return clockIn(userId, LocalDateTime.now(clock));
+    }
+
+    // 시각을 받는 버전. 버튼은 위의 서버 시각으로 부르고, 테스트는 정해진 시각으로 부른다
+    @Transactional
+    public AttendanceRecordResponse clockIn(Long userId, LocalDateTime now) {
         LocalDate today = now.toLocalDate();
         if (recordRepository.findByUserIdAndWorkDate(userId, today).isPresent()) {
             throw new IllegalArgumentException("오늘은 이미 출근했습니다.");
         }
         if (openRecordOf(userId, today.minusDays(1)).isPresent()) {
             throw new IllegalArgumentException("어제 퇴근 기록이 없습니다. 먼저 퇴근을 눌러 마감해 주세요.");
+        }
+        // 근무일 18:00 뒤의 출근은 받지 않는다. 자동 퇴근 대상도 아니라 "근무 중"으로 남기 때문이다
+        if (AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
+            throw new IllegalArgumentException(AFTER_WORK_END_MESSAGE);
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
@@ -91,20 +101,40 @@ public class AttendanceService {
         return AttendanceRecordResponse.from(record);
     }
 
-    // 초과 근무 시작: 퇴근이 찍힌 뒤에만 누를 수 있다 (18:00 자동 퇴근 뒤 더 일하는 경우)
+    // 초과 근무 시작: 퇴근이 찍힌 뒤에 누른다 (18:00 자동 퇴근 뒤 더 일하는 경우).
+    // 근무일 18:00 뒤에 출근 기록이 없으면 출근 없이 초과 근무만 하는 기록을 새로 만든다
     @Transactional
     public AttendanceRecordResponse startOvertime(Long userId) {
-        LocalDateTime now = LocalDateTime.now(clock);
-        AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate())
-                .orElseThrow(() -> new IllegalArgumentException("오늘 출근 기록이 없습니다."));
-        record.startOvertime(now);
-        return AttendanceRecordResponse.from(record);
+        return startOvertime(userId, LocalDateTime.now(clock));
+    }
+
+    @Transactional
+    public AttendanceRecordResponse startOvertime(Long userId, LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        Optional<AttendanceRecord> existing = recordRepository.findByUserIdAndWorkDate(userId, today);
+        if (existing.isPresent()) {
+            existing.get().startOvertime(now);
+            return AttendanceRecordResponse.from(existing.get());
+        }
+        if (!AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
+            throw new IllegalArgumentException("오늘 출근 기록이 없습니다.");
+        }
+        if (openRecordOf(userId, today.minusDays(1)).isPresent()) {
+            throw new IllegalArgumentException("어제 퇴근 기록이 없습니다. 먼저 퇴근을 눌러 마감해 주세요.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        return AttendanceRecordResponse.from(recordRepository.save(AttendanceRecord.overtimeOnly(user, today, now)));
     }
 
     // 초과 근무 종료. 자정을 넘겨 눌러도 어제 시작한 구간을 닫는다
     @Transactional
     public AttendanceRecordResponse endOvertime(Long userId) {
-        LocalDateTime now = LocalDateTime.now(clock);
+        return endOvertime(userId, LocalDateTime.now(clock));
+    }
+
+    @Transactional
+    public AttendanceRecordResponse endOvertime(Long userId, LocalDateTime now) {
         AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate())
                 .filter(AttendanceRecord::isOvertimeRunning)
                 .or(() -> recordRepository.findByUserIdAndWorkDate(userId, now.toLocalDate().minusDays(1))

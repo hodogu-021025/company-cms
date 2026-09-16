@@ -19,10 +19,13 @@ public record AttendanceRecordResponse(
         LocalDateTime overtimeStart,
         LocalDateTime overtimeEnd,
         // 끝난 초과 근무의 분. 진행 중이면 0 (화면이 시작 시각부터 직접 센다)
-        long overtimeMinutes
+        long overtimeMinutes,
+        // 근무 종료 뒤 출근 없이 초과 근무만 한 날. 출근·퇴근 시각은 의미가 없으니 화면에서 숨긴다
+        boolean overtimeOnly
 ) {
     public static AttendanceRecordResponse from(AttendanceRecord record) {
         return new AttendanceRecordResponse(record.getId(), record.getWorkDate(), record.getClockIn(), record.getClockOut(),
-                record.getStatus(), record.workedMinutes(), record.getOvertimeStart(), record.getOvertimeEnd(), record.overtimeMinutes());
+                record.getStatus(), record.workedMinutes(), record.getOvertimeStart(), record.getOvertimeEnd(), record.overtimeMinutes(),
+                record.isOvertimeOnly());
     }
 }

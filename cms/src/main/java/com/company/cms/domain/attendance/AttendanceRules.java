@@ -43,6 +43,12 @@ public final class AttendanceRules {
         return isWorkday(workDate) && clockOut.isBefore(workDate.atTime(WORK_END));
     }
 
+    // 근무일의 근무 종료(18:00) 뒤인지. 이때는 출근을 받지 않고, 더 일할 사람은 초과 근무로 기록한다.
+    // 주말·공휴일은 근무 시간 규칙이 없으므로 언제든 출근할 수 있다
+    public static boolean isAfterWorkEnd(LocalDate date, LocalTime time) {
+        return isWorkday(date) && !time.isBefore(WORK_END);
+    }
+
     // 근무 종료 시각(그날 18:00). 자동 퇴근 처리와 화면 표시가 같은 값을 쓴다
     public static LocalDateTime workEndOf(LocalDate date) {
         return date.atTime(WORK_END);

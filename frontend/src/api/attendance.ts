@@ -26,6 +26,8 @@ export interface AttendanceRecord {
   overtimeEnd: string | null;
   // 끝난 초과 근무의 분. 진행 중이면 0 (화면이 시작 시각부터 직접 센다)
   overtimeMinutes: number;
+  // 근무일 18:00 뒤에 출근 없이 초과 근무만 한 날. 출근·퇴근 시각(=초과 근무 시작 시각)은 보여 주지 않는다
+  overtimeOnly: boolean;
 }
 
 export interface TodayAttendance {

@@ -1,8 +1,12 @@
 package com.company.cms;
 
 import com.company.cms.domain.attendance.AttendanceRules;
+import com.company.cms.domain.attendance.dto.AttendanceRecordResponse;
+import com.company.cms.domain.attendance.dto.AttendanceSummary;
 import com.company.cms.domain.attendance.entity.AttendanceRecord;
+import com.company.cms.domain.attendance.entity.AttendanceStatus;
 import com.company.cms.domain.attendance.repository.AttendanceRecordRepository;
+import com.company.cms.domain.attendance.service.AttendanceService;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
@@ -26,9 +30,12 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.YearMonth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,6 +47,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AttendanceControllerTest {
 
     private static final String RAW_PASSWORD = "test1234!";
+    // 시각에 따라 달라지는 규칙은 정해진 날짜·시각으로 서비스를 불러 확인한다 (2026-09-16 수요일, 09-19 토요일)
+    private static final LocalDate WEDNESDAY = LocalDate.of(2026, 9, 16);
+    private static final LocalDate SATURDAY = LocalDate.of(2026, 9, 19);
 
     @Autowired
     private MockMvc mockMvc;
@@ -58,7 +68,7 @@ class AttendanceControllerTest {
     @Autowired
     private Clock clock;
     @Autowired
-    private com.company.cms.domain.attendance.service.AttendanceService attendanceService;
+    private AttendanceService attendanceService;
 
     private User member;
     private User employee;
@@ -90,21 +100,37 @@ class AttendanceControllerTest {
                 .andExpect(jsonPath("$.lateAllowanceMinutes").value(10));
 
         // 출근: 서버 시각으로 기록되고, 9시를 넘겼는지에 따라 지각이 정해진다
-        MvcResult clockedIn = mockMvc.perform(post("/api/intranet/attendance/clock-in").header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.workDate").value(today.toString()))
-                .andExpect(jsonPath("$.clockOut").isEmpty())
-                .andReturn();
-        JsonNode record = objectMapper.readTree(clockedIn.getResponse().getContentAsString());
-        LocalDateTime clockIn = LocalDateTime.parse(record.get("clockIn").asText());
-        String expectedStatus = AttendanceRules.isLate(today, clockIn.toLocalTime()) ? "LATE" : "NORMAL";
-        assertEquals(expectedStatus, record.get("status").asText());
+        LocalDateTime clockIn;
+        String expectedStatus;
+        long recordId;
+        if (AttendanceRules.isAfterWorkEnd(today, LocalTime.now(clock))) {
+            // 근무일 18시 뒤에 테스트가 돌면 출근이 거절된다. 이어지는 흐름은 09:00 에 출근한 기록으로 확인한다
+            mockMvc.perform(post("/api/intranet/attendance/clock-in").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(AttendanceService.AFTER_WORK_END_MESSAGE));
+            AttendanceRecord seeded = recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
+            clockIn = seeded.getClockIn();
+            expectedStatus = "NORMAL";
+            recordId = seeded.getId();
+        } else {
+            MvcResult clockedIn = mockMvc.perform(post("/api/intranet/attendance/clock-in").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.workDate").value(today.toString()))
+                    .andExpect(jsonPath("$.clockOut").isEmpty())
+                    .andExpect(jsonPath("$.overtimeOnly").value(false))
+                    .andReturn();
+            JsonNode record = objectMapper.readTree(clockedIn.getResponse().getContentAsString());
+            clockIn = LocalDateTime.parse(record.get("clockIn").asText());
+            expectedStatus = AttendanceRules.isLate(today, clockIn.toLocalTime()) ? "LATE" : "NORMAL";
+            assertEquals(expectedStatus, record.get("status").asText());
+            recordId = record.get("id").asLong();
+        }
 
         // 두 번은 안 된다
         mockMvc.perform(post("/api/intranet/attendance/clock-in").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/intranet/attendance/today").header("Authorization", "Bearer " + token))
-                .andExpect(jsonPath("$.record.id").value(record.get("id").asLong()));
+                .andExpect(jsonPath("$.record.id").value(recordId));
 
         // 퇴근: 18시 전이면 조퇴가 더해진다
         MvcResult clockedOut = mockMvc.perform(post("/api/intranet/attendance/clock-out").header("Authorization", "Bearer " + token))
@@ -216,6 +242,52 @@ class AttendanceControllerTest {
                 .andExpect(jsonPath("$.overtimeEnd").isNotEmpty());
         mockMvc.perform(post("/api/intranet/attendance/overtime/end").header("Authorization", "Bearer " + token))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 근무일_18시_뒤에는_출근할_수_없고_출근_없이_초과_근무만_기록한다() {
+        Long userId = employee.getId();
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> attendanceService.clockIn(userId, WEDNESDAY.atTime(18, 0)));
+        assertEquals(AttendanceService.AFTER_WORK_END_MESSAGE, refused.getMessage());
+
+        // 초과 근무를 누르면 출근 없이 초과 근무만 하는 기록이 생긴다 (정규 근무 0분, 판정 없음)
+        AttendanceRecordResponse started = attendanceService.startOvertime(userId, WEDNESDAY.atTime(19, 0));
+        assertTrue(started.overtimeOnly());
+        assertEquals(WEDNESDAY, started.workDate());
+        assertEquals(WEDNESDAY.atTime(19, 0), started.clockIn());
+        assertEquals(WEDNESDAY.atTime(19, 0), started.clockOut());
+        assertEquals(0L, started.workedMinutes());
+        assertEquals(AttendanceStatus.NORMAL, started.status());
+        assertEquals(WEDNESDAY.atTime(19, 0), started.overtimeStart());
+
+        // 그날은 이제 출근도, 초과 근무 재시작도 안 된다
+        assertThrows(IllegalArgumentException.class, () -> attendanceService.clockIn(userId, WEDNESDAY.atTime(19, 5)));
+        assertThrows(IllegalArgumentException.class, () -> attendanceService.startOvertime(userId, WEDNESDAY.atTime(19, 10)));
+
+        AttendanceRecordResponse ended = attendanceService.endOvertime(userId, WEDNESDAY.atTime(21, 30));
+        assertEquals(150, ended.overtimeMinutes());
+        assertTrue(ended.overtimeOnly());
+
+        // 월 요약: 출근일에는 세지 않고 초과 근무에만 더한다
+        AttendanceSummary summary = attendanceService.month(userId, YearMonth.from(WEDNESDAY)).summary();
+        assertEquals(new AttendanceSummary(0, 0, 0, 0, 1, 150), summary);
+    }
+
+    @Test
+    void 근무일_18시_전에는_출근_기록_없이_초과_근무를_시작할_수_없다() {
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> attendanceService.startOvertime(employee.getId(), WEDNESDAY.atTime(17, 59)));
+        assertEquals("오늘 출근 기록이 없습니다.", refused.getMessage());
+        assertTrue(recordRepository.findAllByUserId(employee.getId()).isEmpty());
+    }
+
+    @Test
+    void 주말에는_18시_뒤에도_출근할_수_있다() {
+        AttendanceRecordResponse clockedIn = attendanceService.clockIn(employee.getId(), SATURDAY.atTime(20, 0));
+        assertEquals(SATURDAY.atTime(20, 0), clockedIn.clockIn());
+        assertEquals(AttendanceStatus.NORMAL, clockedIn.status());
+        assertFalse(clockedIn.overtimeOnly());
     }
 
     private String login(String username) throws Exception {
