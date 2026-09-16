@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class IntranetStreamPublisherTest {
 
     private final RecordingRegistry registry = new RecordingRegistry();
-    private final IntranetStreamPublisher publisher = new IntranetStreamPublisher(registry);
+    // 보내는 일은 운영에서 전용 스레드가 맡는다. 여기서는 순서를 확인하기 쉽게 부른 자리에서 바로 실행한다
+    private final IntranetStreamPublisher publisher = new IntranetStreamPublisher(registry, Runnable::run);
 
     @Test
     void 방_변화는_받는_사람의_연결에_roomId_와_함께_간다() {
@@ -53,6 +54,30 @@ class IntranetStreamPublisherTest {
         publisher.publish(IntranetStreamEvent.chat(List.of(), 5L));
 
         assertEquals(List.of(), registry.sent);
+    }
+
+    @Test
+    void 보내는_일은_발행한_스레드를_기다리게_하지_않는다() {
+        List<Runnable> queued = new ArrayList<>();
+        IntranetStreamPublisher deferred = new IntranetStreamPublisher(registry, queued::add);
+
+        deferred.publish(IntranetStreamEvent.chatToAllStaff(1L));
+
+        // 발행은 곧바로 끝나고, 실제 쓰기는 전용 스레드가 나중에 한다
+        assertEquals(List.of(), registry.sent);
+        assertEquals(1, queued.size());
+        queued.get(0).run();
+        assertEquals(List.of("all chat {\"roomId\":1,\"broadcast\":true}"), registry.sent);
+    }
+
+    @Test
+    void 받을_사람이_없으면_전송을_맡기지도_않는다() {
+        List<Runnable> queued = new ArrayList<>();
+        IntranetStreamPublisher deferred = new IntranetStreamPublisher(registry, queued::add);
+
+        deferred.publish(IntranetStreamEvent.chat(List.of(), 5L));
+
+        assertEquals(List.of(), queued);
     }
 
     @Test
