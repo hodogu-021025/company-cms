@@ -7,13 +7,16 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
+// MockMvc 를 쓰지 않아도 선언해 둔다. 이 선언이 없으면 이 클래스만 스프링 컨텍스트를 따로 띄워 테스트가 느려진다
 @SpringBootTest
+@AutoConfigureMockMvc
 class AccessLogServiceTest {
 
     private static final String MARKER_URI = "/__access_log_service_test__";
@@ -25,9 +28,7 @@ class AccessLogServiceTest {
 
     @AfterEach
     void tearDown() {
-        accessLogRepository.findAll().stream()
-                .filter(log -> MARKER_URI.equals(log.getRequestUri()))
-                .forEach(accessLogRepository::delete);
+        accessLogRepository.deleteAll(accessLogRepository.findByRequestUri(MARKER_URI));
     }
 
     @Test
@@ -42,9 +43,7 @@ class AccessLogServiceTest {
 
     private AccessLog waitForLog() throws InterruptedException {
         for (int i = 0; i < 20; i++) {
-            Optional<AccessLog> found = accessLogRepository.findAll().stream()
-                    .filter(log -> MARKER_URI.equals(log.getRequestUri()))
-                    .findFirst();
+            Optional<AccessLog> found = accessLogRepository.findByRequestUri(MARKER_URI).stream().findFirst();
             if (found.isPresent()) {
                 return found.get();
             }

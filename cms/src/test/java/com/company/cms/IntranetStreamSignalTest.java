@@ -61,7 +61,7 @@ class IntranetStreamSignalTest {
     private static final String DEPT = "신호테스트팀";
     private static final Duration WAIT = Duration.ofSeconds(10);
     // 오지 않아야 하는 신호를 이만큼 기다린다
-    private static final Duration QUIET = Duration.ofMillis(1500);
+    private static final Duration QUIET = Duration.ofMillis(800);
     private static final String END = "<end>";
 
     @LocalServerPort

@@ -12,8 +12,10 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 // 인트라넷 실시간 신호 전송 (docs/sse-migration.md D5).
 // 트랜잭션이 커밋된 뒤에만 보낸다. 커밋 전에 보내면 받는 쪽이 아직 저장되지 않은 데이터를 다시 읽는다. 롤백되면 보내지 않는다.
@@ -47,7 +49,7 @@ public class IntranetStreamPublisher {
                     thread.setDaemon(true);
                     return thread;
                 },
-                new ThreadPoolExecutor.CallerRunsPolicy());
+                new CallerRunsWithWarning());
         this.sender = executor;
         this.ownedSender = executor;
     }
@@ -74,6 +76,33 @@ public class IntranetStreamPublisher {
             }
         } catch (RuntimeException e) {
             log.warn("인트라넷 실시간 신호를 보내지 못했습니다: {}", event, e);
+        }
+    }
+
+    // 대기열이 가득 차면 부른 쪽(요청 스레드)이 직접 보낸다. 신호를 버리지 않는 대신 그 요청이 느려지므로,
+    // 이 상황이 시작됐다는 것을 로그로 남긴다. 매번 남기면 밀리는 동안 로그까지 쏟아지니 1분에 한 줄로 줄인다
+    static final class CallerRunsWithWarning implements RejectedExecutionHandler {
+
+        private static final long LOG_EVERY_MS = 60_000;
+
+        private final AtomicLong total = new AtomicLong();
+        private volatile long lastLoggedAt;
+
+        @Override
+        public void rejectedExecution(Runnable task, ThreadPoolExecutor executor) {
+            long count = total.incrementAndGet();
+            long now = System.currentTimeMillis();
+            if (now - lastLoggedAt >= LOG_EVERY_MS) {
+                lastLoggedAt = now;
+                log.warn("인트라넷 실시간 신호 전송이 밀려 요청 스레드가 직접 보냅니다 (누적 {}건). "
+                        + "연결이 늘었거나 느린 클라이언트가 있는지 확인하세요.", count);
+            }
+            // 종료 중이면 보내지 않는다 (CallerRunsPolicy 와 같은 판단)
+            if (!executor.isShutdown()) task.run();
+        }
+
+        long total() {
+            return total.get();
         }
     }
 

@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 
@@ -34,7 +35,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@SpringBootTest(properties = "file.upload-dir=build/test-uploads")
+// 업로드 경로는 test 프로필(application-test.yml)이 ./build/test-uploads 로 정해 준다.
+// 여기서 같은 값을 다시 지정하면 이 클래스만 스프링 컨텍스트를 따로 띄워 테스트가 느려진다
+@SpringBootTest
+// MockMvc 를 쓰지 않아도 선언해 둔다. 이 선언이 없으면 이 클래스만 스프링 컨텍스트를 따로 띄워 테스트가 느려진다
+@AutoConfigureMockMvc
 class PostAttachmentServiceTest {
 
     @Autowired

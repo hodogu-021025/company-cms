@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,6 +81,24 @@ class IntranetStreamPublisherTest {
         deferred.publish(IntranetStreamEvent.chat(List.of(), 5L));
 
         assertEquals(List.of(), queued);
+    }
+
+    @Test
+    void 대기열이_가득_차면_부른_쪽이_직접_보내고_로그로_알린다() {
+        IntranetStreamPublisher.CallerRunsWithWarning handler = new IntranetStreamPublisher.CallerRunsWithWarning();
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(1));
+        List<String> ran = new ArrayList<>();
+
+        handler.rejectedExecution(() -> ran.add("보냄"), executor);
+
+        assertEquals(List.of("보냄"), ran);
+        assertEquals(1, handler.total());
+
+        // 종료 중에는 보내지 않는다. 브라우저는 다시 붙으면서 전체를 다시 읽는다
+        executor.shutdown();
+        handler.rejectedExecution(() -> ran.add("종료 중"), executor);
+        assertEquals(List.of("보냄"), ran);
+        assertEquals(2, handler.total());
     }
 
     @Test

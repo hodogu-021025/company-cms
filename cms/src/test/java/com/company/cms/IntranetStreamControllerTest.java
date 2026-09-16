@@ -193,8 +193,9 @@ class IntranetStreamControllerTest {
             Thread.sleep(100);
         }
         assertEquals(0, streamRegistry.connectionCount(employee.getId()));
-        // 컨테이너가 보내는 "클라이언트가 끊음" 알림이 오류 처리기까지 갈 시간을 준다
-        Thread.sleep(1500);
+        // 컨테이너가 보내는 "클라이언트가 끊음" 알림이 오류 처리기까지 갈 시간을 준다.
+        // 연결이 이미 목록에서 빠진 뒤이므로 길게 기다릴 필요는 없다
+        Thread.sleep(800);
 
         assertFalse(output.getOut().contains("처리되지 않은 예외"), "연결 종료가 ERROR 로 기록됐습니다.");
         assertFalse(output.getOut().contains("No converter for"), "끊긴 스트림에 오류 응답을 쓰려 했습니다.");

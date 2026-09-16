@@ -38,6 +38,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 쿼리 수가 곧 화면 로딩 시간이다. 상한을 넘으면 누군가 N+1 을 다시 넣은 것이다.
 @SpringBootTest
 @AutoConfigureMockMvc
+// 통계 수집은 이 클래스에서만 켠다. 그래서 컨텍스트가 하나 더 뜨지만, test 프로필 전체에 켜면 모든 테스트가
+// 쿼리마다 통계 비용을 진다. 둘 중 무엇이 빠른지는 이 PC에서 측정 편차가 커서 가리지 못했고, 범위가 좁은 쪽을 택했다
 @TestPropertySource(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 class MessengerQueryCountTest {
 

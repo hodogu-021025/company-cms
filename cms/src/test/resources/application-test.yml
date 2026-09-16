@@ -10,9 +10,14 @@
 
 spring:
   datasource:
-    # 계정(username/password)은 여기서 덮어쓰지 않는다: 로컬은 application-local.yml, CI는 DB_USERNAME/DB_PASSWORD
-    # 환경변수가 application.yml의 플레이스홀더를 채운다. URL만 테스트 스키마로 바꾼다.
     url: ${DB_URL:jdbc:mysql://localhost:3306/company_cms_test?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul}
+    # 테스트 계정은 여기서 정한다. local 프로필의 계정(운영 DB)을 그대로 쓰면 로컬 MySQL에 그런 사용자가 없어 접속이 거부된다.
+    # CI는 DB_USERNAME/DB_PASSWORD 환경변수로 같은 값을 넣어 준다(.github/workflows/ci.yml). 개발자 PC에서는 한 번만 만들면 된다:
+    #   CREATE USER IF NOT EXISTS 'cms_app'@'localhost' IDENTIFIED BY 'ci-test-password';
+    #   GRANT ALL PRIVILEGES ON company_cms_test.* TO 'cms_app'@'localhost';
+    # 이 비밀번호는 로컬·CI의 빈 테스트 스키마 전용이라 운영과 무관하다. 다른 값을 쓰려면 위 환경변수로 덮어쓴다.
+    username: ${DB_USERNAME:cms_app}
+    password: ${DB_PASSWORD:ci-test-password}
 
   jpa:
     show-sql: false
