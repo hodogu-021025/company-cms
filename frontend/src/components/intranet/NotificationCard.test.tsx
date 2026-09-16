@@ -189,7 +189,7 @@ describe("NotificationCard 실시간 연결", () => {
       await vi.advanceTimersByTimeAsync(ms);
     });
 
-  it("연결이 끊겨 있으면 30초마다, 붙어 있으면 10분마다만 다시 읽는다", async () => {
+  it("연결이 끊겨 있으면 30초마다, 붙어 있으면 20분마다만 다시 읽는다", async () => {
     renderCard();
     await tick(0);
     expect(api.fetchNotifications).toHaveBeenCalledTimes(1);
@@ -199,7 +199,7 @@ describe("NotificationCard 실시간 연결", () => {
     await act(async () => setFakeStreamStatus("open"));
     await tick(30_000);
     expect(api.fetchNotifications).toHaveBeenCalledTimes(2);
-    await tick(570_000);
+    await tick(1_170_000);
     expect(api.fetchNotifications).toHaveBeenCalledTimes(3);
   });
 

@@ -196,7 +196,7 @@ describe("IntranetChatButton 실시간 연결", () => {
     expect(fakeStream.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("연결이 붙으면 그 순간 다시 읽지 않고, 배지를 3분 간격으로만 읽는다", async () => {
+  it("연결이 붙으면 그 순간 다시 읽지 않고, 배지를 10분 간격으로만 읽는다", async () => {
     renderAt("/intranet");
     await tick(0);
     expect(api.fetchUnreadCounts).toHaveBeenCalledTimes(1);
@@ -204,7 +204,7 @@ describe("IntranetChatButton 실시간 연결", () => {
     await act(async () => setFakeStreamStatus("open"));
     await tick(4000);
     expect(api.fetchUnreadCounts).toHaveBeenCalledTimes(1);
-    await tick(176_000);
+    await tick(596_000);
     expect(api.fetchUnreadCounts).toHaveBeenCalledTimes(2);
 
     // 끊기면 원래 간격(4초)으로 돌아간다
