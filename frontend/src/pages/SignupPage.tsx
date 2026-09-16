@@ -15,15 +15,26 @@ export function SignupPage() {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordConfirm, setPasswordConfirm] = useState("");
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 확인 칸에 뭔가 적었는데 비밀번호와 다르면 칸 아래에 바로 알려 준다 (비어 있을 때는 아직 입력 전이라 조용히 둔다)
+  const passwordMismatch = passwordConfirm !== "" && passwordConfirm !== password;
+  // 확인 칸의 테두리는 상태로만 정한다(다르면 빨강 > 입력 중이면 파랑 > 기본).
+  // 다른 칸처럼 포커스 때 DOM 색을 직접 바꾸면 React 가 다시 그린 테두리와 섞여 빨강이 사라진다
+  const [confirmFocused, setConfirmFocused] = useState(false);
+  const confirmBorder = passwordMismatch ? "var(--color-danger)" : confirmFocused ? "var(--color-primary)" : "var(--color-border)";
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (password !== passwordConfirm) {
+      setError("비밀번호가 일치하지 않습니다.");
+      return;
+    }
     setSubmitting(true);
     try {
       await apiJson<{ userId: number }>("/auth/signup", {
@@ -112,6 +123,29 @@ export function SignupPage() {
                 minLength={8}
                 style={inputStyle}
               />
+            </div>
+
+            <div style={{ marginBottom: 16 }}>
+              <label htmlFor="passwordConfirm" style={labelStyle}>
+                비밀번호 확인
+              </label>
+              <PasswordInput
+                id="passwordConfirm"
+                value={passwordConfirm}
+                onChange={(e) => setPasswordConfirm(e.target.value)}
+                onFocus={() => setConfirmFocused(true)}
+                onBlur={() => setConfirmFocused(false)}
+                autoComplete="new-password"
+                required
+                aria-invalid={passwordMismatch}
+                aria-describedby={passwordMismatch ? "passwordConfirmError" : undefined}
+                style={{ ...inputStyle, border: `1px solid ${confirmBorder}` }}
+              />
+              {passwordMismatch && (
+                <p id="passwordConfirmError" style={{ color: "var(--color-danger)", fontSize: 12, margin: "6px 0 0" }}>
+                  비밀번호가 일치하지 않습니다.
+                </p>
+              )}
             </div>
 
             <div style={{ marginBottom: 16 }}>
