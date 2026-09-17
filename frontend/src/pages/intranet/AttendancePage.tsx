@@ -255,8 +255,8 @@ function TodayCard({
   // 상태를 색 하나로 잇는다: 출근 전은 회색, 근무 중은 파랑, 초과 근무는 주황, 퇴근 완료는 초록
   const phaseColor =
     phase === "working" ? "var(--color-primary)" : phase === "overtime" ? OVERTIME_COLOR : phase === "done" ? "#16a34a" : "var(--color-text-muted)";
-  // 막대는 근무 시간대(09:00~18:00)를 기준으로 그린다. 초과 근무 중에는 오른쪽 끝을 그만큼 늘려
-  // 18:00 이후 구간이 따로 보이게 한다. 분은 그 근무일 자정부터 세므로 자정을 넘겨도 이어진다
+  // 막대는 근무 시간대(09:00~18:00)만 그린다. 초과 근무는 막대에 넣지 않고 상태 문구와 아래 월별 표로만 보여준다.
+  // 분은 그 근무일 자정부터 세므로 자정을 넘겨도 이어진다
   const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
   // 자정을 넘겨 일하는 중이면 어제 기록이 아직 열려 있고, 서버가 그 기록을 그대로 내려준다
   const fromPreviousDay = record !== null && record.workDate !== today.date;
@@ -264,15 +264,7 @@ function TodayCard({
   const minOf = (value: string | Date) => Math.round((new Date(value).getTime() - dayStartMs) / 60_000);
   const startMin = toMin(today.workStart);
   const workEndMin = toMin(today.workEnd);
-  // 초과 근무 구간 (없으면 null)
-  const overtimeRange =
-    record?.overtimeStart != null
-      ? { from: minOf(record.overtimeStart), to: minOf(record.overtimeEnd ?? nowClock) }
-      : null;
-  const windowEndMin = Math.max(workEndMin, overtimeRange?.to ?? workEndMin);
-  // 막대는 근무 종료 뒤만 초과 구간으로 그린다. 근무 종료 전에 시작하고 끝난 초과 근무는 막대에 자리가 없어 표시하지 않는다
-  const overtimeShown = overtimeRange !== null && overtimeRange.to > workEndMin;
-  const span = Math.max(1, windowEndMin - startMin);
+  const span = Math.max(1, workEndMin - startMin);
   const pct = (min: number) => Math.min(100, Math.max(0, ((min - startMin) / span) * 100));
   // 근무 구간: 출근부터 퇴근(또는 지금)까지, 근무 종료 시각을 넘지 않는다
   const filled = !record || overtimeOnly
@@ -283,7 +275,7 @@ function TodayCard({
           from: pct(minOf(record.clockIn)),
           to: Math.max(pct(minOf(record.clockIn)), pct(Math.min(workEndMin, minOf(record.clockOut ?? nowClock)))),
         };
-  // 근무 구간은 끝났으면 초록, 일하는 중이면 파랑. 초과 근무 구간은 그 뒤에 주황으로 따로 붙는다
+  // 근무 구간은 끝났으면 초록, 일하는 중이면 파랑
   const workColor = record?.clockOut ? "#16a34a" : "var(--color-primary)";
   const statusText =
     phase === "before"
@@ -425,7 +417,7 @@ function TodayCard({
 
         {/* 3) 근무 시간대에서 지금 어디쯤인지 */}
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {/* 막대 위에 이름과 시각을 두 줄로 적는다 (점심시간·출근·퇴근). 초과 근무는 주황 구간과 상태 문구로만 보인다. 가까이 붙으면 서로 밀어내 겹치지 않게 한다 */}
+          {/* 막대 위에 이름과 시각을 두 줄로 적는다 (점심시간·출근·퇴근). 가까이 붙으면 서로 밀어내 겹치지 않게 한다 */}
           <BarLabels
             labels={[
               { key: "lunch", center: (pct(toMin(today.lunchStart)) + pct(toMin(today.lunchEnd))) / 2, name: "점심시간", time: `${today.lunchStart}~${today.lunchEnd}`, color: "var(--color-text-muted)", weight: 500 },
@@ -441,20 +433,6 @@ function TodayCard({
             {filled !== null && (
               <span style={{ position: "absolute", left: `${filled.from}%`, width: `${Math.max(1.5, filled.to - filled.from)}%`, top: 0, bottom: 0, borderRadius: 999, backgroundColor: workColor }} />
             )}
-            {/* 초과 근무는 근무 종료 뒤에 이어 붙는다 */}
-            {overtimeShown && overtimeRange !== null && (
-              <span
-                style={{
-                  position: "absolute",
-                  left: `${pct(Math.max(workEndMin, overtimeRange.from))}%`,
-                  width: `${Math.max(1.5, pct(overtimeRange.to) - pct(Math.max(workEndMin, overtimeRange.from)))}%`,
-                  top: 0,
-                  bottom: 0,
-                  borderRadius: 999,
-                  backgroundColor: OVERTIME_COLOR,
-                }}
-              />
-            )}
             {/* 점심시간은 근무에서 빠진다. 빗금으로 덮어 "세지 않는 구간"임을 드러낸다 */}
             <span
               style={{
@@ -469,10 +447,10 @@ function TodayCard({
               }}
             />
           </div>
-          {/* 아래 눈금: 막대 양끝의 근무 시작·종료. 위에 같은 자리의 출근·퇴근·초과 표시가 있으면 생략한다 */}
+          {/* 아래 눈금: 막대 양끝의 근무 시작·종료. 위에 같은 자리의 출근·퇴근 표시가 있으면 생략한다 */}
           <div style={{ position: "relative", height: 14, fontSize: 10, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
             {(!record || overtimeOnly) && <span style={{ position: "absolute", left: 0 }}>{today.workStart}</span>}
-            {!record?.clockOut && !overtimeShown && <span style={{ position: "absolute", right: 0 }}>{today.workEnd}</span>}
+            {(!record?.clockOut || overtimeOnly) && <span style={{ position: "absolute", right: 0 }}>{today.workEnd}</span>}
           </div>
         </div>
     </div>

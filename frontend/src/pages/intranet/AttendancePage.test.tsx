@@ -35,6 +35,13 @@ const done: AttendanceRecord = { ...working, clockOut: at(17, 30), status: "LATE
 // 기본은 오늘 입사: 지난 날짜는 결근이 아니라 "-" 로 보인다
 const emptyMonth: MonthlyAttendance = { month: monthIso, records: [], summary: { workedDays: 0, lateDays: 0, earlyLeaveDays: 0, totalWorkedMinutes: 0, overtimeDays: 0, totalOvertimeMinutes: 0, absentDays: 0 }, leaves: [], joinedOn: todayIso };
 
+// 오늘 카드의 현황 막대(장식이라 aria-hidden) 안에 칠해진 구간들
+function barSegments(card: HTMLElement): Element[] {
+  const bar = card.querySelector("div[aria-hidden='true']");
+  if (!bar) throw new Error("현황 막대가 없습니다");
+  return Array.from(bar.children);
+}
+
 describe("AttendancePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -226,16 +233,32 @@ describe("AttendancePage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "초과 근무" }));
     expect(api.startOvertime).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("초과 근무 중")).toBeInTheDocument();
-    // 막대가 18:00 뒤로 늘어나지만, 막대 위에 초과 이름·시각은 붙이지 않는다
+    // 막대에는 초과 근무를 그리지 않는다: 구간은 정규 근무와 점심시간 둘뿐이고, 초과 이름·시각도 없다
     const card = screen.getByLabelText("오늘 근태");
+    expect(barSegments(card)).toHaveLength(2);
     expect(within(card).queryByText(/^초과 \d|^초과$/)).toBeNull();
     expect(within(card).queryByText(/~18:02/)).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "초과 근무 종료" }));
     expect(api.endOvertime).toHaveBeenCalledTimes(1);
-    // 끝나면 버튼이 사라지고, 막대 오른쪽 끝이 초과 근무를 끝낸 시각이 된다
+    // 끝나도 막대는 그대로 09:00~18:00 이다
     expect(await screen.findByLabelText("오늘 퇴근 완료")).toBeInTheDocument();
-    expect(within(screen.getByLabelText("오늘 근태")).queryByText(/~20:00/)).toBeNull();
+    const doneCard = screen.getByLabelText("오늘 근태");
+    expect(barSegments(doneCard)).toHaveLength(2);
+    expect(within(doneCard).queryByText(/~20:00/)).toBeNull();
+  });
+
+  it("출근 없이 초과 근무만 하는 중에도 막대는 비어 있고 근무 시간 양끝만 보인다", async () => {
+    const overtimeOnly: AttendanceRecord = { ...working, clockIn: at(19, 0), clockOut: at(19, 0), status: "NORMAL", workedMinutes: 0, overtimeStart: at(19, 0), overtimeOnly: true };
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(19, 30), record: overtimeOnly });
+    render(<AttendancePage />);
+
+    const card = await screen.findByLabelText("오늘 근태");
+    await within(card).findByText("초과 근무 중");
+    // 점심시간 빗금만 있다
+    expect(barSegments(card)).toHaveLength(1);
+    expect(within(card).getByText("09:00")).toBeInTheDocument();
+    expect(within(card).getByText("18:00")).toBeInTheDocument();
   });
 
   it("근무 종료 전에 시작하고 끝난 초과 근무는 막대에 초과 표시를 붙이지 않는다", async () => {
