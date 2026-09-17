@@ -59,6 +59,13 @@ public class IntranetStreamRegistry {
     private final Clock clock;
     private final Duration maxAge;
     private final int maxPerUser;
+    // 연결이 이만큼 이상이면 붐비는 상태로 보고, 새 연결의 수명을 길게 준다. 30분마다 전원이 다시 붙으며
+    // 전체를 다시 읽는 비용이 사람 수에 비례해 커지므로, 사람이 늘면 재연결 자체를 줄인다
+    private volatile int busyThreshold;
+    private volatile Duration busyMaxAge;
+    private volatile boolean busy;
+    // 전송 쪽 상태(대기열 길이 등)를 현황 로그에 함께 적기 위해 IntranetStreamPublisher 가 붙여 준다
+    private volatile java.util.function.Supplier<String> senderStatus = () -> null;
     // 유지 신호에 실어 보내는 주기. 클라이언트는 이 값의 세 배가 지나도록 아무것도 못 받으면 죽은 연결로 본다
     private final String aliveData;
     private final LongFunction<SseEmitter> emitterFactory;
@@ -76,9 +83,12 @@ public class IntranetStreamRegistry {
     public IntranetStreamRegistry(Clock clock,
                                   @Value("${intranet.stream.max-age-ms:1800000}") long maxAgeMs,
                                   @Value("${intranet.stream.max-connections-per-user:10}") int maxPerUser,
-                                  @Value("${intranet.stream.heartbeat-ms:25000}") long heartbeatMs) {
+                                  @Value("${intranet.stream.heartbeat-ms:25000}") long heartbeatMs,
+                                  @Value("${intranet.stream.busy-connections:50}") int busyConnections,
+                                  @Value("${intranet.stream.busy-max-age-ms:7200000}") long busyMaxAgeMs) {
         this(clock, Duration.ofMillis(maxAgeMs), maxPerUser, Duration.ofMillis(heartbeatMs),
                 timeoutMs -> new SseEmitter(timeoutMs));
+        configureBusy(busyConnections, Duration.ofMillis(busyMaxAgeMs));
     }
 
     // 테스트에서 가짜 연결을 넣을 수 있게 연결 생성을 받는다
@@ -89,16 +99,45 @@ public class IntranetStreamRegistry {
         this.maxPerUser = maxPerUser;
         this.aliveData = "{\"everyMs\":" + heartbeat.toMillis() + "}";
         this.emitterFactory = emitterFactory;
+        // 기본은 붐빔 판정 없음 (테스트가 필요할 때만 켠다)
+        this.busyThreshold = Integer.MAX_VALUE;
+        this.busyMaxAge = maxAge;
         for (CloseReason reason : CloseReason.values()) {
             closedByReason.put(reason, new AtomicLong());
         }
         this.statsSince = clock.instant();
     }
 
+    // 붐빔 기준: 연결이 threshold 이상이면 새 연결의 수명을 busyMaxAge 로 준다
+    void configureBusy(int threshold, Duration busyMaxAge) {
+        this.busyThreshold = Math.max(1, threshold);
+        this.busyMaxAge = busyMaxAge;
+    }
+
+    public void attachSenderStatus(java.util.function.Supplier<String> status) {
+        this.senderStatus = status;
+    }
+
+    // 지금 연결 수로 새 연결의 수명을 정한다. 상태가 바뀌는 순간만 로그로 남긴다
+    private Duration lifetimeForNewConnection() {
+        boolean nowBusy = connectionCount() + 1 >= busyThreshold;
+        if (nowBusy != busy) {
+            busy = nowBusy;
+            if (nowBusy) {
+                log.info("인트라넷 스트림이 붐빕니다(연결 {}개 이상). 새 연결의 수명을 {}분으로 늘립니다.", busyThreshold, busyMaxAge.toMinutes());
+            } else {
+                log.info("인트라넷 스트림 연결이 {}개 아래로 줄어 새 연결의 수명을 {}분으로 되돌립니다.", busyThreshold, maxAge.toMinutes());
+            }
+        }
+        return nowBusy ? busyMaxAge : maxAge;
+    }
+
     // 새 연결. 최대 수명에 서버가 bye(timeout)로 먼저 닫으므로, 컨테이너 쪽 비동기 제한 시간은 1분 넉넉히 둔다
     public SseEmitter connect(Long userId) {
-        SseEmitter emitter = emitterFactory.apply(maxAge.plusMinutes(1).toMillis());
-        Connection connection = new Connection(userId, emitter, clock.instant());
+        Duration lifetime = lifetimeForNewConnection();
+        SseEmitter emitter = emitterFactory.apply(lifetime.plusMinutes(1).toMillis());
+        Instant openedAt = clock.instant();
+        Connection connection = new Connection(userId, emitter, openedAt, openedAt.plus(lifetime));
         emitter.onCompletion(() -> drop(connection));
         emitter.onTimeout(() -> drop(connection));
         emitter.onError(error -> drop(connection));
@@ -159,7 +198,7 @@ public class IntranetStreamRegistry {
         Instant now = clock.instant();
         for (List<Connection> list : connections.values()) {
             for (Connection connection : list) {
-                if (!now.isBefore(connection.openedAt.plus(maxAge))) {
+                if (!now.isBefore(connection.expiresAt)) {
                     close(connection, CloseReason.TIMEOUT);
                 } else if (!connection.send(SseEmitter.event().name(ALIVE_EVENT).data(aliveData))) {
                     drop(connection);
@@ -189,9 +228,11 @@ public class IntranetStreamRegistry {
     public void logStats() {
         Stats stats = takeStats();
         if (stats.idle()) return;
-        log.info("인트라넷 스트림 현황(최근 {}분): 사용자 {}명·연결 {}개(최대 {}개), 새 연결 {}, 30분 제한 {}, 서버 종료 {}, 개수 초과 {}, 권한 회수 {}, 끊김 {}",
+        String sender = senderStatus.get();
+        log.info("인트라넷 스트림 현황(최근 {}분): 사용자 {}명·연결 {}개(최대 {}개), 새 연결 {}, 수명 만료 {}, 서버 종료 {}, 개수 초과 {}, 권한 회수 {}, 끊김 {}, 수명 {}분{}{}",
                 stats.period().toMinutes(), stats.users(), stats.connections(), stats.peakConnections(), stats.opened(),
-                stats.timeout(), stats.shutdown(), stats.limit(), stats.revoked(), stats.dropped());
+                stats.timeout(), stats.shutdown(), stats.limit(), stats.revoked(), stats.dropped(),
+                (busy ? busyMaxAge : maxAge).toMinutes(), busy ? "(붐빔)" : "", sender == null ? "" : ", " + sender);
     }
 
     // 지난번에 가져간 뒤의 현황을 돌려주고 수를 0으로 되돌린다. 최대 연결 수는 지금 연결 수부터 다시 잰다
@@ -268,6 +309,8 @@ public class IntranetStreamRegistry {
         private final Long userId;
         private final SseEmitter emitter;
         private final Instant openedAt;
+        // 이 시각이 지나면 유지 신호 때 bye(timeout)로 닫는다. 붐빌 때 열린 연결은 더 길다
+        private final Instant expiresAt;
         private final Object lock = new Object();
         private boolean closed;
         // 현황에서 한 연결을 한 번만 세도록, 처음 끝난 이유만 센다
@@ -277,10 +320,11 @@ public class IntranetStreamRegistry {
             return ended.compareAndSet(false, true);
         }
 
-        private Connection(Long userId, SseEmitter emitter, Instant openedAt) {
+        private Connection(Long userId, SseEmitter emitter, Instant openedAt, Instant expiresAt) {
             this.userId = userId;
             this.emitter = emitter;
             this.openedAt = openedAt;
+            this.expiresAt = expiresAt;
         }
 
         // 보냈으면 true. 이미 닫혔거나 브라우저가 사라져 쓰기가 실패하면 false

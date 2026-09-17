@@ -4,11 +4,14 @@ import { announceNotificationsChanged } from "../api/notifications";
 
 // 인트라넷 실시간 신호 연결 (docs/sse-migration.md 8절). 탭마다 하나를 두고 여러 화면이 함께 쓴다.
 //  - 서버는 "무엇이 바뀌었는지" 신호만 보내고, 화면은 기존 조회 API 로 다시 읽는다.
-//  - 신호는 창 이벤트로 흘려보낸다: chat → chat-changed, notifications → notifications-changed + leave-approvals-changed.
+//  - 신호는 창 이벤트로 흘려보낸다: chat → chat-changed, notifications → notifications-changed + leave-approvals-changed,
+//    attendance → attendance-changed (출퇴근·초과 근무·18:00 자동 퇴근).
 //    알림 카드는 이미 뒤의 두 이벤트를 듣고 있어 고칠 것이 없다.
 //  - 티켓이 1회용이라 EventSource 의 자동 재연결은 쓰지 않는다. 끊기면 직접 닫고 새 티켓으로 다시 연결한다.
 
 export const CHAT_CHANGED_EVENT = "chat-changed";
+// 본인 근태 기록이 바뀜. 근태 화면이 오늘 근태와 월별 표를 다시 읽는다
+export const ATTENDANCE_CHANGED_EVENT = "attendance-changed";
 
 // 바뀐 방 번호들. 빈 목록이면 목록 수준 변화(상단 고정 등)라 배지와 목록만 다시 읽으면 된다
 export interface ChatChangedDetail {
@@ -55,10 +58,11 @@ interface PendingSignals {
   roomIds: Set<number>;
   chat: boolean;
   notifications: boolean;
+  attendance: boolean;
 }
 
 function emptySignals(): PendingSignals {
-  return { roomIds: new Set(), chat: false, notifications: false };
+  return { roomIds: new Set(), chat: false, notifications: false, attendance: false };
 }
 
 function announce(signals: PendingSignals): void {
@@ -70,6 +74,9 @@ function announce(signals: PendingSignals): void {
   if (signals.notifications) {
     announceNotificationsChanged();
     window.dispatchEvent(new Event(LEAVE_APPROVALS_CHANGED_EVENT));
+  }
+  if (signals.attendance) {
+    window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));
   }
 }
 
@@ -227,6 +234,14 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
     });
   }
 
+  // 근태 신호는 본인에게만 오므로 흩지 않고 바로 묶는다
+  function onAttendance() {
+    armStale();
+    normalBatch.add((signals) => {
+      signals.attendance = true;
+    });
+  }
+
   function onBye(event: MessageEvent) {
     const reason = parseJson(event.data)?.reason;
     closeSource();
@@ -274,6 +289,7 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
         broadcastBatch.add((signals) => {
           signals.chat = true;
           signals.notifications = true;
+          signals.attendance = true;
         });
       }
       everOpened = true;
@@ -286,6 +302,7 @@ export function createIntranetStream(deps: IntranetStreamDeps): IntranetStream {
     next.addEventListener("alive", onAlive);
     next.addEventListener("chat", onChat);
     next.addEventListener("notifications", onNotifications);
+    next.addEventListener("attendance", onAttendance);
     next.addEventListener("bye", onBye);
   }
 
@@ -325,3 +342,8 @@ export const intranetStream = createIntranetStream({
   openEventSource: (url) => new EventSource(url),
   random: Math.random,
 });
+
+export function onAttendanceChanged(listener: () => void): () => void {
+  window.addEventListener(ATTENDANCE_CHANGED_EVENT, listener);
+  return () => window.removeEventListener(ATTENDANCE_CHANGED_EVENT, listener);
+}

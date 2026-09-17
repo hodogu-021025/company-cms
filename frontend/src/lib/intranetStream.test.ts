@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { LEAVE_APPROVALS_CHANGED_EVENT } from "../api/leaves";
 import { NOTIFICATIONS_CHANGED_EVENT } from "../api/notifications";
 import {
+  ATTENDANCE_CHANGED_EVENT,
   BATCH_MS,
   CHAT_CHANGED_EVENT,
   type ChatChangedDetail,
@@ -314,6 +315,26 @@ describe("intranetStream 종료 신호(bye)", () => {
     await advance(60_000);
     expect(requestTicket).toHaveBeenCalledTimes(2);
     expect(FakeEventSource.instances).toHaveLength(2);
+  });
+});
+
+describe("intranetStream 근태 신호", () => {
+  it("attendance 신호는 묶어서 attendance-changed 창 이벤트로 한 번 알린다", async () => {
+    const seen: string[] = [];
+    const listener = () => seen.push("attendance");
+    window.addEventListener(ATTENDANCE_CHANGED_EVENT, listener);
+    try {
+      await startOpen();
+      latest().emit("attendance", '{"broadcast":false}');
+      latest().emit("attendance", '{"broadcast":false}');
+
+      await advance(BATCH_MS - 1);
+      expect(seen).toEqual([]);
+      await advance(1);
+      expect(seen).toEqual(["attendance"]);
+    } finally {
+      window.removeEventListener(ATTENDANCE_CHANGED_EVENT, listener);
+    }
   });
 });
 

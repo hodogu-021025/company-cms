@@ -13,7 +13,9 @@ import java.util.Set;
 public record IntranetStreamEvent(Type type, Set<Long> recipientIds, boolean allStaff, Long roomId, boolean broadcast) {
 
     public enum Type {
-        CHAT("chat"), NOTIFICATIONS("notifications");
+        CHAT("chat"), NOTIFICATIONS("notifications"),
+        // 근태 기록이 바뀜 (출퇴근, 초과 근무, 18:00 자동 퇴근). 받는 화면은 오늘 근태와 월별 표를 다시 읽는다
+        ATTENDANCE("attendance");
 
         private final String wire;
 
@@ -42,6 +44,11 @@ public record IntranetStreamEvent(Type type, Set<Long> recipientIds, boolean all
 
     public static IntranetStreamEvent notifications(Collection<Long> recipientIds, boolean broadcast) {
         return new IntranetStreamEvent(Type.NOTIFICATIONS, Set.copyOf(recipientIds), false, null, broadcast);
+    }
+
+    // 본인 근태 기록이 바뀜. 자동 퇴근처럼 여러 사람이 한꺼번에 바뀌어도 각자 자기 기록만 다시 읽으므로 흩지 않는다
+    public static IntranetStreamEvent attendance(Collection<Long> recipientIds) {
+        return new IntranetStreamEvent(Type.ATTENDANCE, Set.copyOf(recipientIds), false, null, false);
     }
 
     // SSE data 줄. 값이 숫자·불리언뿐이라 직접 만든다

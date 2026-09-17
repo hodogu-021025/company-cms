@@ -35,6 +35,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -89,6 +90,13 @@ class IntranetStreamSignalTest {
     private ApplicationEventPublisher eventPublisher;
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private com.company.cms.domain.attendance.service.AttendanceService attendanceService;
+    @Autowired
+    private com.company.cms.domain.attendance.repository.AttendanceRecordRepository attendanceRecordRepository;
+    @Autowired
+    private java.time.Clock clock;
 
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(WAIT).build();
     private final List<Stream<String>> openStreams = new ArrayList<>();
@@ -207,6 +215,23 @@ class IntranetStreamSignalTest {
         assertNull(pollQuietly(otherManagerFrames));
     }
 
+    @Test
+    void 근태가_바뀌면_본인_연결에만_attendance_신호가_가고_자동_퇴근도_알린다() throws Exception {
+        BlockingQueue<String> aliceFrames = connect(alice);
+        BlockingQueue<String> bobFrames = connect(bob);
+        LocalDate today = LocalDate.now(clock);
+
+        // 출근 (근무 종료 뒤 출근은 받지 않으므로 오전 시각으로 부른다)
+        attendanceService.clockIn(alice.getId(), today.atTime(9, 0));
+        assertEquals("event:attendance data:{\"broadcast\":false}", poll(aliceFrames));
+        assertNull(pollQuietly(bobFrames));
+
+        // 18:00 자동 퇴근도 페이지를 켜 둔 본인에게 알린다
+        attendanceService.autoClockOut();
+        assertEquals("event:attendance data:{\"broadcast\":false}", poll(aliceFrames));
+        assertNull(pollQuietly(bobFrames));
+    }
+
     private long openDirect(String token, Long otherUserId) throws Exception {
         MvcResult opened = mockMvc.perform(post("/api/intranet/chat/rooms/direct")
                         .header("Authorization", "Bearer " + token)
@@ -312,6 +337,7 @@ class IntranetStreamSignalTest {
 
     private void deleteUser(User user) {
         userRepository.findByUsername(user.getUsername()).ifPresent(found -> {
+            attendanceRecordRepository.deleteAll(attendanceRecordRepository.findAllByUserId(found.getId()));
             userRoleRepository.deleteAllInBatch(userRoleRepository.findAll().stream()
                     .filter(ur -> ur.getUser().getId().equals(found.getId()))
                     .toList());

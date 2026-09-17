@@ -9,12 +9,14 @@ import com.company.cms.domain.attendance.entity.AttendanceRecord;
 import com.company.cms.domain.attendance.repository.AttendanceRecordRepository;
 import com.company.cms.domain.leave.dto.ApprovedLeave;
 import com.company.cms.domain.leave.repository.LeaveRequestRepository;
+import com.company.cms.domain.stream.event.IntranetStreamEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,8 +25,10 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 // 출퇴근 기록. 시각은 주입된 Clock(한국 시간) 기준이라 클라이언트 시계와 무관하다.
 @Service
@@ -40,6 +44,8 @@ public class AttendanceService {
     private final LeaveRequestRepository leaveRepository;
     private final UserRepository userRepository;
     private final Clock clock;
+    // 기록이 바뀌면 본인 화면에 실시간 신호를 보낸다 (커밋 뒤에 IntranetStreamPublisher 가 전송)
+    private final ApplicationEventPublisher eventPublisher;
 
     public TodayAttendanceResponse today(Long userId) {
         LocalDateTime now = LocalDateTime.now(clock);
@@ -79,6 +85,7 @@ public class AttendanceService {
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         AttendanceRecord record = recordRepository.save(
                 new AttendanceRecord(user, today, now, AttendanceRules.isLate(today, now.toLocalTime())));
+        changed(userId);
         return AttendanceRecordResponse.from(record);
     }
 
@@ -98,6 +105,7 @@ public class AttendanceService {
                         .orElseThrow(() -> new IllegalArgumentException("먼저 출근을 눌러주세요."));
         // 조퇴 판정은 그 기록의 근무일 기준이다 (다음 날 새벽 퇴근은 조퇴가 아니다)
         record.clockOut(now, AttendanceRules.isEarlyLeave(record.getWorkDate(), now));
+        changed(userId);
         return AttendanceRecordResponse.from(record);
     }
 
@@ -114,6 +122,7 @@ public class AttendanceService {
         Optional<AttendanceRecord> existing = recordRepository.findByUserIdAndWorkDate(userId, today);
         if (existing.isPresent()) {
             existing.get().startOvertime(now);
+            changed(userId);
             return AttendanceRecordResponse.from(existing.get());
         }
         if (!AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
@@ -124,7 +133,9 @@ public class AttendanceService {
         }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
-        return AttendanceRecordResponse.from(recordRepository.save(AttendanceRecord.overtimeOnly(user, today, now)));
+        AttendanceRecord record = recordRepository.save(AttendanceRecord.overtimeOnly(user, today, now));
+        changed(userId);
+        return AttendanceRecordResponse.from(record);
     }
 
     // 초과 근무 종료. 자정을 넘겨 눌러도 어제 시작한 구간을 닫는다
@@ -141,6 +152,7 @@ public class AttendanceService {
                         .filter(AttendanceRecord::isOvertimeRunning))
                 .orElseThrow(() -> new IllegalArgumentException("시작한 초과 근무가 없습니다."));
         record.endOvertime(now);
+        changed(userId);
         return AttendanceRecordResponse.from(record);
     }
 
@@ -151,17 +163,24 @@ public class AttendanceService {
     public int autoClockOut() {
         LocalDate today = LocalDate.now(clock);
         LocalDateTime at = AttendanceRules.workEndOf(today);
-        int closed = 0;
+        Set<Long> closedUsers = new HashSet<>();
         for (AttendanceRecord record : recordRepository.findAllByWorkDateAndClockOutIsNull(today)) {
             if (record.getClockIn().isAfter(at)) continue;
             record.clockOut(at, false);
             record.markAutoClosed(AUTO_CLOCK_OUT_NOTE);
-            closed++;
+            closedUsers.add(record.getUser().getId());
         }
+        int closed = closedUsers.size();
         if (closed > 0) {
+            // 페이지를 켜 둔 사람의 카드가 곧바로 "퇴근 완료"로 바뀌도록
+            eventPublisher.publishEvent(IntranetStreamEvent.attendance(closedUsers));
             log.info("{} 근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", today, closed);
         }
         return closed;
+    }
+
+    private void changed(Long userId) {
+        eventPublisher.publishEvent(IntranetStreamEvent.attendance(List.of(userId)));
     }
 
     // 그 날짜의 기록이 아직 퇴근 전이면 돌려준다

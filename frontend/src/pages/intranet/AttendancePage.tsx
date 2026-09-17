@@ -17,6 +17,8 @@ import { ApiError } from "../../api/client";
 import { endOvertime, startOvertime } from "../../api/attendance";
 import { holidayName, useHolidays } from "../../api/holidays";
 import { LEAVE_TYPE_LABEL, type LeaveType } from "../../api/leaves";
+import { onAttendanceChanged } from "../../lib/intranetStream";
+import { useStreamConnected } from "../../lib/useIntranetStream";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
@@ -80,13 +82,28 @@ export function AttendancePage() {
     void loadToday();
   }, [loadToday]);
   useEffect(() => loadMonth(), [loadMonth]);
+  // 서버에서 근태 기록이 바뀌면 다시 읽는다: 18:00 자동 퇴근, 다른 탭·휴대폰에서 누른 출퇴근과 초과 근무
+  useEffect(
+    () =>
+      onAttendanceChanged(() => {
+        void loadToday();
+        loadMonth();
+      }),
+    [loadToday, loadMonth],
+  );
 
   // 근무 종료 시각이 지나 자동 퇴근을 반영하려고 다시 읽는 것은 기록마다 한 번만 한다.
   // 카드는 응답마다 새로 마운트되므로(key) 카드 안에서 막으면, 서버가 그 기록을 닫지 않았을 때
   // (18시 뒤 출근, 18시에 서버가 꺼져 있었음 등) 읽기 → 새 카드 → 또 읽기가 끝없이 돌고, 퇴근 확인 상자도 그때마다 닫힌다
   const staleReloadedRef = useRef<number | null>(null);
+  // 실시간 연결이 살아 있으면 서버가 자동 퇴근 순간에 신호를 보내므로, 시각을 짐작해 다시 읽지 않는다.
+  // 연결이 끊겼을 때만 이 대비책을 쓴다
+  const streamConnected = useStreamConnected();
+  const streamConnectedRef = useRef(streamConnected);
+  streamConnectedRef.current = streamConnected;
   const reloadAfterWorkEnd = useCallback(
     (recordId: number) => {
+      if (streamConnectedRef.current) return;
       if (staleReloadedRef.current === recordId) return;
       staleReloadedRef.current = recordId;
       void loadToday();

@@ -105,6 +105,29 @@ class IntranetStreamRegistryTest {
     }
 
     @Test
+    void 연결이_기준_이상으로_붐비면_새_연결의_수명을_늘린다() {
+        // 연결 2개부터 붐빔으로 보고, 그때 열린 연결은 2시간 살린다
+        registry.configureBusy(2, Duration.ofHours(2));
+
+        registry.connect(1L);          // 1개째: 30분
+        registry.connect(2L);          // 2개째: 붐빔 시작 → 2시간
+        clock.advance(Duration.ofMinutes(31));
+        registry.heartbeat();
+
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"timeout\"}"), created.get(0).frames());
+        assertEquals(List.of(":connected", "event:alive data:{\"everyMs\":25000}"), created.get(1).frames());
+        assertEquals(1, registry.connectionCount());
+
+        // 연결이 기준 아래로 줄어든 뒤 여는 연결은 다시 30분이다 (남은 1개를 닫아 0개로 만든 뒤 연다)
+        registry.closeUser(2L, IntranetStreamRegistry.CloseReason.REVOKED);
+        registry.connect(3L);
+        clock.advance(Duration.ofMinutes(31));
+        registry.heartbeat();
+        assertEquals(List.of(":connected", "event:bye data:{\"reason\":\"timeout\"}"), created.get(2).frames());
+        assertEquals(0, registry.connectionCount());
+    }
+
+    @Test
     void 계정_회수와_서버_종료는_사유를_실어_닫는다() {
         registry.connect(1L);
         registry.connect(2L);

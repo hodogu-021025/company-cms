@@ -102,6 +102,19 @@ describe("AttendancePage", () => {
     expect(screen.queryByRole("button", { name: /^출근$|^퇴근$/ })).toBeNull();
   });
 
+  it("근태 실시간 신호가 오면 오늘 근태와 월별 표를 다시 읽는다", async () => {
+    render(<AttendancePage />);
+    await screen.findByLabelText("오늘 근태");
+    await waitFor(() => expect(api.fetchMonthlyAttendance).toHaveBeenCalledTimes(1));
+    const todayCalls = api.fetchTodayAttendance.mock.calls.length;
+
+    // 18:00 자동 퇴근이나 다른 기기의 출퇴근을 서버가 알려 온 상황
+    window.dispatchEvent(new Event("attendance-changed"));
+
+    await waitFor(() => expect(api.fetchTodayAttendance.mock.calls.length).toBe(todayCalls + 1));
+    await waitFor(() => expect(api.fetchMonthlyAttendance).toHaveBeenCalledTimes(2));
+  });
+
   it("근무 종료 시각이 지났는데 아직 퇴근 전이면 자동 퇴근 결과를 다시 읽는다", async () => {
     // 18:05 인데 기록이 열려 있다 = 서버의 18:00 자동 퇴근이 화면에 아직 반영되지 않았다
     api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(18, 5), record: working });
