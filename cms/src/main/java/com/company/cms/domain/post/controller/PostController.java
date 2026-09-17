@@ -12,6 +12,8 @@ import com.company.cms.domain.post.service.PostAttachmentService;
 import com.company.cms.domain.post.service.PostService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -40,15 +43,22 @@ public class PostController {
     private final PostService postService;
     private final PostAttachmentService postAttachmentService;
 
+    // 카테고리는 id 나 slug 로 받는다 (프론트가 id 를 알려고 /categories 를 먼저 부르지 않게). 모르는 slug 면 빈 목록
     @GetMapping
     public ResponseEntity<List<PostSummary>> list(
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String categorySlug,
             @RequestParam(required = false) Long cursor,
             @RequestParam(required = false, defaultValue = "20") int size,
             @RequestParam(required = false) String keyword,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        if (hasText(categorySlug)) {
+            Optional<Long> resolved = postService.categoryIdBySlug(categorySlug);
+            if (resolved.isEmpty()) return ResponseEntity.ok(List.of());
+            categoryId = resolved.get();
+        }
         Set<String> roles = rolesOf(currentUser);
-        if (keyword != null && !keyword.isBlank()) {
+        if (hasText(keyword)) {
             return ResponseEntity.ok(postService.searchPosts(keyword, categoryId, cursor, size, roles, viewerId(currentUser)));
         }
         return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles, viewerId(currentUser)));
@@ -58,11 +68,23 @@ public class PostController {
     @GetMapping("/page")
     public ResponseEntity<PageResponse<PostSummary>> page(
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String categorySlug,
             @RequestParam(required = false) PostTag tag,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        if (hasText(categorySlug)) {
+            Optional<Long> resolved = postService.categoryIdBySlug(categorySlug);
+            if (resolved.isEmpty()) {
+                return ResponseEntity.ok(PageResponse.from(Page.empty(PageRequest.of(Math.max(page, 0), Math.max(size, 1))), Function.identity()));
+            }
+            categoryId = resolved.get();
+        }
         return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 
     // 내 글(임시저장 포함). 임시저장 글이 먼저 오고, 번호 페이지로 잘라 준다.

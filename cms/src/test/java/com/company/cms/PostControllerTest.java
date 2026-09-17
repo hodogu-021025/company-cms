@@ -202,6 +202,23 @@ class PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].id").value(second));
+
+        // 카테고리를 slug 로 넘겨도 같은 결과. 모르는 slug 면 빈 페이지·빈 목록 (오류가 아니다)
+        mockMvc.perform(get("/api/posts/page").param("categorySlug", category.getSlug()).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].id").value(first));
+        mockMvc.perform(get("/api/posts/page").param("categorySlug", "no-such-slug-" + System.nanoTime()).param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.content.length()").value(0));
+        mockMvc.perform(get("/api/posts").param("categorySlug", category.getSlug()).param("size", "5"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].id").value(first));
+        mockMvc.perform(get("/api/posts").param("categorySlug", "no-such-slug"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

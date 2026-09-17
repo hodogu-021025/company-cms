@@ -129,6 +129,11 @@ public class PostService {
         return posts.stream().map(p -> p.withUnread(candidates.contains(p.id()) && !read.contains(p.id()))).toList();
     }
 
+    // 목록 조회가 카테고리를 slug 로 받을 때 id 로 바꾼다. 프론트가 id 를 알려고 /categories 를 먼저 부르지 않게 한다
+    public java.util.Optional<Long> categoryIdBySlug(String slug) {
+        return categoryRepository.findBySlug(slug).map(Category::getId);
+    }
+
     public List<PostSummary> listPosts(Long categoryId, Long cursorId, int size, Set<String> viewerRoles, Long viewerId) {
         List<CategoryAccessLevel> allowedLevels = allowedAccessLevels(viewerRoles);
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);

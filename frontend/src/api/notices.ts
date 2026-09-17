@@ -4,14 +4,11 @@ import type { Category, PageResponse, PostSummary, PostTag } from "./types";
 // 공지사항·게시판 목록 화면의 한 페이지 크기
 export const LIST_PAGE_SIZE = 10;
 
-const EMPTY_PAGE: PageResponse<PostSummary> = { content: [], page: 0, size: LIST_PAGE_SIZE, totalElements: 0, totalPages: 0 };
-
 // 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순. tag 를 주면 그 말머리 글만.
-async function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag): Promise<PageResponse<PostSummary>> {
-  const categoryId = await fetchCategoryIdBySlug(slug);
-  if (categoryId === null) return EMPTY_PAGE;
+// 카테고리는 slug 로 바로 넘긴다 (id 를 알려고 /categories 를 먼저 부르지 않는다). 서버가 모르는 slug 면 빈 페이지를 준다
+function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag): Promise<PageResponse<PostSummary>> {
   const tagParam = tag ? `&tag=${tag}` : "";
-  return apiJson<PageResponse<PostSummary>>(`/posts/page?categoryId=${categoryId}&page=${page}&size=${size}${tagParam}`);
+  return apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${encodeURIComponent(slug)}&page=${page}&size=${size}${tagParam}`);
 }
 
 // 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체)
@@ -34,7 +31,7 @@ export const NOTICE_CATEGORY_SLUG = "notice";
 // 인트라넷 게시판 글이 들어가는 카테고리. 공지(notice)와 분리해 두 목록이 섞이지 않게 한다.
 export const BOARD_CATEGORY_SLUG = "employee-board";
 
-// 카테고리 ID는 DB마다 달라질 수 있어 slug로 찾는다 (공지사항은 slug="notice", 게시판은 slug="employee-board").
+// 카테고리 ID는 DB마다 달라질 수 있어 slug로 찾는다. 글 상세에서 "이 글이 공지인지" 볼 때만 쓴다 (목록은 slug 로 바로 조회).
 export async function fetchCategoryIdBySlug(slug: string): Promise<number | null> {
   const categories = await apiJson<Category[]>("/categories");
   return categories.find((category) => category.slug === slug)?.id ?? null;
@@ -49,9 +46,8 @@ export async function fetchBoardPosts(size: number, tag?: PostTag): Promise<Post
   return (await fetchPostPage(BOARD_CATEGORY_SLUG, 0, size, tag)).content;
 }
 
-export async function fetchNotices(size?: number): Promise<PostSummary[]> {
-  const categoryId = await fetchNoticeCategoryId();
-  if (categoryId === null) return [];
+// 공지 미리보기(인트라넷 메인). 고정글 먼저, 그 다음 최신순으로 앞에서 size 개
+export function fetchNotices(size?: number): Promise<PostSummary[]> {
   const sizeParam = size ? `&size=${size}` : "";
-  return apiJson<PostSummary[]>(`/posts?categoryId=${categoryId}${sizeParam}`);
+  return apiJson<PostSummary[]>(`/posts?categorySlug=${NOTICE_CATEGORY_SLUG}${sizeParam}`);
 }
