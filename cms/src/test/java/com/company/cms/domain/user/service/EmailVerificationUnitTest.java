@@ -1,6 +1,7 @@
 package com.company.cms.domain.user.service;
 
 import com.company.cms.domain.user.entity.EmailVerification;
+import com.company.cms.domain.user.entity.VerificationPurpose;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -16,7 +17,7 @@ class EmailVerificationUnitTest {
     @Test
     void 인증코드는_10분이_지나면_만료되고_다시_보내면_틀린_횟수와_인증_결과가_초기화된다() {
         LocalDateTime sent = LocalDateTime.of(2026, 9, 17, 10, 0);
-        EmailVerification v = new EmailVerification("a@example.com", "hash1", sent, Duration.ofMinutes(10));
+        EmailVerification v = new EmailVerification("a@example.com", VerificationPurpose.SIGNUP, "hash1", sent, Duration.ofMinutes(10));
         assertFalse(v.isExpired(sent.plusMinutes(9).plusSeconds(59)));
         assertTrue(v.isExpired(sent.plusMinutes(10)));
 

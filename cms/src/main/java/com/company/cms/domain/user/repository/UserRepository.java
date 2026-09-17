@@ -21,6 +21,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    // 아이디 찾기·비밀번호 재설정: 이메일로 계정을 찾는다 (이메일은 UNIQUE)
+    Optional<User> findByEmailIgnoreCase(String email);
+
     // 관리자 목록 화면용: userRoles/role을 즉시 로딩해 N+1과 트랜잭션 종료 후 LazyInitializationException을 방지
     @Query("""
         SELECT DISTINCT u FROM User u

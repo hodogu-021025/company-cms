@@ -185,6 +185,15 @@ export function LoginPage() {
             >
               회원가입
             </Link>
+            <p style={{ textAlign: "center", fontSize: 13, margin: "16px 0 0", color: "var(--color-text-muted)" }}>
+              <Link to="/find-id" style={{ color: "var(--color-primary)", fontWeight: 600 }}>
+                아이디 찾기
+              </Link>
+              {" · "}
+              <Link to="/reset-password" style={{ color: "var(--color-primary)", fontWeight: 600 }}>
+                비밀번호 찾기
+              </Link>
+            </p>
           </form>
         </div>
       </div>

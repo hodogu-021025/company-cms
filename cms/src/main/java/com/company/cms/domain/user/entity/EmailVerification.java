@@ -3,6 +3,8 @@ package com.company.cms.domain.user.entity;
 import com.company.cms.common.entity.BaseTimeEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -16,7 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
 
-// 회원가입 이메일 인증 한 건. 이메일당 한 행이고, 재발송하면 같은 행을 새 코드로 덮어쓴다.
+// 이메일 인증 한 건(회원가입·비밀번호 재설정). 이메일·용도당 한 행이고, 재발송하면 같은 행을 새 코드로 덮어쓴다.
 // 코드·토큰은 해시만 저장한다 (DB 가 새어도 코드를 알 수 없게).
 @Entity
 @Table(name = "email_verifications")
@@ -29,8 +31,13 @@ public class EmailVerification extends BaseTimeEntity {
     @Column(name = "verification_id")
     private Long id;
 
-    @Column(name = "email", length = 100, nullable = false, unique = true)
+    @Column(name = "email", length = 100, nullable = false)
     private String email;
+
+    // 회원가입인지 비밀번호 재설정인지. (email, purpose) 가 유일하다
+    @Enumerated(EnumType.STRING)
+    @Column(name = "purpose", length = 20, nullable = false)
+    private VerificationPurpose purpose;
 
     @Column(name = "code_hash", length = 64, nullable = false)
     private String codeHash;
@@ -51,8 +58,9 @@ public class EmailVerification extends BaseTimeEntity {
     @Column(name = "verified_until")
     private LocalDateTime verifiedUntil;
 
-    public EmailVerification(String email, String codeHash, LocalDateTime now, Duration validFor) {
+    public EmailVerification(String email, VerificationPurpose purpose, String codeHash, LocalDateTime now, Duration validFor) {
         this.email = email;
+        this.purpose = purpose;
         reissue(codeHash, now, validFor);
     }
 

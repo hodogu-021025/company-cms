@@ -12,4 +12,10 @@ public interface VerificationMailer {
     // 이미 가입된 이메일로 코드를 요청했을 때: 화면에는 똑같이 "보냈습니다"라고 답하고(가입 여부가 새지 않게),
     // 메일함 주인에게만 이미 계정이 있다고 알린다
     void sendAlreadyRegistered(String to);
+
+    // 아이디 찾기: 그 이메일로 가입된 아이디를 알려준다
+    void sendUsernameReminder(String to, String username);
+
+    // 비밀번호 재설정 인증코드
+    void sendPasswordResetCode(String to, String code, Duration validFor);
 }

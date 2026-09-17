@@ -54,6 +54,35 @@ public class SmtpVerificationMailer implements VerificationMailer {
         send(to, "[STAR] 이미 가입된 이메일입니다", html);
     }
 
+    @Async
+    @Override
+    public void sendUsernameReminder(String to, String username) {
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">STAR 아이디 안내</p>
+                  <p style="font-size:14px;line-height:1.6;margin:0 0 20px">이 이메일로 가입된 아이디는 아래와 같습니다.</p>
+                  <p style="font-size:24px;font-weight:700;text-align:center;padding:16px 0;margin:0 0 24px;background:#f2f5f9;border-radius:10px">%s</p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다.</p>
+                </div>
+                """.formatted(username);
+        send(to, "[STAR] 아이디 안내", html);
+    }
+
+    @Async
+    @Override
+    public void sendPasswordResetCode(String to, String code, Duration validFor) {
+        long minutes = validFor.toMinutes();
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">STAR 비밀번호 재설정</p>
+                  <p style="font-size:14px;line-height:1.6;margin:0 0 20px">아래 인증코드를 비밀번호 재설정 화면에 입력해 주세요.<br>코드는 <strong>%d분</strong> 동안만 유효합니다.</p>
+                  <p style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:18px 0;margin:0 0 24px;background:#f2f5f9;border-radius:10px">%s</p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않습니다. 코드를 다른 사람에게 알려주지 마세요.</p>
+                </div>
+                """.formatted(minutes, code);
+        send(to, "[STAR] 비밀번호 재설정 인증코드 " + code, html);
+    }
+
     private void send(String to, String subject, String html) {
         try {
             MimeMessage message = mailSender.createMimeMessage();

@@ -1,0 +1,85 @@
+package com.company.cms.domain.user.service;
+
+import com.company.cms.common.exception.TooManyRequestsException;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.VerificationPurpose;
+import com.company.cms.domain.user.mail.VerificationMailer;
+import com.company.cms.domain.user.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.util.Optional;
+
+// 아이디 찾기와 비밀번호 재설정. 둘 다 "계정이 있는지"를 화면에 드러내지 않는다 —
+// 있으면 메일함으로만 알리고, 없으면 조용히 넘어가며, 응답 문구는 같다
+@Service
+public class AccountRecoveryService {
+
+    private final UserRepository userRepository;
+    private final EmailVerificationService verificationService;
+    private final VerificationMailer mailer;
+    private final PasswordEncoder passwordEncoder;
+    private final UserSecurityStateService userSecurityStateService;
+    private final SendRateLimiter ipLimiter;
+
+    public AccountRecoveryService(UserRepository userRepository, EmailVerificationService verificationService, VerificationMailer mailer,
+                                  PasswordEncoder passwordEncoder, UserSecurityStateService userSecurityStateService,
+                                  @Value("${app.mail.verification.max-sends-per-ip-per-hour:10}") int maxSendsPerIpPerHour) {
+        this.userRepository = userRepository;
+        this.verificationService = verificationService;
+        this.mailer = mailer;
+        this.passwordEncoder = passwordEncoder;
+        this.userSecurityStateService = userSecurityStateService;
+        this.ipLimiter = new SendRateLimiter(maxSendsPerIpPerHour, Duration.ofHours(1));
+    }
+
+    // 아이디 찾기: 그 이메일로 가입된 계정이 있으면 아이디를 메일로 보낸다
+    @Transactional(readOnly = true)
+    public void sendUsernameReminder(String rawEmail, String clientIp) {
+        String email = EmailVerificationService.normalize(rawEmail);
+        if (!ipLimiter.tryAcquire(clientIp)) {
+            throw new TooManyRequestsException("요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
+        }
+        userRepository.findByEmailIgnoreCase(email).ifPresent(user -> mailer.sendUsernameReminder(email, user.getUsername()));
+    }
+
+    // 비밀번호 재설정 1단계: 아이디와 이메일이 한 계정의 것일 때만 코드를 보낸다
+    @Transactional
+    public void sendPasswordResetCode(String username, String rawEmail, String clientIp) {
+        String email = EmailVerificationService.normalize(rawEmail);
+        Optional<User> user = userRepository.findByUsername(username == null ? "" : username.strip())
+                .filter(found -> EmailVerificationService.normalize(found.getEmail()).equals(email));
+        if (user.isEmpty()) {
+            // 아이디·이메일이 안 맞으면 조용히 넘어간다 (IP 한도는 센다)
+            if (!ipLimiter.tryAcquire(clientIp)) {
+                throw new TooManyRequestsException("요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
+            }
+            return;
+        }
+        verificationService.sendCode(email, clientIp, VerificationPurpose.PASSWORD_RESET);
+    }
+
+    // 2단계: 코드 확인 → 재설정 토큰
+    public String verifyPasswordResetCode(String email, String code) {
+        return verificationService.verify(email, code, VerificationPurpose.PASSWORD_RESET);
+    }
+
+    // 3단계: 토큰과 새 비밀번호로 바꾼다. 다른 곳에서 살아 있던 로그인은 passwordChangedAt 검사로 끊긴다
+    @Transactional
+    public void resetPassword(String rawEmail, String token, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new IllegalArgumentException("새 비밀번호는 8자 이상이어야 합니다.");
+        }
+        String email = EmailVerificationService.normalize(rawEmail);
+        verificationService.consume(email, token, VerificationPurpose.PASSWORD_RESET);
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new IllegalArgumentException("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
+        user.changePassword(passwordEncoder.encode(newPassword));
+        // 비밀번호를 잊어 로그인에 여러 번 실패했을 수 있으니 실패 횟수는 지운다 (관리자 잠금은 풀지 않는다)
+        user.resetFailedLoginAttempts();
+        userSecurityStateService.evict(user.getId());
+    }
+}

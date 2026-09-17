@@ -29,6 +29,8 @@ const PostWritePage = lazyPage(() => import("./pages/PostWritePage"), "PostWrite
 const PostDetailPage = lazyPage(() => import("./pages/PostDetailPage"), "PostDetailPage");
 const LoginPage = lazyPage(() => import("./pages/LoginPage"), "LoginPage");
 const SignupPage = lazyPage(() => import("./pages/SignupPage"), "SignupPage");
+const FindIdPage = lazyPage(() => import("./pages/FindIdPage"), "FindIdPage");
+const ResetPasswordPage = lazyPage(() => import("./pages/ResetPasswordPage"), "ResetPasswordPage");
 const AboutPage = lazyPage(() => import("./pages/AboutPage"), "AboutPage");
 const LocationPage = lazyPage(() => import("./pages/LocationPage"), "LocationPage");
 const FeaturesPage = lazyPage(() => import("./pages/FeaturesPage"), "FeaturesPage");
@@ -98,6 +100,8 @@ function App() {
               <Route path="/board/:id/edit" element={intranet(<PostWritePage />)} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
+              <Route path="/find-id" element={<FindIdPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
               <Route path="/about" element={<AboutPage />} />
               <Route path="/about/location" element={<LocationPage />} />
               <Route path="/features" element={<FeaturesPage />} />

@@ -2,9 +2,13 @@ package com.company.cms.domain.user.controller;
 
 import com.company.cms.domain.user.dto.EmailCodeRequest;
 import com.company.cms.domain.user.dto.EmailVerifyRequest;
+import com.company.cms.domain.user.dto.FindIdRequest;
+import com.company.cms.domain.user.dto.PasswordResetCodeRequest;
+import com.company.cms.domain.user.dto.PasswordResetRequest;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.dto.SignupRequest;
 import com.company.cms.domain.user.dto.TokenResponse;
+import com.company.cms.domain.user.service.AccountRecoveryService;
 import com.company.cms.domain.user.service.AuthService;
 import com.company.cms.domain.user.service.EmailVerificationService;
 import com.company.cms.domain.user.service.UserService;
@@ -35,6 +39,7 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final EmailVerificationService emailVerificationService;
+    private final AccountRecoveryService accountRecoveryService;
 
     // Secure 쿠키는 HTTPS(또는 localhost)에서만 브라우저가 저장한다. 로컬 개발 중 --host로 켠
     // 프론트에 휴대폰 등 다른 기기가 사설 IP(http://192.168.x.x)로 접속하면 진짜 HTTP라서
@@ -59,13 +64,40 @@ public class AuthController {
     @PostMapping("/email/send-code")
     public ResponseEntity<Map<String, String>> sendEmailCode(@Valid @RequestBody EmailCodeRequest request, HttpServletRequest http) {
         emailVerificationService.sendCode(request.email(), http.getRemoteAddr());
-        return ResponseEntity.ok(Map.of("message", "인증코드를 보냈습니다. 메일함을 확인해주세요."));
+        return ResponseEntity.ok(Map.of("message", "인증코드를 보냈습니다.\n메일함을 확인해주세요."));
     }
 
     // 2단계: 코드 확인. 맞으면 가입 요청에 실을 토큰을 준다
     @PostMapping("/email/verify")
     public ResponseEntity<Map<String, String>> verifyEmailCode(@Valid @RequestBody EmailVerifyRequest request) {
         return ResponseEntity.ok(Map.of("token", emailVerificationService.verify(request.email(), request.code())));
+    }
+
+    // 아이디 찾기: 가입된 이메일이면 아이디를 메일로 보낸다. 가입 여부는 답에 드러나지 않는다
+    @PostMapping("/find-id")
+    public ResponseEntity<Map<String, String>> findId(@Valid @RequestBody FindIdRequest request, HttpServletRequest http) {
+        accountRecoveryService.sendUsernameReminder(request.email(), http.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "가입된 이메일이면 아이디를 보냈습니다.\n메일함을 확인해주세요."));
+    }
+
+    // 비밀번호 재설정 1단계: 아이디와 이메일이 맞으면 인증코드를 보낸다 (안 맞아도 같은 답)
+    @PostMapping("/password/send-code")
+    public ResponseEntity<Map<String, String>> sendPasswordResetCode(@Valid @RequestBody PasswordResetCodeRequest request, HttpServletRequest http) {
+        accountRecoveryService.sendPasswordResetCode(request.username(), request.email(), http.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "아이디와 이메일이 맞으면 인증코드를 보냈습니다.\n메일함을 확인해주세요."));
+    }
+
+    // 2단계: 코드 확인 → 재설정 토큰
+    @PostMapping("/password/verify")
+    public ResponseEntity<Map<String, String>> verifyPasswordResetCode(@Valid @RequestBody EmailVerifyRequest request) {
+        return ResponseEntity.ok(Map.of("token", accountRecoveryService.verifyPasswordResetCode(request.email(), request.code())));
+    }
+
+    // 3단계: 새 비밀번호로 바꾼다
+    @PostMapping("/password/reset")
+    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
+        accountRecoveryService.resetPassword(request.email(), request.token(), request.newPassword());
+        return ResponseEntity.ok(Map.of("message", "비밀번호가 바뀌었습니다.\n새 비밀번호로 로그인해주세요."));
     }
 
     @PostMapping("/login")

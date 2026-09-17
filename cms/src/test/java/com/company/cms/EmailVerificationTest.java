@@ -1,5 +1,6 @@
 package com.company.cms;
 
+import com.company.cms.domain.user.entity.VerificationPurpose;
 import com.company.cms.domain.user.mail.LoggingVerificationMailer;
 import com.company.cms.domain.user.repository.EmailVerificationRepository;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -49,7 +50,7 @@ class EmailVerificationTest {
     @AfterEach
     void tearDown() {
         for (String email : List.of(EMAIL, "resend_" + EMAIL, "other_" + EMAIL)) {
-            verificationRepository.findByEmail(email).ifPresent(verificationRepository::delete);
+            verificationRepository.findByEmailAndPurpose(email, VerificationPurpose.SIGNUP).ifPresent(verificationRepository::delete);
         }
         userRepository.findByUsername(USERNAME).ifPresent(user -> {
             userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
@@ -80,7 +81,7 @@ class EmailVerificationTest {
         mockMvc.perform(post("/api/auth/email/send-code").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\": \"" + EMAIL.toUpperCase() + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("인증코드를 보냈습니다. 메일함을 확인해주세요."));
+                .andExpect(jsonPath("$.message").value("인증코드를 보냈습니다.\n메일함을 확인해주세요."));
         String code = mailer.lastCodeFor(EMAIL);
         assertNotNull(code);
         assertTrue(code.matches("\\d{6}"), code);
@@ -116,7 +117,7 @@ class EmailVerificationTest {
         // 짝이 맞는 이메일로 가입되고, 토큰은 한 번 쓰면 사라진다
         mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(signupJson(EMAIL, token)))
                 .andExpect(status().isCreated());
-        assertTrue(verificationRepository.findByEmail(EMAIL).isEmpty(), "가입이 끝나면 인증 행은 지워진다");
+        assertTrue(verificationRepository.findByEmailAndPurpose(EMAIL, VerificationPurpose.SIGNUP).isEmpty(), "가입이 끝나면 인증 행은 지워진다");
         mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(signupJson(EMAIL, token).replace(USERNAME, USERNAME + "2")))
                 .andExpect(status().isBadRequest());
     }
@@ -137,10 +138,10 @@ class EmailVerificationTest {
         String adminEmail = userRepository.findByUsername("admin").orElseThrow().getEmail();
         mockMvc.perform(post("/api/auth/email/send-code").contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"" + adminEmail + "\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("인증코드를 보냈습니다. 메일함을 확인해주세요."));
+                .andExpect(jsonPath("$.message").value("인증코드를 보냈습니다.\n메일함을 확인해주세요."));
         assertNull(mailer.lastCodeFor(adminEmail.toLowerCase()));
         assertEquals(List.of(adminEmail.toLowerCase()), mailer.alreadyRegisteredNotices());
-        assertTrue(verificationRepository.findByEmail(adminEmail.toLowerCase()).isEmpty());
+        assertTrue(verificationRepository.findByEmailAndPurpose(adminEmail.toLowerCase(), VerificationPurpose.SIGNUP).isEmpty());
     }
 
     @Test

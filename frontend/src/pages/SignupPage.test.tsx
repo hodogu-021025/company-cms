@@ -20,7 +20,7 @@ import { SignupPage } from "./SignupPage";
 // apiJson 가짜: 경로별로 답한다 (발송 → 안내문, 확인 → 토큰, 가입 → userId)
 function mockApi() {
   client.apiJson.mockImplementation((path: string, options?: RequestInit) => {
-    if (path === "/auth/email/send-code") return Promise.resolve({ message: "인증코드를 보냈습니다. 메일함을 확인해주세요." });
+    if (path === "/auth/email/send-code") return Promise.resolve({ message: "인증코드를 보냈습니다.\n메일함을 확인해주세요." });
     if (path === "/auth/email/verify") {
       const body = JSON.parse(options?.body as string);
       return body.code === "123456" ? Promise.resolve({ token: "verified-token" }) : Promise.reject(new ApiError("인증코드가 올바르지 않습니다. (남은 횟수 4회)", 400));

@@ -3,6 +3,7 @@ package com.company.cms.domain.user.service;
 import com.company.cms.common.exception.InvalidVerificationCodeException;
 import com.company.cms.common.exception.TooManyRequestsException;
 import com.company.cms.domain.user.entity.EmailVerification;
+import com.company.cms.domain.user.entity.VerificationPurpose;
 import com.company.cms.domain.user.mail.VerificationMailer;
 import com.company.cms.domain.user.repository.EmailVerificationRepository;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -24,7 +25,7 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Optional;
 
-// 회원가입 이메일 인증: 코드 발송 → 코드 확인(토큰 발급) → 가입 때 토큰 소비.
+// 이메일 인증(회원가입·비밀번호 재설정): 코드 발송 → 코드 확인(토큰 발급) → 가입/재설정 때 토큰 소비.
 //  - 코드는 6자리 숫자, 10분 유효, 5번 틀리면 폐기, 같은 이메일 재발송은 60초에 한 번
 //  - 이미 가입된 이메일이면 코드를 만들지 않고 "이미 계정이 있다"는 메일만 보낸다. 화면 응답은 똑같아서 가입 여부가 새지 않는다
 //  - 코드·토큰은 해시만 저장한다
@@ -53,18 +54,24 @@ public class EmailVerificationService {
         this.ipLimiter = new SendRateLimiter(maxSendsPerIpPerHour, Duration.ofHours(1));
     }
 
+    // 회원가입용
     @Transactional
     public void sendCode(String rawEmail, String clientIp) {
+        sendCode(rawEmail, clientIp, VerificationPurpose.SIGNUP);
+    }
+
+    @Transactional
+    public void sendCode(String rawEmail, String clientIp, VerificationPurpose purpose) {
         String email = normalize(rawEmail);
         if (!ipLimiter.tryAcquire(clientIp)) {
             throw new TooManyRequestsException("인증 메일 요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (userRepository.existsByEmail(email)) {
+        if (purpose == VerificationPurpose.SIGNUP && userRepository.existsByEmail(email)) {
             mailer.sendAlreadyRegistered(email);
             return;
         }
-        Optional<EmailVerification> existing = repository.findByEmail(email);
+        Optional<EmailVerification> existing = repository.findByEmailAndPurpose(email, purpose);
         if (existing.isPresent()) {
             long sinceLast = Duration.between(existing.get().getLastSentAt(), now).getSeconds();
             if (sinceLast < RESEND_INTERVAL.getSeconds()) {
@@ -76,16 +83,25 @@ public class EmailVerificationService {
         if (existing.isPresent()) {
             existing.get().reissue(codeHash, now, CODE_TTL);
         } else {
-            repository.save(new EmailVerification(email, codeHash, now, CODE_TTL));
+            repository.save(new EmailVerification(email, purpose, codeHash, now, CODE_TTL));
         }
-        mailer.sendCode(email, code, CODE_TTL);
+        if (purpose == VerificationPurpose.PASSWORD_RESET) {
+            mailer.sendPasswordResetCode(email, code, CODE_TTL);
+        } else {
+            mailer.sendCode(email, code, CODE_TTL);
+        }
     }
 
     // 코드가 맞으면 가입 요청에 실을 토큰을 돌려준다. 틀린 횟수는 예외가 나도 남아야 하므로 그 예외만 되돌리지 않는다
     @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
     public String verify(String rawEmail, String rawCode) {
+        return verify(rawEmail, rawCode, VerificationPurpose.SIGNUP);
+    }
+
+    @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
+    public String verify(String rawEmail, String rawCode, VerificationPurpose purpose) {
         String email = normalize(rawEmail);
-        EmailVerification verification = repository.findByEmail(email)
+        EmailVerification verification = repository.findByEmailAndPurpose(email, purpose)
                 .orElseThrow(() -> new IllegalArgumentException("먼저 인증코드를 요청해주세요."));
         LocalDateTime now = LocalDateTime.now();
         if (verification.isExpired(now)) {
@@ -110,8 +126,13 @@ public class EmailVerificationService {
     // 가입 때 토큰을 확인하고 행을 지운다 (토큰은 한 번만 쓸 수 있다)
     @Transactional
     public void consume(String rawEmail, String token) {
+        consume(rawEmail, token, VerificationPurpose.SIGNUP);
+    }
+
+    @Transactional
+    public void consume(String rawEmail, String token, VerificationPurpose purpose) {
         String email = normalize(rawEmail);
-        EmailVerification verification = repository.findByEmail(email).orElse(null);
+        EmailVerification verification = repository.findByEmailAndPurpose(email, purpose).orElse(null);
         if (verification == null || token == null || !verification.isVerifiedWith(hash(email, token), LocalDateTime.now())) {
             throw new IllegalArgumentException("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요.");
         }

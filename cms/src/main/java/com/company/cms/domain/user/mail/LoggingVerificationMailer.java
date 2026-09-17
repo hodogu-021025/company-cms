@@ -15,6 +15,8 @@ public class LoggingVerificationMailer implements VerificationMailer {
     private static final Logger log = LoggerFactory.getLogger(LoggingVerificationMailer.class);
 
     private final Map<String, String> lastCodes = new ConcurrentHashMap<>();
+    private final Map<String, String> lastResetCodes = new ConcurrentHashMap<>();
+    private final Map<String, String> lastUsernames = new ConcurrentHashMap<>();
     private final List<String> alreadyRegistered = new ArrayList<>();
 
     @Override
@@ -31,6 +33,26 @@ public class LoggingVerificationMailer implements VerificationMailer {
         log.info("[메일 대신 로그] {} 는 이미 가입된 이메일 (안내 메일 대신 로그)", to);
     }
 
+    @Override
+    public void sendUsernameReminder(String to, String username) {
+        lastUsernames.put(to, username);
+        log.info("[메일 대신 로그] {} 의 아이디 안내: {}", to, username);
+    }
+
+    @Override
+    public void sendPasswordResetCode(String to, String code, Duration validFor) {
+        lastResetCodes.put(to, code);
+        log.info("[메일 대신 로그] {} 의 비밀번호 재설정 인증코드: {} ({}분 유효)", to, code, validFor.toMinutes());
+    }
+
+    public String lastResetCodeFor(String email) {
+        return lastResetCodes.get(email);
+    }
+
+    public String lastUsernameFor(String email) {
+        return lastUsernames.get(email);
+    }
+
     public String lastCodeFor(String email) {
         return lastCodes.get(email);
     }
@@ -43,6 +65,8 @@ public class LoggingVerificationMailer implements VerificationMailer {
 
     public void clear() {
         lastCodes.clear();
+        lastResetCodes.clear();
+        lastUsernames.clear();
         synchronized (alreadyRegistered) {
             alreadyRegistered.clear();
         }

@@ -355,7 +355,7 @@ export function SignupPage() {
                 )}
               </div>
               {emailNotice && !emailVerified && (
-                <p id="emailNotice" style={{ color: "var(--color-text-muted)", fontSize: 12, margin: "6px 0 0" }}>
+                <p id="emailNotice" style={{ color: "var(--color-text-muted)", fontSize: 12, margin: "6px 0 0", whiteSpace: "pre-line" }}>
                   {emailNotice}
                 </p>
               )}
