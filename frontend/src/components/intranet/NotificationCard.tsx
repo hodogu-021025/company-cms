@@ -6,6 +6,7 @@ import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { formatDateTime } from "../../lib/format";
 import { STREAM_FALLBACK_NOTIFICATION_REFRESH_MS, useStreamConnected } from "../../lib/useIntranetStream";
+import { LogoLoader } from "../LogoLoader";
 
 const MAX_ITEMS = 5;
 // 화면을 옮기지 않아도 새 알림이 뜨도록 이 간격으로 다시 읽는다 (탭이 숨겨져 있으면 건너뛴다)
@@ -141,7 +142,7 @@ export function NotificationCard() {
         )}
       </div>
 
-      {loading && <p style={emptyStyle}>불러오는 중…</p>}
+      {loading && <LogoLoader size={20} label="알림 불러오는 중" style={{ padding: "6px 0" }} />}
       {error && <p style={emptyStyle}>알림을 불러오지 못했습니다.</p>}
       {!loading && !error && rows.length === 0 && <p style={emptyStyle}>현재 알림이 없습니다.</p>}
 

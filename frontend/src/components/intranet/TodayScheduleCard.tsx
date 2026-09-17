@@ -6,6 +6,7 @@ import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRan
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import { stackFits, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
+import { LogoLoader } from "../LogoLoader";
 import { NotificationCard } from "./NotificationCard";
 import { WorkStatusCard } from "./WorkStatusCard";
 
@@ -108,7 +109,7 @@ export function TodayScheduleCard() {
       </div>
 
       {error && <p style={emptyStyle}>일정을 불러오지 못했습니다.</p>}
-      {!error && schedules === null && <p style={emptyStyle}>불러오는 중…</p>}
+      {!error && schedules === null && <LogoLoader size={20} label="일정 불러오는 중" style={{ padding: "6px 0" }} />}
       {!error && schedules !== null && items.length === 0 && <p style={emptyStyle}>오늘 등록된 일정이 없습니다.</p>}
 
       {items.length > 0 && (

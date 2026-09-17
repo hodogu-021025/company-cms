@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate } from "react-router-dom";
 import { isEmployee } from "../api/types";
+import { LogoLoader } from "../components/LogoLoader";
 import { useAuth } from "./AuthContext";
 
 // 인트라넷 화면 가드: 로그인 안 했으면 로그인으로, 직원·관리자가 아니면 안내만 보여준다.
@@ -8,7 +9,7 @@ export function RequireEmployee({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return <p style={{ margin: 40 }}>확인 중...</p>;
+    return <LogoLoader label="로그인 확인 중" />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;

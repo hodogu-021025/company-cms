@@ -5,6 +5,7 @@ import { holidayName } from "../../api/holidays";
 import { onAttendanceChanged } from "../../lib/intranetStream";
 import { useStreamConnected } from "../../lib/useIntranetStream";
 import { usePoll } from "../../lib/usePoll";
+import { LogoLoader } from "../LogoLoader";
 import { loadTodayAttendance } from "./attendanceCache";
 
 const ATTENDANCE_PATH = "/intranet/attendance";
@@ -60,8 +61,10 @@ export function WorkStatusCard() {
       {today !== null ? (
         // 새 응답마다 서버 시각에서 다시 센다
         <WorkStatus key={today.now} today={today} />
+      ) : error ? (
+        <p style={mutedStyle}>근무 상태를 불러오지 못했습니다.</p>
       ) : (
-        <p style={mutedStyle}>{error ? "근무 상태를 불러오지 못했습니다." : "불러오는 중…"}</p>
+        <LogoLoader size={20} label="근무 상태 불러오는 중" style={{ padding: "6px 0" }} />
       )}
     </aside>
   );

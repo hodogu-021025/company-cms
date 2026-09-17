@@ -4,6 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceRecord, TodayAttendance } from "../../api/attendance";
 
+// 로고 로딩 표시는 테마 컨텍스트가 필요하다. 여기서는 상태 표시로만 흉내 낸다
+vi.mock("../LogoLoader", () => ({ LogoLoader: ({ label }: { label: string }) => <div role="status" aria-label={label} /> }));
+
 const api = vi.hoisted(() => ({ fetchTodayAttendance: vi.fn() }));
 vi.mock("../../api/attendance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/attendance")>();

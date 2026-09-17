@@ -5,6 +5,7 @@ import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
 
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
+vi.mock("../LogoLoader", () => ({ LogoLoader: ({ label }: { label: string }) => <div role="status" aria-label={label} /> }));
 
 const api = vi.hoisted(() => ({ fetchSchedules: vi.fn(), fetchLeaveApprovals: vi.fn(), fetchNotifications: vi.fn(), fetchMyPendingLeaves: vi.fn(() => Promise.resolve([] as unknown[])) }));
 vi.mock("../../api/notifications", async (importOriginal) => {
