@@ -7,9 +7,10 @@ import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import { stackFits, stackWidthFor } from "../../lib/leftStack";
 import { NotificationCard } from "./NotificationCard";
+import { WorkStatusCard } from "./WorkStatusCard";
 
 // 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
-// 바로 위에 "알림" 카드(휴가 승인 필요·승인 결과)가 붙는다 (.today-stack 이 둘을 세로로 쌓는다).
+// 위에는 "오늘 근무"(실시간 근무 상태)와 "알림"(휴가 승인 필요·승인 결과) 카드가 붙는다 (.today-stack 이 차례로 세로로 쌓는다).
 // 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨긴다.
 // 너비는 본문 시작점까지 늘려 카드와 본문 사이에 빈 공간이 남지 않게 한다 (화면마다 본문 너비가 달라 실제 위치로 잰다).
 export function TodayScheduleCard() {
@@ -95,6 +96,7 @@ export function TodayScheduleCard() {
 
   return (
     <div className="today-stack" ref={stackRef}>
+    <WorkStatusCard />
     <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>

@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { OVERTIME_COLOR, fetchTodayAttendance, formatClock, formatMinutes, workedMinutesSoFar, type TodayAttendance } from "../../api/attendance";
+import { holidayName } from "../../api/holidays";
+import { onAttendanceChanged } from "../../lib/intranetStream";
+import { useStreamConnected } from "../../lib/useIntranetStream";
+import { usePoll } from "../../lib/usePoll";
+
+const ATTENDANCE_PATH = "/intranet/attendance";
+const DONE_COLOR = "#16a34a";
+// 실시간 연결이 끊겨 있으면 이 간격으로 다시 읽는다. 연결돼 있으면 서버 신호로 바로 바뀌므로 대비로만 읽는다
+const POLL_MS = 60_000;
+const FALLBACK_POLL_MS = 5 * 60_000;
+
+// 왼쪽 카드 묶음 맨 위의 "오늘 근무" 카드. 지금 근무 상태를 한눈에 보여주고 근태 화면으로 이어진다.
+// 출퇴근 버튼은 두지 않는다: 확인 단계·점심시간·18시 규칙은 근태 화면 한곳에서만 다룬다.
+export function WorkStatusCard() {
+  const { pathname } = useLocation();
+  const [today, setToday] = useState<TodayAttendance | null>(null);
+  const [error, setError] = useState(false);
+  const connected = useStreamConnected();
+  const refresh = usePoll(
+    (isLatest) =>
+      fetchTodayAttendance()
+        .then((t) => {
+          if (!isLatest()) return;
+          setToday(t);
+          setError(false);
+        })
+        .catch(() => {
+          if (isLatest()) setError(true);
+        }),
+    connected ? FALLBACK_POLL_MS : POLL_MS,
+  );
+  // 출퇴근·18:00 자동 퇴근·초과 근무가 바뀌면 서버 신호로 바로 다시 읽는다
+  useEffect(() => onAttendanceChanged(() => refresh()), [refresh]);
+  // 인트라넷 화면을 옮길 때도 다시 읽는다 (근태 화면에서 누르고 돌아온 경우). 처음 읽기는 usePoll 이 한다
+  const lastPath = useRef(pathname);
+  useEffect(() => {
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    refresh();
+  }, [pathname, refresh]);
+
+  return (
+    <aside className="today-card" aria-label="오늘 근무">
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>
+        <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 근무</strong>
+        <Link to={ATTENDANCE_PATH} style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
+          근태 ›
+        </Link>
+      </div>
+      {today !== null ? (
+        // 새 응답마다 서버 시각에서 다시 센다
+        <WorkStatus key={today.now} today={today} />
+      ) : (
+        <p style={mutedStyle}>{error ? "근무 상태를 불러오지 못했습니다." : "불러오는 중…"}</p>
+      )}
+    </aside>
+  );
+}
+
+// 상태 점·문구·한 줄 설명. 근무 시간은 서버 시각(today.now)에서 시작해 1분마다 올린다 (근태 화면과 같은 방식)
+function WorkStatus({ today }: { today: TodayAttendance }) {
+  const record = today.record;
+  const working = !!record && !record.clockOut;
+  const overtimeRunning = !!record?.overtimeStart && !record.overtimeEnd;
+  const [ticks, setTicks] = useState(0);
+  // 근무 중·초과 근무 중에는 시간이 올라가고, 출근 전에는 근무 종료를 넘기는 순간 문구가 바뀐다
+  const ticking = working || overtimeRunning || !record;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setTicks((t) => t + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+
+  const nowMs = new Date(today.now).getTime() + ticks * 60_000;
+  const now = new Date(nowMs);
+  const nowHhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+  let color = "var(--color-text-muted)";
+  let title: string;
+  let detail: string | null = null;
+  if (!record) {
+    if (!today.workday) {
+      title = holidayName(today.date) ?? "주말";
+    } else if (nowHhmm >= today.workEnd) {
+      title = "근무 시간 종료";
+      detail = "초과 근무는 근태에서 시작할 수 있어요";
+    } else {
+      title = "출근 전";
+      detail = `${today.workStart} 시작`;
+    }
+  } else if (overtimeRunning) {
+    color = OVERTIME_COLOR;
+    title = `${formatMinutes((nowMs - new Date(record.overtimeStart!).getTime()) / 60_000)} 초과 근무 중`;
+    detail = `${formatClock(record.overtimeStart!)} 시작`;
+  } else if (working) {
+    color = "var(--color-primary)";
+    title = `${formatMinutes(workedMinutesSoFar(record, today.lunchStart, today.lunchEnd, nowMs))} 근무 중`;
+    const clockIn = formatClock(record.clockIn);
+    if (record.workDate !== today.date) {
+      // 자정을 넘겨 일하는 중: 어제 기록이 아직 열려 있다
+      detail = `${Number(record.workDate.slice(5, 7))}월 ${Number(record.workDate.slice(8, 10))}일 ${clockIn} 출근, 아직 퇴근 전`;
+    } else {
+      detail = today.workday ? `${clockIn} 출근 · ${today.workEnd} 퇴근 예정` : `${clockIn} 출근`;
+    }
+  } else if (record.overtimeOnly) {
+    color = DONE_COLOR;
+    title = `초과 근무 ${formatMinutes(record.overtimeMinutes)}`;
+    detail = record.overtimeStart && record.overtimeEnd ? `${formatClock(record.overtimeStart)}~${formatClock(record.overtimeEnd)}` : null;
+  } else {
+    color = DONE_COLOR;
+    title = "퇴근 완료";
+    detail = `${formatClock(record.clockIn)} 출근 · ${formatClock(record.clockOut!)} 퇴근`;
+    if (record.overtimeMinutes > 0) detail += ` · 초과 ${formatMinutes(record.overtimeMinutes)}`;
+  }
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <span
+          aria-hidden="true"
+          style={{ flexShrink: 0, width: 8, height: 8, borderRadius: 999, backgroundColor: color, boxShadow: `0 0 0 3px color-mix(in srgb, ${color} 20%, transparent)` }}
+        />
+        <strong style={{ fontSize: 17, fontWeight: 800, color: "var(--color-text)" }} aria-live="polite">
+          {title}
+        </strong>
+      </div>
+      {detail && <p style={{ ...mutedStyle, margin: "4px 0 0 18px", fontVariantNumeric: "tabular-nums" }}>{detail}</p>}
+    </div>
+  );
+}
+
+const mutedStyle = { margin: 0, fontSize: 13, color: "var(--color-text-muted)" } as const;

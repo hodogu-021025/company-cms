@@ -107,6 +107,20 @@ export function formatClock(iso: string): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+// 초과 근무를 나타내는 색 (지각·조퇴 경고와 같은 계열의 주황). 근태 화면과 왼쪽 "오늘 근무" 카드가 같이 쓴다
+export const OVERTIME_COLOR = "#d97706";
+
+// 출근부터 nowMs 까지 일한 분. 점심시간은 뺀다 (서버가 저장할 때 쓰는 기준과 같다)
+export function workedMinutesSoFar(record: AttendanceRecord, lunchStart: string, lunchEnd: string, nowMs: number): number {
+  const from = new Date(record.clockIn).getTime();
+  const lunchFrom = new Date(`${record.workDate}T${lunchStart}:00`).getTime();
+  const lunchTo = new Date(`${record.workDate}T${lunchEnd}:00`).getTime();
+  const overlapStart = Math.max(from, lunchFrom);
+  const overlapEnd = Math.min(nowMs, lunchTo);
+  const lunch = overlapEnd > overlapStart ? Math.round((overlapEnd - overlapStart) / 60_000) : 0;
+  return Math.max(0, Math.round((nowMs - from) / 60_000) - lunch);
+}
+
 // 분 → "8시간 12분" (0분이면 "0분")
 export function formatMinutes(minutes: number): string {
   const m = Math.max(0, Math.floor(minutes));

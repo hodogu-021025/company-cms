@@ -8,6 +8,8 @@ import {
   formatClock,
   formatMinutes,
   monthKey,
+  OVERTIME_COLOR,
+  workedMinutesSoFar,
   type AttendanceRecord,
   type AttendanceStatus,
   type MonthlyAttendance,
@@ -211,24 +213,9 @@ function TodayCard({
   }, [ticking]);
   // 지금 퇴근하면 조퇴로 잡히는지 (평일이고 서버 시각 기준 현재가 근무 종료 전)
   const nowClock = new Date(new Date(today.now).getTime() + ticks * 60_000);
-  // 점심시간(12:00~13:00)은 근무에서 뺀다. 서버가 저장할 때 쓰는 기준과 같다
-  const lunchOverlap = (fromMs: number, toMs: number) => {
-    if (!record) return 0;
-    const lunchFrom = new Date(`${record.workDate}T${today.lunchStart}:00`).getTime();
-    const lunchTo = new Date(`${record.workDate}T${today.lunchEnd}:00`).getTime();
-    const start = Math.max(fromMs, lunchFrom);
-    const end = Math.min(toMs, lunchTo);
-    return end > start ? Math.round((end - start) / 60_000) : 0;
-  };
-  // 지금까지 일한 시간 (근무 중일 때 상태 문구 앞에 붙는다)
+  // 지금까지 일한 시간 (근무 중일 때 상태 문구 앞에 붙는다). 점심시간(12:00~13:00)은 뺀다
   const elapsedMinutes =
-    record && !record.clockOut
-      ? Math.max(
-          0,
-          Math.round((nowClock.getTime() - new Date(record.clockIn).getTime()) / 60_000) -
-            lunchOverlap(new Date(record.clockIn).getTime(), nowClock.getTime()),
-        )
-      : 0;
+    record && !record.clockOut ? workedMinutesSoFar(record, today.lunchStart, today.lunchEnd, nowClock.getTime()) : 0;
   const nowHhmm = `${String(nowClock.getHours()).padStart(2, "0")}:${String(nowClock.getMinutes()).padStart(2, "0")}`;
   const earlyLeaveIfNow = today.workday && nowHhmm < today.workEnd;
   // 근무일 근무 종료 뒤에는 출근을 받지 않는다(서버도 거절). 출근 없이 초과 근무로 바로 시작한다. 주말·공휴일은 제한 없음
@@ -673,9 +660,6 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
     </div>
   );
 }
-
-// 초과 근무를 표시하는 색 (지각·조퇴 경고와 같은 계열의 주황)
-const OVERTIME_COLOR = "#d97706";
 
 const STATUS_COLOR: Record<AttendanceStatus, string> = {
   NORMAL: "#16a34a",

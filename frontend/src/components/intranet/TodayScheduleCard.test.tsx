@@ -15,6 +15,15 @@ vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
   return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals, fetchMyPendingLeaves: api.fetchMyPendingLeaves };
 });
+// 위에 붙는 "오늘 근무" 카드가 실제 서버를 부르지 않게 한다 (그 카드는 WorkStatusCard.test 에서 본다)
+vi.mock("../../api/attendance", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/attendance")>();
+  return {
+    ...actual,
+    fetchTodayAttendance: () =>
+      Promise.resolve({ date: "2026-09-17", now: "2026-09-17T08:50:00", workday: true, record: null, workStart: "09:00", workEnd: "18:00", lunchStart: "12:00", lunchEnd: "13:00", lateAllowanceMinutes: 10 }),
+  };
+});
 vi.mock("../../api/schedules", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/schedules")>();
   return { ...actual, fetchSchedules: api.fetchSchedules };
@@ -68,9 +77,9 @@ describe("TodayScheduleCard", () => {
     expect(item).toHaveAttribute("href", "/intranet/attendance/approvals");
     expect(item).toHaveTextContent("1차 승인");
     expect(item).toHaveTextContent("2026-10-05 ~ 2026-10-06");
-    // 알림 카드가 위, 오늘 할 일 카드가 아래. "휴가 승인함 열기" 링크는 없다
+    // 위에서부터 오늘 근무 → 알림 → 오늘 할 일. "휴가 승인함 열기" 링크는 없다
     const labels = screen.getAllByRole("complementary").map((a) => a.getAttribute("aria-label"));
-    expect(labels).toEqual(["알림", "오늘 할 일"]);
+    expect(labels).toEqual(["오늘 근무", "알림", "오늘 할 일"]);
     expect(screen.queryByRole("link", { name: /휴가 승인함 열기/ })).toBeNull();
   });
 
@@ -79,7 +88,9 @@ describe("TodayScheduleCard", () => {
     await screen.findByText("스탠드업");
     expect(await screen.findByText("현재 알림이 없습니다.")).toBeInTheDocument();
     const labels = screen.getAllByRole("complementary").map((a) => a.getAttribute("aria-label"));
-    expect(labels).toEqual(["알림", "오늘 할 일"]);
+    expect(labels).toEqual(["오늘 근무", "알림", "오늘 할 일"]);
+    // 맨 위 오늘 근무 카드에 지금 상태가 보인다
+    expect(await screen.findByText("출근 전")).toBeInTheDocument();
     expect(api.fetchLeaveApprovals).not.toHaveBeenCalled(); // 직원은 승인함을 아예 읽지 않는다
   });
 
