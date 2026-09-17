@@ -1276,6 +1276,71 @@ body {
   cursor: default;
 }
 
+/* 검색 결과·답장 원본으로 옮겨 갔을 때 그 줄을 잠깐 밝힌다 */
+.chat-message-row {
+  border-radius: 10px;
+}
+.chat-message-row.is-highlighted {
+  animation: chat-message-flash 1.6s ease both;
+}
+@keyframes chat-message-flash {
+  0%,
+  55% {
+    background-color: color-mix(in srgb, var(--color-primary) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* 답장 말풍선 위의 원본 요약 (누르면 원본으로) */
+.chat-reply-quote {
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1.4;
+}
+.chat-reply-quote:hover {
+  opacity: 0.85;
+}
+
+/* 방 안 검색 줄의 찾기 버튼과 결과 목록 */
+.chat-search-button {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 8px;
+  border: none;
+  background: var(--color-primary);
+  color: var(--color-primary-text);
+  cursor: pointer;
+  font-family: inherit;
+}
+.chat-search-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.chat-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.chat-search-result:hover,
+.chat-search-result:focus-visible {
+  background-color: var(--color-button-bg);
+}
+
 /* 휴가 페이지 상단(잔여 카드 + 신청 폼): 좁은 화면에서는 세로로 */
 @media (max-width: 720px) {
   .leave-top {

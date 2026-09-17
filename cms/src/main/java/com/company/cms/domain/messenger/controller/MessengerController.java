@@ -77,12 +77,24 @@ public class MessengerController {
     // after 가 없으면 최근 메시지, 있으면 그 id 뒤에 온 메시지만 (폴링)
     // 폴링 최적화: 응답에 창의 ETag 를 싣고, 클라이언트가 If-None-Match 로 되돌려 준 값과 같으면 본문 없이 304.
     // 읽은 위치 갱신은 listMessages 안에서 이미 끝나므로 304 여도 "여기까지 읽었다"는 유지된다.
+    // 방 안 검색: 본문에 q 가 들어간 메시지 (최신 순, 최대 50건)
+    @GetMapping("/rooms/{roomId}/messages/search")
+    public ResponseEntity<List<ChatMessageResponse>> search(
+            @PathVariable Long roomId, @RequestParam String q, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(messengerService.search(roomId, currentUser.userId(), q));
+    }
+
     @GetMapping("/rooms/{roomId}/messages")
     public ResponseEntity<List<ChatMessageResponse>> messages(
             @PathVariable Long roomId,
             @RequestParam(required = false) Long after,
+            // before 가 있으면 그 앞의 오래된 메시지 한 페이지 (이전 대화 더 보기). 읽은 위치·ETag 와 무관하다
+            @RequestParam(required = false) Long before,
             @AuthenticationPrincipal AuthenticatedUser currentUser,
             WebRequest request) {
+        if (before != null) {
+            return ResponseEntity.ok(messengerService.listOlderMessages(roomId, currentUser.userId(), before));
+        }
         MessageWindow window = messengerService.listMessages(roomId, currentUser.userId(), after);
         if (request.checkNotModified(window.etag())) {
             return null; // Spring 이 304 + ETag 헤더로 응답을 끝낸다
@@ -110,7 +122,7 @@ public class MessengerController {
             @PathVariable Long roomId,
             @Valid @RequestBody SendMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), currentUser.isAdmin(), request.content()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), currentUser.isAdmin(), request.content(), request.replyToId()));
     }
 
     // 파일 보내기(multipart). content 는 파일과 함께 적는 글로, 없어도 된다.

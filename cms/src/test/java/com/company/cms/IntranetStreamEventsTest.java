@@ -110,16 +110,17 @@ class IntranetStreamEventsTest {
     }
 
     @Test
-    void 읽은_위치가_앞으로_갈_때만_본인에게_알리고_새_메시지_없이_다시_조회하면_알리지_않는다() throws Exception {
+    void 읽은_위치가_앞으로_갈_때만_방_참여자_전원에게_알리고_새_메시지_없이_다시_조회하면_알리지_않는다() throws Exception {
         String aliceToken = login(alice);
         String bobToken = login(bob);
         long roomId = openDirect(aliceToken, bob.getId());
         send(bobToken, roomId, "회의 자료 올렸어요");
         events.clear();
 
+        // 본인의 다른 탭 배지와, 보낸 사람(bob) 화면의 읽음 표시 숫자를 맞추기 위해 방 참여자 전원에게 알린다
         mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + aliceToken))
                 .andExpect(status().isOk());
-        assertEquals(List.of(IntranetStreamEvent.chat(List.of(alice.getId()), roomId)), streamEvents());
+        assertEquals(List.of(IntranetStreamEvent.chat(List.of(alice.getId(), bob.getId()), roomId)), streamEvents());
 
         events.clear();
         mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + aliceToken))

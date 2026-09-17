@@ -14,12 +14,23 @@ import java.util.Optional;
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> {
 
     // 방의 최근 메시지(최신순). 처음 열 때 마지막 N개를 가져와 화면에서 뒤집어 보여준다
-    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender WHERE m.room.id = :roomId ORDER BY m.id DESC")
+    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender LEFT JOIN FETCH m.replyTo WHERE m.room.id = :roomId ORDER BY m.id DESC")
     List<ChatMessage> findLatest(@Param("roomId") Long roomId, Pageable pageable);
 
     // afterId 뒤에 온 메시지(오래된 순). 열어 둔 방을 주기적으로 갱신할 때
-    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender WHERE m.room.id = :roomId AND m.id > :afterId ORDER BY m.id ASC")
+    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender LEFT JOIN FETCH m.replyTo WHERE m.room.id = :roomId AND m.id > :afterId ORDER BY m.id ASC")
     List<ChatMessage> findAfter(@Param("roomId") Long roomId, @Param("afterId") Long afterId, Pageable pageable);
+
+    // beforeId 앞의 오래된 메시지(최신 순). 방을 위로 올려 이전 대화를 더 볼 때
+    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender LEFT JOIN FETCH m.replyTo WHERE m.room.id = :roomId AND m.id < :beforeId ORDER BY m.id DESC")
+    List<ChatMessage> findBefore(@Param("roomId") Long roomId, @Param("beforeId") Long beforeId, Pageable pageable);
+
+    // 방 안 검색: 본문에 단어가 들어간 메시지(최신 순). 삭제된 것과 공지 알림 카드는 뺀다.
+    // 패턴 문자(%, _, !)는 서비스가 ! 로 이스케이프해서 넘긴다
+    @Query("SELECT m FROM ChatMessage m LEFT JOIN FETCH m.sender LEFT JOIN FETCH m.replyTo "
+            + "WHERE m.room.id = :roomId AND m.deletedAt IS NULL AND m.noticePostId IS NULL "
+            + "AND LOWER(m.content) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '!' ORDER BY m.id DESC")
+    List<ChatMessage> search(@Param("roomId") Long roomId, @Param("pattern") String pattern, Pageable pageable);
 
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 

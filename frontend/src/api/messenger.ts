@@ -61,6 +61,17 @@ export interface ChatMessage {
   editedAt: string | null;
   // 소프트 삭제된 메시지. 본문 대신 "삭제된 메시지입니다" 를 그리고 메뉴·첨부가 없다
   deleted: boolean;
+  // 답장이면 원본의 요약 (원본이 지워졌으면 null). 말풍선 위에 인용으로 그린다
+  replyTo: ReplyPreview | null;
+  // 이 메시지를 아직 읽지 않은 다른 참여자 수. 내 메시지 옆에 숫자로 보이고, 모두 읽으면 사라진다
+  unreadBy: number;
+}
+
+export interface ReplyPreview {
+  id: number;
+  senderName: string;
+  content: string;
+  deleted: boolean;
 }
 
 export function isImageAttachment(attachment: ChatAttachment): boolean {
@@ -124,6 +135,14 @@ export async function fetchMessages(roomId: number): Promise<ChatMessage[] | nul
   return result.body;
 }
 
+// 한 번에 받는 이전 메시지 수 (서버의 INITIAL_MESSAGES 와 같다). 이보다 적게 오면 더 오래된 메시지가 없다
+export const OLDER_PAGE = 50;
+
+// beforeId 앞의 오래된 메시지 한 페이지(오래된 순). 방을 위로 올려 이전 대화를 더 볼 때. 읽은 위치는 건드리지 않는다
+export function fetchOlderMessages(roomId: number, beforeId: number): Promise<ChatMessage[]> {
+  return apiJson<ChatMessage[]>(`/intranet/chat/rooms/${roomId}/messages?before=${beforeId}`);
+}
+
 // 내가 보낸 메시지 고치기 / 지우기. 서버가 바뀐 메시지를 돌려준다 (삭제는 deleted=true 인 자리표시 메시지)
 export function editMessage(messageId: number, content: string): Promise<ChatMessage> {
   return apiJson<ChatMessage>(`/intranet/chat/messages/${messageId}`, { method: "PATCH", body: JSON.stringify({ content }) });
@@ -133,8 +152,14 @@ export function deleteMessage(messageId: number): Promise<ChatMessage> {
   return apiJson<ChatMessage>(`/intranet/chat/messages/${messageId}`, { method: "DELETE" });
 }
 
-export function sendMessage(roomId: number, content: string): Promise<ChatMessage> {
-  return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ content }) });
+// replyToId 를 주면 그 메시지에 대한 답장으로 보낸다
+export function sendMessage(roomId: number, content: string, replyToId: number | null = null): Promise<ChatMessage> {
+  return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/messages`, { method: "POST", body: JSON.stringify({ content, replyToId }) });
+}
+
+// 방 안 검색: 본문에 단어가 든 메시지 (최신 순, 최대 50건). 삭제된 것과 공지 카드는 빠진다
+export function searchMessages(roomId: number, query: string): Promise<ChatMessage[]> {
+  return apiJson<ChatMessage[]>(`/intranet/chat/rooms/${roomId}/messages/search?q=${encodeURIComponent(query)}`);
 }
 
 // 파일을 붙여 보낸다. content 는 함께 적는 글로, 비워도 된다.
@@ -160,8 +185,23 @@ export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[])
 export function sameMessages(a: ChatMessage[], b: ChatMessage[]): boolean {
   return (
     a.length === b.length &&
-    a.every((m, i) => m.id === b[i].id && m.content === b[i].content && m.noticeSummary === b[i].noticeSummary && m.editedAt === b[i].editedAt && m.deleted === b[i].deleted)
+    a.every(
+      (m, i) =>
+        m.id === b[i].id &&
+        m.content === b[i].content &&
+        m.noticeSummary === b[i].noticeSummary &&
+        m.editedAt === b[i].editedAt &&
+        m.deleted === b[i].deleted &&
+        // 상대가 읽어 숫자가 사라지거나, 답장 원본이 지워지면 다시 그려야 한다
+        m.unreadBy === b[i].unreadBy &&
+        sameReply(m.replyTo, b[i].replyTo),
+    )
   );
+}
+
+function sameReply(a: ReplyPreview | null, b: ReplyPreview | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.id === b.id && a.content === b.content && a.deleted === b.deleted;
 }
 
 // 방 목록도 같은 이유로 바뀐 게 없으면 기존 배열을 유지한다

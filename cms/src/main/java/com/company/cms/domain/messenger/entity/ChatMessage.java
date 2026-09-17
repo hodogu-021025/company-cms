@@ -69,6 +69,11 @@ public class ChatMessage extends BaseTimeEntity {
     @Column(name = "attachment_content_type", length = 100)
     private String attachmentContentType;
 
+    // 답장이면 원본 메시지. 원본이 지워지면 null 이 된다 (답장 자체는 남는다)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reply_to_id")
+    private ChatMessage replyTo;
+
     // 보낸 사람이 마지막으로 고친 시각 (안 고쳤으면 null)
     @Column(name = "edited_at")
     private LocalDateTime editedAt;
@@ -81,6 +86,11 @@ public class ChatMessage extends BaseTimeEntity {
         this.sender = sender;
         this.senderName = sender.getFullName();
         this.content = content;
+    }
+
+    // 어떤 메시지에 대한 답인지 표시한다. 같은 방의 메시지여야 한다 (서비스가 확인한다)
+    public void replyTo(ChatMessage original) {
+        this.replyTo = original;
     }
 
     // 공지 게시 알림. 본문에도 제목을 넣어 방 목록 미리보기에서 바로 보이게 한다

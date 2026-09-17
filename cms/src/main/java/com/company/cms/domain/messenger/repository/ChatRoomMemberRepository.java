@@ -34,14 +34,21 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     // DB 가 원격이라 왕복 한 번이 100ms 를 넘으므로, 방 수와 무관하게 왕복 한 번으로 끝내는 것이 요점이다.
     String ROOM_ROWS = """
         SELECT new com.company.cms.domain.messenger.dto.RoomRow(r, ou, lm,
-            (SELECT COUNT(c) FROM ChatMessage c WHERE c.room = r AND c.id > COALESCE(cm.lastReadMessageId, 0) AND c.deletedAt IS NULL),
-            (SELECT COUNT(n) FROM ChatMessage n WHERE n.room = r AND n.id > COALESCE(cm.lastReadMessageId, 0) AND n.noticePostId IS NOT NULL AND n.deletedAt IS NULL),
+            COALESCE(u.total, 0L), COALESCE(u.notices, 0L),
             cm.pinnedAt)
         FROM ChatRoomMember cm
         JOIN cm.room r
         LEFT JOIN ChatRoomMember om ON om.room = r AND om.id.userId <> :userId AND r.type = com.company.cms.domain.messenger.entity.ChatRoomType.DIRECT
         LEFT JOIN om.user ou
         LEFT JOIN ChatMessage lm ON lm.room = r AND lm.id = (SELECT MAX(c2.id) FROM ChatMessage c2 WHERE c2.room = r)
+        LEFT JOIN (
+            SELECT c.room.id AS roomId,
+                   COUNT(c) AS total,
+                   SUM(CASE WHEN c.noticePostId IS NOT NULL THEN 1L ELSE 0L END) AS notices
+            FROM ChatMessage c JOIN ChatRoomMember mine ON mine.room = c.room AND mine.id.userId = :userId
+            WHERE c.id > COALESCE(mine.lastReadMessageId, 0) AND c.deletedAt IS NULL
+            GROUP BY c.room.id
+        ) u ON u.roomId = r.id
         WHERE cm.id.userId = :userId
         """;
 
@@ -60,6 +67,10 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     // 방 참여자 id (실시간 신호를 받을 사람). 쿼리 한 번
     @Query("SELECT m.id.userId FROM ChatRoomMember m WHERE m.id.roomId = :roomId")
     List<Long> findUserIdsByRoomId(@Param("roomId") Long roomId);
+
+    // 방 참여자마다 어디까지 읽었는지 (읽음 표시: 내 메시지를 아직 안 읽은 사람 수를 세는 데 쓴다)
+    @Query("SELECT new com.company.cms.domain.messenger.dto.ReadMark(m.id.userId, m.lastReadMessageId) FROM ChatRoomMember m WHERE m.id.roomId = :roomId")
+    List<com.company.cms.domain.messenger.dto.ReadMark> findReadMarks(@Param("roomId") Long roomId);
 
     @Query(ROOM_ROWS)
     List<RoomRow> findRoomRows(@Param("userId") Long userId);

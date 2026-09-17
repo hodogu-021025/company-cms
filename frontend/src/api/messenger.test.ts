@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canEditMessage, formatPresence, matchesName, reconcileMessages, sortChatUsers, type ChatMessage, type ChatUser } from "./messenger";
 
-const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null, attachment: null, editedAt: null, deleted: false });
+const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 });
 
 describe("reconcileMessages", () => {
   it("최근 창 안의 메시지는 서버 것으로 바꿔 수정·삭제를 반영하고, 창보다 오래된 것은 남긴다", () => {
@@ -27,6 +27,11 @@ describe("reconcileMessages", () => {
     // 본문은 같아도 수정 시각·삭제 여부가 바뀌면 새 배열이다 ("수정됨" 표시, 삭제 문구가 갱신되게)
     expect(reconcileMessages(current, [msg(1), { ...msg(2), editedAt: "2026-09-14T10:00:00" }])).not.toBe(current);
     expect(reconcileMessages(current, [msg(1), { ...msg(2), deleted: true }])).not.toBe(current);
+    // 상대가 읽어 안 읽은 수가 바뀌거나, 답장 원본이 지워지면 새 배열이다 (읽음 표시·인용이 갱신되게)
+    expect(reconcileMessages(current, [msg(1), { ...msg(2), unreadBy: 1 }])).not.toBe(current);
+    const replied = [msg(1), { ...msg(2), replyTo: { id: 1, senderName: "박팀장", content: "m1", deleted: false } }];
+    expect(reconcileMessages(replied, [msg(1), { ...msg(2), replyTo: { id: 1, senderName: "박팀장", content: "m1", deleted: false } }])).toBe(replied);
+    expect(reconcileMessages(replied, [msg(1), { ...msg(2), replyTo: { id: 1, senderName: "박팀장", content: "삭제된 메시지입니다", deleted: true } }])).not.toBe(replied);
     const empty: ChatMessage[] = [];
     expect(reconcileMessages(empty, [])).toBe(empty);
   });

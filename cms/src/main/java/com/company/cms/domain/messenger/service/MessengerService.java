@@ -4,6 +4,7 @@ import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.domain.messenger.dto.ChatAttachmentDownload;
 import com.company.cms.domain.messenger.dto.ChatMessageResponse;
+import com.company.cms.domain.messenger.dto.ReadMark;
 import com.company.cms.domain.messenger.dto.ChatRoomSummary;
 import com.company.cms.domain.messenger.dto.ChatUserResponse;
 import com.company.cms.domain.messenger.dto.MessageWindow;
@@ -65,6 +66,8 @@ public class MessengerService {
 
     private static final int INITIAL_MESSAGES = 50;
     private static final int POLL_MESSAGES = 200;
+    // 방 안 검색 결과 상한
+    private static final int SEARCH_LIMIT = 50;
     private static final Set<String> STAFF_ROLES = Set.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
     // 이 시간 안에 채팅을 폴링한 사람을 온라인으로 본다 (버튼 배지 폴링 4초, 목록 폴링 5초)
     private static final Duration ONLINE_WINDOW = Duration.ofMinutes(2);
@@ -229,6 +232,43 @@ public class MessengerService {
                 .toList();
     }
 
+    // beforeId 앞의 오래된 메시지 50개(오래된 순). 이전 대화를 더 볼 때 쓰며, 읽은 위치는 건드리지 않는다
+    // (이미 읽은 과거를 보는 것이므로). 쿼리: 참여 확인(1) + 메시지(1)
+    public List<ChatMessageResponse> listOlderMessages(Long roomId, Long userId, Long beforeId) {
+        requireMembership(roomId, userId);
+        List<ChatMessage> messages = new ArrayList<>(messageRepository.findBefore(roomId, beforeId, PageRequest.of(0, INITIAL_MESSAGES)));
+        messages.sort(Comparator.comparing(ChatMessage::getId));
+        return withReadReceipts(messages, roomId, userId);
+    }
+
+    // 각 메시지를 아직 읽지 않은 다른 참여자 수를 붙인다. 참여자 읽은 위치는 방마다 한 문장으로 읽는다
+    private List<ChatMessageResponse> withReadReceipts(List<ChatMessage> messages, Long roomId, Long viewerId) {
+        if (messages.isEmpty()) return List.of();
+        List<ReadMark> marks = memberRepository.findReadMarks(roomId);
+        return messages.stream().map(message -> ChatMessageResponse.from(message, viewerId, unreadBy(message, marks))).toList();
+    }
+
+    private static int unreadBy(ChatMessage message, List<ReadMark> marks) {
+        Long senderId = message.senderIdOrNull();
+        int count = 0;
+        for (ReadMark mark : marks) {
+            if (mark.userId().equals(senderId)) continue;
+            if (mark.hasNotRead(message.getId())) count++;
+        }
+        return count;
+    }
+
+    // 방 안 검색. 단어가 든 메시지를 최신 순으로 최대 SEARCH_LIMIT 건. 삭제된 것과 공지 카드는 빠진다
+    public List<ChatMessageResponse> search(Long roomId, Long userId, String query) {
+        requireMembership(roomId, userId);
+        String q = query == null ? "" : query.strip();
+        if (q.isEmpty()) return List.of();
+        String pattern = q.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return messageRepository.search(roomId, pattern, PageRequest.of(0, SEARCH_LIMIT)).stream()
+                .map(message -> ChatMessageResponse.from(message, userId))
+                .toList();
+    }
+
     // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 함께 갱신한다.
     // 쿼리: 참여 확인(1) + 메시지(1) + 읽은 위치가 바뀌었을 때만 UPDATE(1).
     // STAR Bot 방에서 읽은 위치가 앞으로 움직였을 때만 알림 카드의 휴가 알림 읽음 UPDATE(1) 가 붙는다 (폴링에 새 메시지가 없으면 붙지 않는다).
@@ -249,14 +289,19 @@ public class MessengerService {
             // 새 메시지가 없어도 "여기까지 봤다"는 위치는 유지된다
             membership.markReadUpTo(afterId);
         }
+        // 읽음 표시: 참여자들의 읽은 위치를 한 문장으로 읽는다. 내 읽은 위치는 방금 옮겼으므로 그 값으로 바꿔 넣는다
+        // (아직 flush 전이라 조회 결과에는 옛 값이 실려 있을 수 있다). ETag 에도 넣어, 상대가 읽으면 창이 다시 내려간다
+        List<ReadMark> marks = messages.isEmpty() ? List.of() : memberRepository.findReadMarks(roomId).stream()
+                .map(mark -> mark.userId().equals(userId) ? new ReadMark(userId, membership.getLastReadMessageId()) : mark)
+                .toList();
         MessageWindow window = new MessageWindow(
-                messages.stream().map(message -> ChatMessageResponse.from(message, userId)).toList(),
-                etagOf(messages, userId));
+                messages.stream().map(message -> ChatMessageResponse.from(message, userId, unreadBy(message, marks))).toList(),
+                etagOf(messages, userId, marks));
         // 응답을 다 만든 뒤에 알린다 (리스너의 UPDATE 가 지연 로딩 중인 메시지에 영향을 주지 않게).
         // 읽은 위치가 실제로 움직였을 때만: 무조건 보내면 "신호 → 재조회 → 읽음 갱신 → 신호"가 되풀이된다
         if (!Objects.equals(readBefore, membership.getLastReadMessageId())) {
-            // 같은 사람의 다른 탭 배지를 맞춘다
-            eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId), roomId));
+            // 같은 사람의 다른 탭 배지와, 보낸 사람 화면의 읽음 표시를 맞춘다 (방 참여자 전원에게)
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(marks.stream().map(ReadMark::userId).toList(), roomId));
             if (isBotRoom(membership.getRoom())) {
                 eventPublisher.publishEvent(new BotRoomReadEvent(userId));
             }
@@ -264,10 +309,14 @@ public class MessengerService {
         return window;
     }
 
-    private static String etagOf(List<ChatMessage> messages, Long viewerId) {
+    private static String etagOf(List<ChatMessage> messages, Long viewerId, List<ReadMark> marks) {
         StringBuilder sb = new StringBuilder().append(viewerId).append(';');
         for (ChatMessage m : messages) {
             sb.append(m.getId()).append(':').append(m.getUpdatedAt()).append(';');
+        }
+        // 누가 어디까지 읽었는지가 바뀌면 읽음 표시가 달라지므로 ETag 도 달라져야 한다
+        for (ReadMark mark : marks) {
+            sb.append('r').append(mark.userId()).append(':').append(mark.lastReadMessageId()).append(';');
         }
         return DigestUtils.md5DigestAsHex(sb.toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -319,6 +368,11 @@ public class MessengerService {
     }
 
     public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content) {
+        return send(roomId, userId, admin, content, null);
+    }
+
+    // replyToId 가 있으면 그 메시지에 대한 답장으로 보낸다. 원본은 같은 방의 살아 있는 메시지여야 한다
+    public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content, Long replyToId) {
         ChatRoomMember membership = requireMembership(roomId, userId);
         // 전체(공지) 방은 관리자만 글을 쓴다. 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
         if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
@@ -328,7 +382,17 @@ public class MessengerService {
             throw new AccessDeniedException("STAR Bot 알림 방에는 글을 쓸 수 없습니다.");
         }
         // 참여 기록에 사용자가 함께 실려 오므로 보낸 사람을 다시 읽지 않는다
-        ChatMessage message = messageRepository.save(new ChatMessage(membership.getRoom(), membership.getUser(), content.strip()));
+        ChatMessage message = new ChatMessage(membership.getRoom(), membership.getUser(), content.strip());
+        if (replyToId != null) {
+            ChatMessage original = messageRepository.findById(replyToId)
+                    .filter(m -> m.getRoom().getId().equals(roomId))
+                    .orElseThrow(() -> new IllegalArgumentException("답장할 메시지를 찾을 수 없습니다."));
+            if (original.isDeleted()) {
+                throw new IllegalArgumentException("삭제된 메시지에는 답장할 수 없습니다.");
+            }
+            message.replyTo(original);
+        }
+        message = messageRepository.save(message);
         membership.markReadUpTo(message.getId());
         publishRoomChanged(membership.getRoom());
         return ChatMessageResponse.from(message, userId);

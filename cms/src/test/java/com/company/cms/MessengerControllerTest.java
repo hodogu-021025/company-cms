@@ -358,6 +358,164 @@ class MessengerControllerTest {
                 .andExpect(jsonPath("$[?(@.id == %d)].pinned".formatted(roomId)).value(false));
     }
 
+    @Test
+    void before_로_이전_메시지_한_페이지를_받고_읽은_위치는_움직이지_않는다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        // 52건을 보내면 첫 창(50건)에 앞의 2건이 들어오지 않는다
+        long firstId = -1;
+        for (int i = 1; i <= 52; i++) {
+            MvcResult sent = mockMvc.perform(post("/api/intranet/chat/rooms/" + roomId + "/messages")
+                            .header("Authorization", "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"content\": \"메시지 " + i + "\"}"))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            long id = objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+            if (firstId < 0) firstId = id;
+        }
+
+        // B 가 방을 열면 최근 50건. 그 창의 첫 메시지 앞(before)을 물으면 남은 2건이 오래된 순으로 온다
+        MvcResult window = mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(50))
+                .andReturn();
+        long oldestInWindow = objectMapper.readTree(window.getResponse().getContentAsString()).get(0).get("id").asLong();
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").param("before", String.valueOf(oldestInWindow))
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(firstId))
+                .andExpect(jsonPath("$[0].content").value("메시지 1"))
+                .andExpect(jsonPath("$[1].content").value("메시지 2"));
+        // 그보다 앞은 없다
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").param("before", String.valueOf(firstId))
+                        .header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        // 이전 메시지를 본 것은 읽은 위치를 바꾸지 않는다: 창을 연 뒤라 안읽음은 이미 0이고, 방에 없는 사람은 403
+        mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$.messages").value(0));
+        mockMvc.perform(get("/api/intranet/chat/rooms/" + roomId + "/messages").param("before", String.valueOf(oldestInWindow))
+                        .header("Authorization", "Bearer " + login(member.getUsername())))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void 답장은_원본_요약을_함께_내려주고_다른_방이나_삭제된_메시지에는_답장할_수_없다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        String messagesPath = "/api/intranet/chat/rooms/" + roomId + "/messages";
+        long originalId = sendAndGetId(messagesPath, tokenA, "{\"content\": \"오늘 회의 자료 준비됐나요?\"}");
+
+        // B 가 A 의 메시지에 답장하면 응답과 창 모두에 원본 요약(보낸 사람·본문)이 붙는다
+        mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"네, 방금 올렸습니다\", \"replyToId\": " + originalId + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.replyTo.id").value(originalId))
+                .andExpect(jsonPath("$.replyTo.senderName").value(employeeA.getFullName()))
+                .andExpect(jsonPath("$.replyTo.content").value("오늘 회의 자료 준비됐나요?"))
+                .andExpect(jsonPath("$.replyTo.deleted").value(false));
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].replyTo").isEmpty())
+                .andExpect(jsonPath("$[1].replyTo.id").value(originalId));
+
+        // 다른 방의 메시지에는 답장할 수 없다 (그 방의 사람이 아니면 원본 내용을 알 수 없어야 한다)
+        long otherRoomId = openDirect(tokenA, admin.getId());
+        long otherRoomMessageId = sendAndGetId("/api/intranet/chat/rooms/" + otherRoomId + "/messages", tokenA, "{\"content\": \"관리자와의 대화\"}");
+        mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"엿보기\", \"replyToId\": " + otherRoomMessageId + "}"))
+                .andExpect(status().isBadRequest());
+
+        // 원본이 지워지면 답장은 남고 요약만 삭제 표시가 된다. 지워진 메시지에 새로 답장할 수는 없다
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + originalId).header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$[1].replyTo.deleted").value(true))
+                .andExpect(jsonPath("$[1].replyTo.content").value("삭제된 메시지입니다"));
+        mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + tokenB)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"늦은 답장\", \"replyToId\": " + originalId + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 내_메시지의_안_읽은_수는_상대가_방을_열면_0이_되고_그때_ETag_도_바뀐다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        String messagesPath = "/api/intranet/chat/rooms/" + roomId + "/messages";
+        long messageId = sendAndGetId(messagesPath, tokenA, "{\"content\": \"점심 같이 드실래요?\"}");
+
+        // 보낸 사람 창: 상대가 아직 안 읽었으니 1. 같은 ETag 로 다시 물으면 304
+        MvcResult mine = mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].unreadBy".formatted(messageId)).value(1))
+                .andReturn();
+        String etag = mine.getResponse().getHeader("ETag");
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenA).header("If-None-Match", etag))
+                .andExpect(status().isNotModified());
+
+        // 상대가 방을 열어 읽으면, 보낸 사람의 옛 ETag 는 더 이상 맞지 않고 새 창에서 숫자가 사라진다.
+        // 상대 화면에서는 남의 메시지라 처음부터 0 이다 (숫자는 내 메시지 옆에만 보인다)
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].unreadBy".formatted(messageId)).value(0));
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenA).header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].unreadBy".formatted(messageId)).value(0));
+    }
+
+    @Test
+    void 방_안_검색은_단어가_든_메시지만_대소문자_없이_찾고_와일드카드는_글자_그대로_본다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        String messagesPath = "/api/intranet/chat/rooms/" + roomId + "/messages";
+        sendAndGetId(messagesPath, tokenA, "{\"content\": \"내일 Meeting 자료 부탁해요\"}");
+        sendAndGetId(messagesPath, tokenB, "{\"content\": \"진행률 100% 달성\"}");
+        long deletedId = sendAndGetId(messagesPath, tokenB, "{\"content\": \"meeting 취소됐어요\"}");
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + deletedId).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk());
+
+        // 대소문자 없이 찾고, 지워진 메시지는 빠진다
+        mockMvc.perform(get(messagesPath + "/search").param("q", "MEETING").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].content").value("내일 Meeting 자료 부탁해요"))
+                .andExpect(jsonPath("$[0].mine").value(true));
+        // % 와 _ 는 와일드카드가 아니라 글자로 찾는다
+        mockMvc.perform(get(messagesPath + "/search").param("q", "100%").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].content").value("진행률 100% 달성"));
+        mockMvc.perform(get(messagesPath + "/search").param("q", "1_0").header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$.length()").value(0));
+        // 빈 검색어는 빈 결과, 방에 없는 사람은 403
+        mockMvc.perform(get(messagesPath + "/search").param("q", "   ").header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(messagesPath + "/search").param("q", "meeting").header("Authorization", "Bearer " + login(member.getUsername())))
+                .andExpect(status().isForbidden());
+    }
+
+    private long sendAndGetId(String messagesPath, String token, String json) throws Exception {
+        MvcResult sent = mockMvc.perform(post(messagesPath)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+    }
+
     private long openDirect(String token, Long otherId) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/intranet/chat/rooms/direct")
                         .header("Authorization", "Bearer " + token)

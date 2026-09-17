@@ -17,7 +17,9 @@ const api = vi.hoisted(() => ({
   openDirectRoom: vi.fn(),
   fetchChatUsers: vi.fn(),
   fetchMessages: vi.fn(),
+  fetchOlderMessages: vi.fn(),
   sendMessage: vi.fn(),
+  searchMessages: vi.fn(),
   editMessage: vi.fn(),
   deleteMessage: vi.fn(),
   sendAttachment: vi.fn(),
@@ -50,7 +52,7 @@ const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", other
 const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0, pinned: false, bot: false };
 
 function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
-  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary, attachment: null, editedAt: null, deleted: false };
+  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
@@ -67,7 +69,7 @@ describe("IntranetChatPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetChatCaches();
-    api.fetchRooms.mockResolvedValue([company, direct]);
+    api.fetchRooms.mockResolvedValue([company, direct, { ...direct, id: 4, name: "최과장", otherUserId: 9, lastMessage: "📎 자료.pdf", lastMessageAt: "2026-09-12T08:00:00" }]);
     api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false)]);
     api.sendMessage.mockImplementation((_roomId: number, content: string) => Promise.resolve(message(11, content, true)));
     api.fetchChatUsers.mockResolvedValue([
@@ -85,8 +87,46 @@ describe("IntranetChatPanel", () => {
     expect(await screen.findByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "김직원 대화방 열기" })).toBeInTheDocument();
     expect(screen.getByText("박팀장: 회의 10시")).toBeInTheDocument();
+    // 파일만 보낸 방의 미리보기는 "📎" 이모티콘 대신 클립 아이콘 + 파일 이름
+    expect(screen.queryByText(/📎/)).toBeNull();
+    expect(screen.getByText("자료.pdf")).toBeInTheDocument();
     expect(screen.getByText("아직 대화가 없습니다")).toBeInTheDocument();
     expect(onUnread).toHaveBeenCalledWith({ messages: 2, notices: 1 });
+  });
+
+  it("방을 맨 위로 올리면 이전 메시지 한 페이지를 앞에 붙이고, 한 페이지보다 적게 오면 더 받지 않는다", async () => {
+    // 첫 창이 꽉 찼을 때(50건)만 더 오래된 것이 있을 수 있다
+    const window50 = Array.from({ length: 50 }, (_, i) => message(101 + i, `메시지 ${101 + i}`, false));
+    api.fetchMessages.mockResolvedValue(window50);
+    // 응답을 붙잡아 두고, 받는 동안 목록 위에 공통 로딩 이미지가 보이는지 본다
+    let resolveOlder: (value: ChatMessage[]) => void = () => {};
+    api.fetchOlderMessages.mockReturnValueOnce(new Promise<ChatMessage[]>((resolve) => (resolveOlder = resolve))).mockResolvedValue([]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    const list = (await screen.findByText("메시지 101")).closest("[aria-live]") as HTMLElement;
+
+    fireEvent.scroll(list, { target: { scrollTop: 0 } });
+
+    await waitFor(() => expect(api.fetchOlderMessages).toHaveBeenCalledWith(1, 101));
+    expect(within(list).getByRole("status", { name: "불러오는 중" })).toBeInTheDocument();
+    await act(async () => resolveOlder([message(60, "아주 오래된 이야기", false)]));
+    expect(within(list).queryByRole("status", { name: "불러오는 중" })).toBeNull();
+    expect(await screen.findByText("아주 오래된 이야기")).toBeInTheDocument();
+    // 한 페이지(50)보다 적게 왔으니 더 올려도 다시 묻지 않는다
+    fireEvent.scroll(list, { target: { scrollTop: 0 } });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(api.fetchOlderMessages).toHaveBeenCalledTimes(1);
+  });
+
+  it("첫 창이 한 페이지보다 작으면 이전 메시지를 묻지 않는다", async () => {
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    const list = (await screen.findByText("회의 10시")).closest("[aria-live]") as HTMLElement;
+
+    fireEvent.scroll(list, { target: { scrollTop: 0 } });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    expect(api.fetchOlderMessages).not.toHaveBeenCalled();
   });
 
   it("다시 열면 지난번 목록·메시지를 먼저 그리고 서버 값으로 바꾼다 (로딩 아이콘 없이)", async () => {
@@ -128,7 +168,7 @@ describe("IntranetChatPanel", () => {
     expect(screen.getByRole("button", { name: "보내기" })).toBeDisabled();
     await userEvent.type(input, "네 알겠습니다");
     await userEvent.click(screen.getByRole("button", { name: "보내기" }));
-    expect(api.sendMessage).toHaveBeenCalledWith(1, "네 알겠습니다");
+    expect(api.sendMessage).toHaveBeenCalledWith(1, "네 알겠습니다", null);
     expect(await screen.findByText("네 알겠습니다")).toBeInTheDocument();
     expect(input).toHaveValue("");
 
@@ -335,7 +375,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("⚙️ 설정에서 알림음을 끄면 브라우저에 저장된다", async () => {
+  it("설정에서 알림음을 끄면 브라우저에 저장된다", async () => {
     localStorage.removeItem("intranetChatSettings");
     renderPanel();
     await screen.findByRole("button", { name: "공지 대화방 열기" });
@@ -371,7 +411,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     localStorage.removeItem("intranetChatSettings");
   });
 
-  it("대화방을 우클릭해 상단 고정하면 서버에 저장되고 서버가 준 순서로 📌 와 함께 올라가며, 고정 해제로 되돌린다", async () => {
+  it("대화방을 우클릭해 상단 고정하면 서버에 저장되고 서버가 준 순서로 고정 표시와 함께 올라가며, 고정 해제로 되돌린다", async () => {
     const another: ChatRoomSummary = { ...direct, id: 4, name: "이대리", otherUserId: 8 };
     api.fetchRooms.mockResolvedValue([company, direct, another]);
     api.setRoomPinned.mockResolvedValue(undefined);
@@ -383,7 +423,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     // 이대리 방 우클릭 → 상단 고정. 서버가 고정을 반영한 순서로 목록을 돌려준다
     api.fetchRooms.mockResolvedValue([company, { ...another, pinned: true }, direct]);
     fireEvent.contextMenu(screen.getByRole("button", { name: "이대리 대화방 열기" }), { clientX: 100, clientY: 100 });
-    await userEvent.click(screen.getByRole("menuitem", { name: "📌 상단 고정" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "상단 고정" }));
     expect(api.setRoomPinned).toHaveBeenCalledWith(4, true);
     await waitFor(() => expect(namesOf()).toEqual(["공지 대화방 열기", "이대리 대화방 열기", "김직원 대화방 열기"]));
     const pinnedRow = screen.getByRole("button", { name: "이대리 대화방 열기" });
@@ -403,7 +443,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     expect(screen.queryByLabelText("상단 고정됨")).toBeNull();
   });
 
-  it("내 메시지는 ⋯ 메뉴로 고치고 지울 수 있고, 직원에게 남의 메시지 메뉴는 없다", async () => {
+  it("내 메시지는 ⋯ 메뉴로 고치고 지울 수 있고, 직원에게 남의 메시지 ⋯ 버튼은 없다", async () => {
     api.fetchMessages.mockResolvedValue([
       message(10, "회의 10시", false),
       { ...message(11, "네 알겠습니다", true), createdAt: new Date().toISOString() },
@@ -419,7 +459,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
 
     // 수정: 메뉴 → 본문 입력 → 저장. 서버가 준 메시지로 바뀌고 "수정됨" 이 붙는다
     await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 네 알겠습니다" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "✏️ 수정" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "수정" }));
     const box = screen.getByRole("textbox", { name: "메시지 수정" });
     expect(box).toHaveValue("네 알겠습니다");
     await userEvent.clear(box);
@@ -432,7 +472,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
 
     // 우클릭으로도 같은 메뉴가 열리고, 삭제는 확인을 거쳐 자리표시 문구로 바뀐다
     fireEvent.contextMenu(screen.getByText("네, 알겠습니다!"), { clientX: 50, clientY: 50 });
-    await userEvent.click(screen.getByRole("menuitem", { name: "🗑️ 삭제" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "삭제" }));
     expect(confirmSpy).toHaveBeenCalled();
     expect(api.deleteMessage).toHaveBeenCalledWith(11);
     expect(await screen.findByText("삭제된 메시지입니다")).toBeInTheDocument();
@@ -440,8 +480,8 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
 
     // 보낸 지 5분이 지난 메시지는 삭제만 할 수 있다
     await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 어제 보낸 글" }));
-    expect(screen.queryByRole("menuitem", { name: "✏️ 수정" })).toBeNull();
-    expect(screen.getByRole("menuitem", { name: "🗑️ 삭제" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "수정" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "삭제" })).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 
@@ -453,12 +493,106 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     await screen.findByText("회의 10시");
     await userEvent.click(screen.getByRole("button", { name: "메시지 메뉴 열기: 회의 10시" }));
-    expect(screen.queryByRole("menuitem", { name: "✏️ 수정" })).toBeNull();
-    await userEvent.click(screen.getByRole("menuitem", { name: "🗑️ 삭제" }));
+    expect(screen.queryByRole("menuitem", { name: "수정" })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "삭제" }));
     expect(confirmSpy.mock.calls[0][0]).toContain("박팀장 님이 보낸");
     expect(api.deleteMessage).toHaveBeenCalledWith(10);
     expect(await screen.findByText("삭제된 메시지입니다")).toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+
+  it("상대 메시지를 우클릭해 답장하면 입력창 위에 원본 요약이 뜨고, 보낸 답장은 원본 인용과 함께 그려진다", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), { ...message(11, "네 알겠습니다", true), createdAt: new Date().toISOString() }]);
+    api.sendMessage.mockImplementation((_roomId: number, content: string, replyToId: number | null) =>
+      Promise.resolve({ ...message(12, content, true), replyTo: replyToId === null ? null : { id: replyToId, senderName: "박팀장", content: "회의 10시", deleted: false } }),
+    );
+    renderPanel(undefined, false);
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("회의 10시");
+
+    // 내 메시지 메뉴에는 답장이 없다
+    fireEvent.contextMenu(screen.getByText("네 알겠습니다"), { clientX: 50, clientY: 50 });
+    expect(screen.queryByRole("menuitem", { name: "답장" })).toBeNull();
+    // 직원은 남의 메시지를 지울 수 없으니 답장만 보인다
+    fireEvent.contextMenu(screen.getByText("회의 10시"), { clientX: 50, clientY: 50 });
+    expect(screen.queryByRole("menuitem", { name: "삭제" })).toBeNull();
+    await userEvent.click(screen.getByRole("menuitem", { name: "답장" }));
+    expect(screen.getByText("박팀장에게 답장")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "메시지 입력" })).toHaveAttribute("placeholder", "답장 입력");
+
+    // × 로 접었다가 다시 고르고, 보내면 원본 id 가 함께 간다
+    await userEvent.click(screen.getByRole("button", { name: "답장 취소" }));
+    expect(screen.queryByText("박팀장에게 답장")).toBeNull();
+    fireEvent.contextMenu(screen.getByText("회의 10시"), { clientX: 50, clientY: 50 });
+    await userEvent.click(screen.getByRole("menuitem", { name: "답장" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "메시지 입력" }), "10시 5분에 갈게요{Enter}");
+    await waitFor(() => expect(api.sendMessage).toHaveBeenCalledWith(2, "10시 5분에 갈게요", 10));
+    expect(await screen.findByText("10시 5분에 갈게요")).toBeInTheDocument();
+    expect(screen.queryByText("박팀장에게 답장")).toBeNull();
+
+    // 말풍선 안의 원본 인용을 누르면 원본 줄로 옮겨 가 잠깐 밝힌다
+    await userEvent.click(screen.getByRole("button", { name: "답장 원본 보기: 회의 10시" }));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(document.querySelector('[data-message-id="10"]')).toHaveClass("is-highlighted");
+  });
+
+  it("답장 원본이 화면보다 오래됐으면 이전 페이지를 받아서 옮겨 간다", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const window50 = Array.from({ length: 50 }, (_, i) => message(101 + i, `메시지 ${101 + i}`, false));
+    window50[49] = { ...window50[49], replyTo: { id: 60, senderName: "박팀장", content: "아주 오래된 이야기", deleted: false } };
+    api.fetchMessages.mockResolvedValue(window50);
+    api.fetchOlderMessages.mockResolvedValue([message(60, "아주 오래된 이야기", false)]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    await screen.findByText("메시지 150");
+
+    await userEvent.click(screen.getByRole("button", { name: "답장 원본 보기: 아주 오래된 이야기" }));
+    await waitFor(() => expect(api.fetchOlderMessages).toHaveBeenCalledWith(1, 101));
+    await waitFor(() => expect(document.querySelector('[data-message-id="60"]')).toHaveClass("is-highlighted"));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it("내 메시지 옆에 아직 안 읽은 사람 수가 보이고, 상대가 읽으면 사라진다", async () => {
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), { ...message(11, "확인 부탁드려요", true), unreadBy: 1 }]);
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("확인 부탁드려요");
+    expect(screen.getByLabelText("안 읽음 1")).toHaveTextContent("1");
+
+    // 상대가 읽으면 서버가 이 방 신호를 보내고, 다시 받은 창에서 숫자가 빠진다
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), { ...message(11, "확인 부탁드려요", true), unreadBy: 0 }]);
+    emitChatChanged([2]);
+    await waitFor(() => expect(screen.queryByLabelText("안 읽음 1")).toBeNull());
+  });
+
+  it("돋보기로 단어를 찾으면 결과가 뜨고, 결과를 누르면 그 메시지로 옮겨 간다", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), message(12, "장소는 3층 회의실", false)]);
+    api.searchMessages.mockImplementation((_roomId: number, q: string) => Promise.resolve(q === "3층" ? [message(12, "장소는 3층 회의실", false)] : []));
+    renderPanel();
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("회의 10시");
+
+    await userEvent.click(screen.getByRole("button", { name: "대화 검색" }));
+    const box = screen.getByRole("textbox", { name: "메시지 검색어" });
+    await userEvent.type(box, "없는 말{Enter}");
+    expect(await screen.findByText("검색 결과가 없습니다.")).toBeInTheDocument();
+    expect(api.searchMessages).toHaveBeenCalledWith(2, "없는 말");
+
+    await userEvent.clear(box);
+    await userEvent.type(box, "3층{Enter}");
+    const result = await screen.findByRole("button", { name: "검색 결과로 이동: 장소는 3층 회의실" });
+    expect(screen.getByText("검색 결과 1건")).toBeInTheDocument();
+    // 찾은 단어는 밝혀 보인다
+    expect(within(result).getByText("3층").tagName).toBe("MARK");
+    await userEvent.click(result);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(screen.getByText("장소는 3층 회의실").closest(".chat-message-row")).toHaveClass("is-highlighted");
+
+    // × 로 닫으면 검색 줄이 사라진다
+    await userEvent.click(screen.getByRole("button", { name: "검색 닫기" }));
+    expect(screen.queryByRole("textbox", { name: "메시지 검색어" })).toBeNull();
   });
 
   it("폴링에서 바뀐 게 없다(304 → null)고 오면 화면을 그대로 둔다", async () => {
