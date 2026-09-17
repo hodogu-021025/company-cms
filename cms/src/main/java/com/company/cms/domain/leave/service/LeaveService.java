@@ -6,6 +6,7 @@ import com.company.cms.domain.leave.LeaveRules;
 import com.company.cms.domain.leave.dto.LeaveBalanceResponse;
 import com.company.cms.domain.leave.dto.LeaveRequestInput;
 import com.company.cms.domain.leave.dto.LeaveRequestResponse;
+import com.company.cms.domain.leave.dto.LeaveYearStats;
 import com.company.cms.domain.leave.entity.LeaveBalance;
 import com.company.cms.domain.leave.entity.LeaveBalanceId;
 import com.company.cms.domain.leave.entity.LeaveRequest;
@@ -56,18 +57,15 @@ public class LeaveService {
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
 
-    // 연차 잔여. 그 해 행이 없으면 기본 부여일수로 만든다
-    @Transactional
+    // 연차 잔여. 쿼리 2개: 잔여 행 + 그 해 집계. 그 해 행이 아직 없으면 기본 부여일수로 보여 주기만 하고 만들지는 않는다
+    // (조회가 쓰기 트랜잭션이 되지 않게). 행은 승인·취소로 연차를 실제로 쓰거나 돌려줄 때 balanceOf 가 만든다
     public LeaveBalanceResponse balance(Long userId, Integer year) {
         int y = year == null ? LocalDate.now(clock).getYear() : year;
-        LeaveBalance balance = balanceOf(userId, y);
-        LocalDate from = LocalDate.of(y, 1, 1);
-        LocalDate to = LocalDate.of(y, 12, 31);
-        BigDecimal pending = leaveRepository.sumPendingDays(userId, from, to, ANNUAL_TYPES);
-        long pendingCount = leaveRepository.countPending(userId, from, to);
-        long approvedCount = leaveRepository.countApproved(userId, from, to);
-        return new LeaveBalanceResponse(y, balance.getGranted(), balance.getUsed(), pending, pendingCount, approvedCount,
-                balance.getGranted().subtract(balance.getUsed()).subtract(pending));
+        LeaveBalance balance = balanceRepository.findById(new LeaveBalanceId(userId, y))
+                .orElseGet(() -> new LeaveBalance(userId, y, LeaveRules.DEFAULT_ANNUAL_DAYS));
+        LeaveYearStats stats = leaveRepository.yearStats(userId, LocalDate.of(y, 1, 1), LocalDate.of(y, 12, 31), ANNUAL_TYPES);
+        return new LeaveBalanceResponse(y, balance.getGranted(), balance.getUsed(), stats.pendingDays(), stats.pendingCount(), stats.approvedCount(),
+                balance.getGranted().subtract(balance.getUsed()).subtract(stats.pendingDays()));
     }
 
     public PageResponse<LeaveRequestResponse> myRequests(Long userId, int page) {

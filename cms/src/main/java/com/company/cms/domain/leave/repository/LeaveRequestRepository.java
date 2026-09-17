@@ -1,5 +1,6 @@
 package com.company.cms.domain.leave.repository;
 
+import com.company.cms.domain.leave.dto.LeaveYearStats;
 import com.company.cms.domain.leave.entity.LeaveRequest;
 import com.company.cms.domain.leave.entity.LeaveStatus;
 import com.company.cms.domain.leave.entity.LeaveStep;
@@ -9,7 +10,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -32,30 +32,18 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
     boolean existsOverlap(@Param("userId") Long userId, @Param("start") LocalDate start, @Param("end") LocalDate end,
                           @Param("activeStatuses") List<LeaveStatus> activeStatuses);
 
-    // 그 해에 아직 결정되지 않은(승인 대기) 연차 소진 일수 — 잔여에서 미리 뺀다
+    // 그 해의 집계를 한 번에: 승인 대기 중인 연차·반차 일수(잔여에서 미리 뺀다), 승인 대기 건수, 최종 승인 건수.
+    // 셋 다 같은 사람·같은 해의 행을 보므로 따로 세 번 세지 않는다. COUNT 는 NULL 을 세지 않아 조건에 안 맞는 행은 빠진다
     @Query("""
-        SELECT COALESCE(SUM(l.days), 0) FROM LeaveRequest l
-        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
-          AND l.type IN (:annualTypes) AND l.startDate >= :from AND l.startDate <= :to
+        SELECT new com.company.cms.domain.leave.dto.LeaveYearStats(
+            COALESCE(SUM(CASE WHEN l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING AND l.type IN (:annualTypes) THEN l.days END), 0),
+            COUNT(CASE WHEN l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING THEN 1 END),
+            COUNT(CASE WHEN l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED THEN 1 END))
+        FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.startDate >= :from AND l.startDate <= :to
         """)
-    BigDecimal sumPendingDays(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to,
-                              @Param("annualTypes") List<com.company.cms.domain.leave.entity.LeaveType> annualTypes);
-
-    // 그 해의 승인 대기 건수 (종류 무관) — 잔여 카드에 표시
-    @Query("""
-        SELECT COUNT(l) FROM LeaveRequest l
-        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
-          AND l.startDate >= :from AND l.startDate <= :to
-        """)
-    long countPending(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
-
-    // 그 해의 최종 승인 건수 (종류 무관)
-    @Query("""
-        SELECT COUNT(l) FROM LeaveRequest l
-        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
-          AND l.startDate >= :from AND l.startDate <= :to
-        """)
-    long countApproved(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+    LeaveYearStats yearStats(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                             @Param("annualTypes") List<com.company.cms.domain.leave.entity.LeaveType> annualTypes);
 
     // 팀장 차례인 신청 중 그 부서 사람 것 (오래된 순)
     @Query("""
