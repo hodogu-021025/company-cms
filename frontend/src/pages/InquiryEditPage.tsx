@@ -173,7 +173,7 @@ export function InquiryEditPage() {
                 opacity: submitting ? 0.7 : 1,
               }}
             >
-              {submitting ? "저장 중..." : "저장"}
+              {submitting ? <LogoLoader inline label="저장 중" /> : "저장"}
             </button>
           </form>
         )}

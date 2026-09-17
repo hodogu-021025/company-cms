@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { inputStyle, labelStyle } from "../styles/shared";
 import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
@@ -350,7 +351,7 @@ export function SignupPage() {
                       opacity: !EMAIL_PATTERN.test(email.trim()) || sendingCode || (codeSent && resendSecondsLeft > 0) ? 0.5 : 1,
                     }}
                   >
-                    {sendingCode ? "발송 중..." : codeSent ? (resendSecondsLeft > 0 ? `재발송 ${resendSecondsLeft}초` : "재발송") : "인증코드 발송"}
+                    {sendingCode ? <LogoLoader inline label="발송 중" /> : codeSent ? (resendSecondsLeft > 0 ? `재발송 ${resendSecondsLeft}초` : "재발송") : "인증코드 발송"}
                   </button>
                 )}
               </div>
@@ -391,7 +392,7 @@ export function SignupPage() {
                       disabled={code.length !== 6 || verifying || codeExpired}
                       style={{ ...verifyButtonStyle, opacity: code.length !== 6 || verifying || codeExpired ? 0.5 : 1 }}
                     >
-                      {verifying ? "확인 중..." : "확인"}
+                      {verifying ? <LogoLoader inline label="확인 중" /> : "확인"}
                     </button>
                   </div>
                 </div>
@@ -422,7 +423,7 @@ export function SignupPage() {
                 opacity: submitting ? 0.7 : 1,
               }}
             >
-              {submitting ? "가입 중..." : "회원가입"}
+              {submitting ? <LogoLoader inline label="가입 중" /> : "회원가입"}
             </button>
           </form>
 

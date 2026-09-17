@@ -135,7 +135,7 @@ export function InquiryDetailPage() {
                       cursor: deleting ? "default" : "pointer",
                     }}
                   >
-                    {deleting ? "삭제 중..." : "삭제"}
+                    {deleting ? <LogoLoader inline label="삭제 중" /> : "삭제"}
                   </button>
                 )}
               </div>
@@ -228,7 +228,7 @@ export function InquiryDetailPage() {
                         opacity: submittingAnswer ? 0.7 : 1,
                       }}
                     >
-                      {submittingAnswer ? "등록 중..." : "답변 등록"}
+                      {submittingAnswer ? <LogoLoader inline label="등록 중" /> : "답변 등록"}
                     </button>
                   </form>
                 )}

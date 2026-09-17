@@ -344,7 +344,7 @@ function RuleForm({ state, onSaved, onCancel }: { state: FormState; onSaved: () 
           취소
         </button>
         <button type="submit" disabled={submitting} style={primaryButton}>
-          {submitting ? "저장 중…" : "저장"}
+          {submitting ? <LogoLoader inline label="저장 중" /> : "저장"}
         </button>
       </div>
     </form>

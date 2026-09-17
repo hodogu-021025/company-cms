@@ -2,6 +2,7 @@ import { useState, type FocusEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { inputStyle, labelStyle } from "../styles/shared";
 import { useTheme } from "../theme/ThemeContext";
 import logoIcon from "../image/company_logo.webp";
@@ -71,7 +72,7 @@ export function FindIdPage() {
             </div>
             {error && <p style={{ color: "var(--color-danger)", fontSize: 13, margin: "8px 0 0" }}>{error}</p>}
             <button type="submit" disabled={submitting || email.trim() === ""} style={{ ...primaryButtonStyle, opacity: submitting || email.trim() === "" ? 0.6 : 1 }}>
-              {submitting ? "보내는 중..." : "아이디 보내기"}
+              {submitting ? <LogoLoader inline label="보내는 중" /> : "아이디 보내기"}
             </button>
           </form>
         )}

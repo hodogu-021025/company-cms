@@ -204,7 +204,7 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
                   취소
                 </button>
                 <button type="submit" disabled={withdrawBusy || !withdrawPassword} style={{ ...dangerButtonStyle, opacity: withdrawBusy || !withdrawPassword ? 0.6 : 1 }}>
-                  {withdrawBusy ? "탈퇴 중..." : "탈퇴하기"}
+                  {withdrawBusy ? <LogoLoader inline label="탈퇴 중" /> : "탈퇴하기"}
                 </button>
               </div>
               {withdrawError && <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-danger)" }}>{withdrawError}</p>}
@@ -232,7 +232,7 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
               취소
             </button>
             <button type="submit" disabled={saving} style={{ ...primaryButtonStyle, opacity: saving ? 0.7 : 1 }}>
-              {saving ? "저장 중..." : "저장"}
+              {saving ? <LogoLoader inline label="저장 중" /> : "저장"}
             </button>
           </div>
         </form>
@@ -303,7 +303,7 @@ function PasswordCard({ onChanged }: { onChanged: () => Promise<void> }) {
               취소
             </button>
             <button type="submit" disabled={submitting} style={{ ...primaryButtonStyle, opacity: submitting ? 0.7 : 1 }}>
-              {submitting ? "변경 중..." : "비밀번호 변경"}
+              {submitting ? <LogoLoader inline label="변경 중" /> : "비밀번호 변경"}
             </button>
           </div>
         </form>

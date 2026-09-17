@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "../api/types";
 
 const auth = vi.hoisted(() => ({ user: null as CurrentUser | null, logout: vi.fn(), refreshUser: vi.fn() }));
+// 버튼 안 로딩 로고는 테마 컨텍스트가 필요하다. 여기서는 상태 표시로만 흉내 낸다
+vi.mock("../components/LogoLoader", () => ({ LogoLoader: ({ label }: { label: string }) => <span role="status" aria-label={label} /> }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false, login: vi.fn(), logout: auth.logout, refreshUser: auth.refreshUser }) }));
 vi.mock("../components/Header", () => ({ Header: () => null }));
 const navigate = vi.hoisted(() => vi.fn());

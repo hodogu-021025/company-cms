@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { inputStyle } from "../styles/shared";
 import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
@@ -162,7 +163,7 @@ export function LoginPage() {
                 opacity: submitting ? 0.7 : 1,
               }}
             >
-              {submitting ? "로그인 중..." : "로그인"}
+              {submitting ? <LogoLoader inline label="로그인 중" /> : "로그인"}
             </button>
 
             <Link

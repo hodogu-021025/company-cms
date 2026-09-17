@@ -277,7 +277,7 @@ export function PostWritePage() {
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          {submitting ? (uploadStep ?? "저장 중...") : isEdit ? "수정 완료" : "등록"}
+          {submitting ? (uploadStep ?? <LogoLoader inline label="저장 중" />) : isEdit ? "수정 완료" : "등록"}
         </button>
       </form>
     </div>

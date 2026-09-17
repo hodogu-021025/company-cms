@@ -2,6 +2,7 @@ import { useEffect, useState, type FocusEvent, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { PasswordInput } from "../components/PasswordInput";
 import { inputStyle, labelStyle } from "../styles/shared";
 import { useTheme } from "../theme/ThemeContext";
@@ -160,7 +161,7 @@ export function ResetPasswordPage() {
                 />
                 {token === null && (
                   <button type="button" onClick={() => void sendCode()} disabled={!canSend} style={{ ...sideButtonStyle, opacity: canSend ? 1 : 0.5 }}>
-                    {sendingCode ? "발송 중..." : codeSent ? (resendSecondsLeft > 0 ? `재발송 ${resendSecondsLeft}초` : "재발송") : "인증코드 발송"}
+                    {sendingCode ? <LogoLoader inline label="발송 중" /> : codeSent ? (resendSecondsLeft > 0 ? `재발송 ${resendSecondsLeft}초` : "재발송") : "인증코드 발송"}
                   </button>
                 )}
                 {token !== null && (
@@ -201,7 +202,7 @@ export function ResetPasswordPage() {
                       style={{ ...inputStyle, flex: 1, minWidth: 0, letterSpacing: 4 }}
                     />
                     <button type="button" onClick={() => void verifyCode()} disabled={code.length !== 6 || verifying || codeExpired} style={{ ...sideButtonStyle, opacity: code.length !== 6 || verifying || codeExpired ? 0.5 : 1 }}>
-                      {verifying ? "확인 중..." : "확인"}
+                      {verifying ? <LogoLoader inline label="확인 중" /> : "확인"}
                     </button>
                   </div>
                 </div>
@@ -243,7 +244,7 @@ export function ResetPasswordPage() {
 
             {token !== null && (
               <button type="submit" disabled={submitting || password.length < 8 || passwordMismatch} style={{ ...primaryButtonStyle, opacity: submitting || password.length < 8 || passwordMismatch ? 0.6 : 1 }}>
-                {submitting ? "바꾸는 중..." : "비밀번호 변경"}
+                {submitting ? <LogoLoader inline label="바꾸는 중" /> : "비밀번호 변경"}
               </button>
             )}
           </form>

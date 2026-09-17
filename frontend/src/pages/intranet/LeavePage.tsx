@@ -209,7 +209,7 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
         </span>
         {error && <span style={{ fontSize: 13, color: "var(--color-danger)" }}>{error}</span>}
         <button type="submit" disabled={!startDate || !reason.trim() || submitting} style={{ ...smallButton, padding: "8px 18px", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", border: "none", opacity: !startDate || !reason.trim() || submitting ? 0.6 : 1 }}>
-          {submitting ? "신청 중..." : "신청"}
+          {submitting ? <LogoLoader inline label="신청 중" /> : "신청"}
         </button>
       </div>
     </form>

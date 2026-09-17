@@ -4,6 +4,7 @@ import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { AttachmentDropzone } from "../components/AttachmentDropzone";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { labelStyle as sharedLabelStyle, largeInputStyle } from "../styles/shared";
 
 interface InquiryFormFields {
@@ -213,7 +214,7 @@ export function InquiryFormPage() {
             opacity: submitting ? 0.7 : 1,
           }}
         >
-          {submitting ? "등록 중..." : "문의 등록"}
+          {submitting ? <LogoLoader inline label="등록 중" /> : "문의 등록"}
         </button>
       </form>
     </div>

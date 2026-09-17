@@ -1137,7 +1137,7 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
             opacity: canSend ? 1 : 0.5,
           }}
         >
-          {sending && pendingFile ? "전송 중..." : "보내기"}
+          {sending && pendingFile ? <LogoLoader inline label="전송 중" /> : "보내기"}
         </button>
       </form>
       )}
@@ -1266,7 +1266,7 @@ function AttachmentBubble({ attachment, mine }: { attachment: ChatAttachment; mi
         <ChatIcon name="attach" size={18} />
         <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
           <span style={{ fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{attachment.filename}</span>
-          <span style={{ fontSize: 11, opacity: 0.8 }}>{downloading ? "받는 중..." : formatBytes(attachment.size)}</span>
+          <span style={{ fontSize: 11, opacity: 0.8 }}>{downloading ? <LogoLoader inline label="받는 중" /> : formatBytes(attachment.size)}</span>
         </span>
       </button>
       {failed && <span style={{ display: "block", marginTop: 2, fontSize: 11, color: mine ? "#fecaca" : "var(--color-danger)" }}>{failed}</span>}

@@ -770,7 +770,7 @@ function ScheduleForm({
         </button>
         {!readOnly && (
           <button type="submit" disabled={submitting || !title.trim()} style={{ ...navButtonStyle, backgroundColor: "var(--color-primary)", borderColor: "var(--color-primary)", color: "var(--color-primary-text)" }}>
-            {submitting ? "저장 중..." : "저장"}
+            {submitting ? <LogoLoader inline label="저장 중" /> : "저장"}
           </button>
         )}
       </div>

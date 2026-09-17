@@ -4,6 +4,7 @@ import { apiJson } from "../api/client";
 import { isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { LogoLoader } from "../components/LogoLoader";
 import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, type Billing, type Plan, type PlanId } from "../data/plans";
 
 const buttonBase: CSSProperties = {
@@ -137,13 +138,13 @@ export function PricingPage() {
       if (billing !== currentBilling) {
         return (
           <button type="button" onClick={() => changeSubscription(plan.id)} disabled={submitting} style={{ ...primaryButton, opacity: submitting ? 0.7 : 1 }}>
-            {submitting ? "처리 중..." : billing === "yearly" ? "연간 결제로 변경" : "월간 결제로 변경"}
+            {submitting ? <LogoLoader inline label="처리 중" /> : billing === "yearly" ? "연간 결제로 변경" : "월간 결제로 변경"}
           </button>
         );
       }
       return (
         <button type="button" onClick={() => changeSubscription("free")} disabled={submitting} style={{ ...secondaryButton, opacity: submitting ? 0.7 : 1 }}>
-          {submitting ? "처리 중..." : "구독 해지하기"}
+          {submitting ? <LogoLoader inline label="처리 중" /> : "구독 해지하기"}
         </button>
       );
     }
@@ -152,7 +153,7 @@ export function PricingPage() {
     }
     return (
       <button type="button" onClick={() => changeSubscription(plan.id)} disabled={submitting} style={{ ...(plan.highlighted ? primaryButton : secondaryButton), opacity: submitting ? 0.7 : 1 }}>
-        {submitting ? "처리 중..." : subscribed ? "이 플랜으로 변경" : "구독하기"}
+        {submitting ? <LogoLoader inline label="처리 중" /> : subscribed ? "이 플랜으로 변경" : "구독하기"}
       </button>
     );
   }
