@@ -562,7 +562,7 @@ function SummaryRow({ monthly }: { monthly: MonthlyAttendance }) {
     ["지각", `${s.lateDays}회`],
     ["조퇴", `${s.earlyLeaveDays}회`],
     ["총 근무", formatMinutes(s.totalWorkedMinutes)],
-    ["초과 근무", s.overtimeDays > 0 ? `${formatMinutes(s.totalOvertimeMinutes)} · ${s.overtimeDays}일` : "0분"],
+    ["초과 근무", formatMinutes(s.totalOvertimeMinutes)],
     ["결근", `${s.absentDays}일`],
   ];
   return (

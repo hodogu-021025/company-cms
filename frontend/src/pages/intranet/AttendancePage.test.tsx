@@ -269,7 +269,9 @@ describe("AttendancePage", () => {
     expect(cells.slice(3, 5)).toEqual(["8시간 48분", "2시간 30분"]);
     expect(within(row).getByTitle("초과 근무")).toHaveTextContent("2시간 30분");
     expect(within(screen.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["날짜", "출근", "퇴근", "근무시간", "초과 근무", "상태"]);
-    expect(screen.getByText("2시간 30분 · 1일")).toBeInTheDocument();
+    // 월 요약은 합계 시간만 보인다 (일수는 붙이지 않는다)
+    const summary = screen.getByText("초과 근무", { selector: "dt" }).parentElement as HTMLElement;
+    expect(within(summary).getByRole("definition")).toHaveTextContent(/^2시간 30분$/);
   });
 
   it("자정을 넘겨 일하는 중이면 어제 기록이 보이고 초과 근무가 쌓인다", async () => {
