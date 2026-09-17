@@ -85,29 +85,56 @@ export function CareersPage() {
         </div>
       </section>
 
-      <div className="page-fade-up" style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px", display: "flex", flexDirection: "column", gap: 12, animationDelay: "0.15s" }}>
+      <div className="page-fade-up" style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px", display: "flex", flexDirection: "column", gap: 10, animationDelay: "0.15s" }}>
         {/* 로고 + TEAM 제목, 그 아래 점선 구분줄 */}
         <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 18, marginBottom: 14, borderBottom: "1px solid var(--color-text)" }}>
           <img src={companyLogo} alt="" height={56} style={{ display: "block", filter: theme === "dark" ? "invert(1)" : "none" }} />
           <h2 style={{ margin: 0, fontSize: "clamp(34px, 5vw, 56px)", fontWeight: 800, letterSpacing: -1, lineHeight: 1, color: "var(--color-text)" }}>TEAM</h2>
         </div>
 
-        {/* 직군 버튼: 한 행에 하나씩 가로로 길게. 흰 배경에 검은 글자. 누르면 그 직군의 공고 목록으로 */}
+        {/* 직군 버튼: 한 행에 하나씩 가로로 길게. 테마의 카드 색(밝으면 흰 배경에 검은 글자). 누르면 그 직군의 공고 목록으로 */}
         {CAREER_GROUPS.map((group) => (
           <Link key={group.slug} to={`/careers/${group.slug}`} className="careers-job-button" style={jobButtonStyle}>
             {group.name}
           </Link>
         ))}
 
+        {/* 직군 버튼과 소개 이미지 사이 구분선. TEAM 제목 아래 선과 같은 굵기·색. 위아래 간격은 목록 간격(12)+12 로 같게 */}
+        <hr style={{ width: "100%", margin: "12px 0 0", border: "none", borderTop: "1px solid var(--color-text)" }} />
+
         {/* 직군 버튼 아래 소개 이미지. 가로는 버튼과 같은 폭에 맞추고 비율은 원본대로 */}
-        <img src={careersImage} alt="" style={{ display: "block", width: "100%", height: "auto", marginTop: 12, borderRadius: 10 }} />
+        <img src={careersImage} alt="" style={{ display: "block", width: "100%", height: "auto", marginTop: 100, borderRadius: 10 }} />
 
         <h3 style={{ margin: "28px 0 0", fontSize: "clamp(20px, 2.6vw, 28px)", fontWeight: 700, color: "var(--color-text)" }}>항상 성장하는 기업</h3>
 
-        {/* 소개 사진 02~04. 한 줄에 나란히. 화면이 좁으면 자동으로 줄바꿈된다 */}
+        {/* 소개 사진 02~04. 한 줄에 나란히. 화면이 좁으면 자동으로 줄바꿈된다.
+            위 GROW 사진처럼 각 사진 왼쪽에 흰 글자로 키워드(WORK·TEAM·REST)를 얹는다 */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
-          {[careersImage02, careersImage03, careersImage04].map((src) => (
-            <img key={src} src={src} alt="" style={{ display: "block", width: "100%", height: "auto", borderRadius: 10 }} />
+          {[
+            { src: careersImage02, word: "WORK" },
+            { src: careersImage03, word: "TEAM" },
+            { src: careersImage04, word: "REST" },
+          ].map(({ src, word }) => (
+            <figure key={src} style={{ position: "relative", margin: 0, borderRadius: 10, overflow: "hidden" }}>
+              <img src={src} alt="" style={{ display: "block", width: "100%", height: "auto" }} />
+              <figcaption
+                style={{
+                  position: "absolute",
+                  left: "8%",
+                  top: "50%",
+                  transform: "translateY(-50%)",
+                  fontSize: "clamp(28px, 4vw, 48px)",
+                  fontWeight: 400,
+                  letterSpacing: "0.02em",
+                  lineHeight: 1,
+                  color: "#ffffff",
+                  textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
+                  pointerEvents: "none",
+                }}
+              >
+                {word}
+              </figcaption>
+            </figure>
           ))}
         </div>
       </div>
@@ -122,9 +149,7 @@ const jobButtonStyle: CSSProperties = {
   boxSizing: "border-box",
   padding: "22px 24px",
   borderRadius: 10,
-  border: "1px solid #d4d4d8",
-  backgroundColor: "#ffffff",
-  color: "#000000",
+  // 색(배경·글자·테두리)은 테마에 따라 index.css 의 .careers-job-button 이 정한다
   fontSize: 30,
   fontWeight: 700,
   textDecoration: "none",

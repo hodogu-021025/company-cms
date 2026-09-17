@@ -161,7 +161,8 @@ export function DepartmentAdminPage() {
                 />
               </div>
               <div>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                {/* 좁은 화면에서는 줄마다 [이름 / 역할] 과 부서 선택을 두 칸으로 놓는다 (index.css .dept-assign-table) */}
+                <table className="dept-assign-table" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                   <thead>
                     <tr style={{ color: "var(--color-text-muted)", fontSize: 12 }}>
                       <th style={thStyle}>이름</th>
@@ -172,7 +173,7 @@ export function DepartmentAdminPage() {
                   </thead>
                   <tbody>
                     {visibleUsers.length === 0 && (
-                      <tr>
+                      <tr className="dept-empty">
                         <td colSpan={4} style={{ ...tdStyle, textAlign: "center", color: "var(--color-text-muted)", padding: 24 }}>
                           해당하는 직원이 없습니다.
                         </td>
@@ -183,10 +184,10 @@ export function DepartmentAdminPage() {
                       const roleLabel = u.roles.includes("ROLE_ADMIN") ? "관리자" : u.roles.includes("ROLE_MANAGER") ? "팀장" : "직원";
                       return (
                         <tr key={u.id} style={{ borderTop: "1px solid var(--color-border)" }}>
-                          <td style={tdStyle}>{u.fullName}</td>
-                          <td style={{ ...tdStyle, color: "var(--color-text-muted)" }}>{u.username}</td>
-                          <td style={tdStyle}>{roleLabel}</td>
-                          <td style={tdStyle}>
+                          <td className="dept-col-name" style={tdStyle}>{u.fullName}</td>
+                          <td className="dept-col-username" style={{ ...tdStyle, color: "var(--color-text-muted)" }}>{u.username}</td>
+                          <td className="dept-col-role" style={tdStyle}>{roleLabel}</td>
+                          <td className="dept-col-select" style={tdStyle}>
                             <SelectMenu
                               ariaLabel={`${u.fullName} 부서`}
                               value={String(current)}

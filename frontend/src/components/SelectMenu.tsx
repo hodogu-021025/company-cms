@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { selectStyle } from "../styles/shared";
 
 // 헤더의 "관리 ▾" 메뉴와 같은 모양의 드롭다운 선택 상자. 누르면 아래에 카드가 뜨고 항목을 고르면 닫힌다.
@@ -25,6 +25,21 @@ export function SelectMenu<T extends string>({
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  // 목록이 화면 오른쪽 밖으로 나가면(표의 오른쪽 끝 열, 좁은 화면) 상자 오른쪽 끝에 맞춰 연다
+  const [alignRight, setAlignRight] = useState(false);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setAlignRight(false);
+      return;
+    }
+    const root = rootRef.current;
+    const list = listRef.current;
+    if (!root || !list) return;
+    const viewport = document.documentElement.clientWidth || window.innerWidth;
+    setAlignRight(root.getBoundingClientRect().left + list.offsetWidth > viewport - 8);
+  }, [open]);
   const current = options.find((option) => option.value === value);
 
   useEffect(() => {
@@ -74,8 +89,9 @@ export function SelectMenu<T extends string>({
       </button>
 
       {open && (
-        <div style={{ position: "absolute", top: "100%", left: 0, zIndex: 120, paddingTop: 6 }}>
+        <div style={{ position: "absolute", top: "100%", ...(alignRight ? { right: 0 } : { left: 0 }), zIndex: 120, paddingTop: 6 }}>
           <ul
+            ref={listRef}
             id={`${ariaLabel}-listbox`}
             role="listbox"
             aria-label={ariaLabel}
