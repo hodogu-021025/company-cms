@@ -5,7 +5,7 @@ import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
-import { stackFits, stackWidthFor } from "../../lib/leftStack";
+import { stackFits, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
 import { NotificationCard } from "./NotificationCard";
 import { WorkStatusCard } from "./WorkStatusCard";
 
@@ -21,7 +21,9 @@ export function TodayScheduleCard() {
   // 눌러서 펼친 일정(세부 내용 표시)
   const [openId, setOpenId] = useState<number | null>(null);
 
-  const active = !loading && isEmployee(user) && isIntranetPath(pathname);
+  // 1560px 미만이면 CSS 가 묶음을 숨긴다. 그때는 카드를 아예 그리지 않아 숨겨진 채로 일정·알림·근태를 읽지 않게 한다
+  const shown = useLeftStackShown();
+  const active = !loading && isEmployee(user) && isIntranetPath(pathname) && shown;
   const today = new Date();
   const todayKey = toDateKey(today);
   // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다)

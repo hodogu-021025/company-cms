@@ -29,6 +29,7 @@ vi.mock("../../api/schedules", async (importOriginal) => {
   return { ...actual, fetchSchedules: api.fetchSchedules };
 });
 
+import { resetLeftStackMedia } from "../../lib/leftStack";
 import { TodayScheduleCard } from "./TodayScheduleCard";
 
 function renderAt(path: string) {
@@ -146,6 +147,34 @@ describe("TodayScheduleCard", () => {
     expect(await screen.findByText("보고서 제출")).toBeInTheDocument();
     expect(screen.queryByText("보고서 작성")).toBeNull();
     expect(api.fetchSchedules).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("TodayScheduleCard 좁은 화면", () => {
+  it("1560px 미만이면 카드 묶음을 그리지 않고 서버도 부르지 않는다", async () => {
+    // jsdom 에는 matchMedia 가 없어 직접 끼운다. 창이 넓어지면(change) 그때 그린다
+    let listener: (() => void) | null = null;
+    const mq = { matches: false, addEventListener: (_: string, cb: () => void) => (listener = cb), removeEventListener: () => {} };
+    window.matchMedia = vi.fn().mockReturnValue(mq) as unknown as typeof window.matchMedia;
+    resetLeftStackMedia();
+    try {
+      auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+      api.fetchSchedules.mockResolvedValue([]);
+      api.fetchNotifications.mockResolvedValue([]);
+      const { container } = renderAt("/intranet");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(container.querySelector(".today-stack")).toBeNull();
+      expect(api.fetchSchedules).not.toHaveBeenCalled();
+      expect(api.fetchNotifications).not.toHaveBeenCalled();
+
+      mq.matches = true;
+      await act(async () => listener?.());
+      expect(container.querySelector(".today-stack")).not.toBeNull();
+      await waitFor(() => expect(api.fetchSchedules).toHaveBeenCalledTimes(1));
+    } finally {
+      delete (window as { matchMedia?: unknown }).matchMedia;
+      resetLeftStackMedia();
+    }
   });
 });
 

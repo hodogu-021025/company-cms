@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceRecord, TodayAttendance } from "../../api/attendance";
@@ -9,9 +10,27 @@ vi.mock("../../api/attendance", async (importOriginal) => {
   return { ...actual, fetchTodayAttendance: api.fetchTodayAttendance };
 });
 
+vi.mock("../../lib/intranetStream", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../lib/intranetStream")>();
+  const { fakeStream } = await import("../../test/fakeIntranetStream");
+  return { ...actual, intranetStream: fakeStream };
+});
+
+import { useNavigate } from "react-router-dom";
 import { clearHolidays, primeHolidays } from "../../api/holidays";
 import { ATTENDANCE_CHANGED_EVENT } from "../../lib/intranetStream";
+import { resetFakeStream, setFakeStreamStatus } from "../../test/fakeIntranetStream";
+import { resetTodayAttendanceCache } from "./attendanceCache";
 import { WorkStatusCard } from "./WorkStatusCard";
+
+function GoTo({ path }: { path: string }) {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(path)}>
+      이동
+    </button>
+  );
+}
 
 const day = "2026-09-17";
 const at = (h: number, m: number) => `${day}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`;
@@ -32,6 +51,8 @@ describe("WorkStatusCard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearHolidays();
+    resetFakeStream();
+    resetTodayAttendanceCache();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -116,6 +137,35 @@ describe("WorkStatusCard", () => {
     window.dispatchEvent(new Event(ATTENDANCE_CHANGED_EVENT));
     expect(await screen.findByText("0분 근무 중")).toBeInTheDocument();
     expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(2);
+  });
+
+  function renderWithNavigation() {
+    api.fetchTodayAttendance.mockResolvedValue(base);
+    return render(
+      <MemoryRouter initialEntries={["/intranet"]}>
+        <WorkStatusCard />
+        <GoTo path="/intranet/schedule" />
+      </MemoryRouter>,
+    );
+  }
+
+  it("실시간 연결이 끊겨 있으면 화면을 옮길 때 다시 읽는다", async () => {
+    renderWithNavigation();
+    await screen.findByText("출근 전");
+    expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "이동" }));
+    await waitFor(() => expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(2));
+  });
+
+  it("실시간 연결이 붙어 있으면 화면을 옮겨도 다시 읽지 않는다 (바뀌면 신호로 온다)", async () => {
+    await act(async () => setFakeStreamStatus("open"));
+    renderWithNavigation();
+    await screen.findByText("출근 전");
+
+    await userEvent.click(screen.getByRole("button", { name: "이동" }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(1);
   });
 
   it("불러오지 못하면 그렇다고 알려준다", async () => {

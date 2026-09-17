@@ -4,7 +4,6 @@ import {
   clockIn,
   clockOut,
   fetchMonthlyAttendance,
-  fetchTodayAttendance,
   formatClock,
   formatMinutes,
   monthKey,
@@ -19,6 +18,7 @@ import { ApiError } from "../../api/client";
 import { endOvertime, startOvertime } from "../../api/attendance";
 import { holidayName, useHolidays } from "../../api/holidays";
 import { LEAVE_TYPE_LABEL, type LeaveType } from "../../api/leaves";
+import { loadTodayAttendance } from "../../components/intranet/attendanceCache";
 import { onAttendanceChanged } from "../../lib/intranetStream";
 import { useStreamConnected } from "../../lib/useIntranetStream";
 import { Header } from "../../components/Header";
@@ -58,7 +58,7 @@ export function AttendancePage() {
   const key = monthKey(month);
 
   const loadToday = useCallback(() => {
-    return fetchTodayAttendance()
+    return loadTodayAttendance()
       .then((t) => {
         setToday(t);
         setError(null);
@@ -315,9 +315,8 @@ function TodayCard({
           {/* 2) 지금 상태 (점 색으로 한눈에) */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: phaseColor, boxShadow: `0 0 0 4px color-mix(in srgb, ${phaseColor} 20%, transparent)` }} />
-            <strong style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.01em", color: "var(--color-text)" }} aria-live="polite">
-              {statusText}
-            </strong>
+            {/* 1분마다 바뀌는 글이라 aria-live 는 붙이지 않는다 (낭독기가 매분 읽어 주지 않게) */}
+            <strong style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.01em", color: "var(--color-text)" }}>{statusText}</strong>
           </div>
         </div>
         {phase === "before" && !afterWorkEnd && !lunchTime && (

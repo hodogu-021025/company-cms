@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { OVERTIME_COLOR, fetchTodayAttendance, formatClock, formatMinutes, workedMinutesSoFar, type TodayAttendance } from "../../api/attendance";
+import { OVERTIME_COLOR, formatClock, formatMinutes, workedMinutesSoFar, type TodayAttendance } from "../../api/attendance";
 import { holidayName } from "../../api/holidays";
 import { onAttendanceChanged } from "../../lib/intranetStream";
 import { useStreamConnected } from "../../lib/useIntranetStream";
 import { usePoll } from "../../lib/usePoll";
+import { loadTodayAttendance } from "./attendanceCache";
 
 const ATTENDANCE_PATH = "/intranet/attendance";
 const DONE_COLOR = "#16a34a";
@@ -19,9 +20,14 @@ export function WorkStatusCard() {
   const [today, setToday] = useState<TodayAttendance | null>(null);
   const [error, setError] = useState(false);
   const connected = useStreamConnected();
+  // 화면 이동 때 다시 읽을지 판단하는 데만 쓴다 (연결 상태가 바뀌었다고 다시 읽지는 않는다)
+  const connectedRef = useRef(connected);
+  useEffect(() => {
+    connectedRef.current = connected;
+  }, [connected]);
   const refresh = usePoll(
     (isLatest) =>
-      fetchTodayAttendance()
+      loadTodayAttendance()
         .then((t) => {
           if (!isLatest()) return;
           setToday(t);
@@ -34,12 +40,13 @@ export function WorkStatusCard() {
   );
   // 출퇴근·18:00 자동 퇴근·초과 근무가 바뀌면 서버 신호로 바로 다시 읽는다
   useEffect(() => onAttendanceChanged(() => refresh()), [refresh]);
-  // 인트라넷 화면을 옮길 때도 다시 읽는다 (근태 화면에서 누르고 돌아온 경우). 처음 읽기는 usePoll 이 한다
+  // 실시간 연결이 끊겨 있을 때는 인트라넷 화면을 옮길 때도 다시 읽는다 (근태 화면에서 누르고 돌아온 경우).
+  // 연결돼 있으면 바뀐 순간 신호가 왔으므로 읽지 않는다. 처음 읽기는 usePoll 이 한다
   const lastPath = useRef(pathname);
   useEffect(() => {
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
-    refresh();
+    if (!connectedRef.current) refresh();
   }, [pathname, refresh]);
 
   return (
@@ -123,9 +130,8 @@ function WorkStatus({ today }: { today: TodayAttendance }) {
           aria-hidden="true"
           style={{ flexShrink: 0, width: 8, height: 8, borderRadius: 999, backgroundColor: color, boxShadow: `0 0 0 3px color-mix(in srgb, ${color} 20%, transparent)` }}
         />
-        <strong style={{ fontSize: 17, fontWeight: 800, color: "var(--color-text)" }} aria-live="polite">
-          {title}
-        </strong>
+        {/* 1분마다 바뀌는 글이라 aria-live 는 붙이지 않는다 (낭독기가 매분 읽어 주지 않게) */}
+        <strong style={{ fontSize: 17, fontWeight: 800, color: "var(--color-text)" }}>{title}</strong>
       </div>
       {detail && <p style={{ ...mutedStyle, margin: "4px 0 0 18px", fontVariantNumeric: "tabular-nums" }}>{detail}</p>}
     </div>
