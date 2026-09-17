@@ -5,7 +5,7 @@ import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
-import { stackFits, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
+import { stackFits, stackTopFor, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
 import { LogoLoader } from "../LogoLoader";
 import { NotificationCard } from "./NotificationCard";
 import { WorkStatusCard } from "./WorkStatusCard";
@@ -52,7 +52,8 @@ export function TodayScheduleCard() {
     };
   }, [active, todayKey, pathname, version]);
 
-  // 카드 묶음 너비를 지금 페이지 본문의 시작점에 맞춘다. 화면 크기가 바뀌거나, 페이지를 옮겨 본문이 새로 그려질 때 다시 잰다.
+  // 카드 묶음의 너비는 지금 페이지 본문의 시작점에, 위 끝은 본문 첫 줄(위 여백 안쪽)에 맞춘다.
+  // 화면 크기가 바뀌거나, 스크롤하거나, 페이지를 옮겨 본문이 새로 그려질 때 다시 잰다.
   // 상태로 두면 잴 때마다 다시 그려지므로 DOM 스타일에 바로 쓴다.
   const stackRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -63,10 +64,12 @@ export function TodayScheduleCard() {
       if (!content) return;
       const left = contentLeftOf(content);
       const width = `${stackWidthFor(left)}px`;
+      const top = `${stackTopFor(contentTopOf(content))}px`;
       // 1560px 이상이어도 본문이 넓어 최소 너비로도 본문을 덮게 되면 숨긴다
       const visibility = stackFits(left) ? "" : "hidden";
       // 값이 그대로면 쓰지 않는다 (아래 감시가 자주 불러도 레이아웃을 다시 잡지 않게)
       if (stack.style.width !== width) stack.style.width = width;
+      if (stack.style.top !== top) stack.style.top = top;
       if (stack.style.visibility !== visibility) stack.style.visibility = visibility;
     };
     // 한 프레임 안에 여러 번 바뀌어도 한 번만 잰다
@@ -80,12 +83,15 @@ export function TodayScheduleCard() {
     };
     measure();
     window.addEventListener("resize", measure);
+    // 스크롤하면 본문 첫 줄이 움직이므로 위 끝을 다시 맞춘다 (헤더 아래로 올라가면 기본 위치)
+    window.addEventListener("scroll", scheduleMeasure, { passive: true });
     // 지연 로딩되는 페이지는 본문이 나중에 붙는다. body 는 최소 높이(100vh)로 고정돼 있어 본문이 짧으면 크기가 변하지 않으므로
     // 크기 대신 요소가 붙거나 바뀌는 것을 보고 다시 잰다
     const observer = new MutationObserver(scheduleMeasure);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       window.removeEventListener("resize", measure);
+      window.removeEventListener("scroll", scheduleMeasure);
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
@@ -190,4 +196,9 @@ function pageContent(): HTMLElement | null {
 // 본문 내용이 실제로 시작하는 x 좌표 (안쪽 여백이 있는 페이지는 그만큼 안쪽)
 function contentLeftOf(el: HTMLElement): number {
   return el.getBoundingClientRect().left + (Number.parseFloat(getComputedStyle(el).paddingLeft) || 0);
+}
+
+// 본문 첫 줄(첫 카드)의 y 좌표, 화면 기준. 위 여백은 뺀다
+function contentTopOf(el: HTMLElement): number {
+  return el.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(el).paddingTop) || 0);
 }

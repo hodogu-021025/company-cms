@@ -49,3 +49,12 @@ export function stackWidthFor(contentLeft: number): number {
   const fit = Math.floor(contentLeft - STACK_LEFT * 2);
   return Math.min(STACK_MAX_WIDTH, Math.max(STACK_MIN_WIDTH, fit));
 }
+
+// 카드 묶음의 기본 위 끝(index.css 의 .today-stack top). 헤더 73px + 인트라넷 메인의 본문 위 여백 32px
+export const STACK_TOP = 105;
+
+// 묶음의 위 끝을 지금 페이지 본문의 첫 줄(위 여백 안쪽)에 맞춘다. 본문 위 여백이 페이지마다 달라(32px, 40px) 실제 위치로 잰다.
+// 스크롤해서 본문 첫 줄이 헤더 아래로 올라가면 기본 위치에 머문다 (묶음은 화면에 고정돼 있어 헤더를 덮지 않게)
+export function stackTopFor(contentTop: number): number {
+  return Math.max(STACK_TOP, Math.round(contentTop));
+}
