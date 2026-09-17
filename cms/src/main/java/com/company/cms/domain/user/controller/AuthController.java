@@ -1,10 +1,14 @@
 package com.company.cms.domain.user.controller;
 
+import com.company.cms.domain.user.dto.EmailCodeRequest;
+import com.company.cms.domain.user.dto.EmailVerifyRequest;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.dto.SignupRequest;
 import com.company.cms.domain.user.dto.TokenResponse;
 import com.company.cms.domain.user.service.AuthService;
+import com.company.cms.domain.user.service.EmailVerificationService;
 import com.company.cms.domain.user.service.UserService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +34,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final UserService userService;
+    private final EmailVerificationService emailVerificationService;
 
     // Secure 쿠키는 HTTPS(또는 localhost)에서만 브라우저가 저장한다. 로컬 개발 중 --host로 켠
     // 프론트에 휴대폰 등 다른 기기가 사설 IP(http://192.168.x.x)로 접속하면 진짜 HTTP라서
@@ -45,8 +50,22 @@ public class AuthController {
 
     @PostMapping("/signup")
     public ResponseEntity<Map<String, Long>> signup(@Valid @RequestBody SignupRequest request) {
-        Long userId = userService.signup(request.username(), request.password(), request.fullName(), request.phoneNumber(), request.email());
+        Long userId = userService.signup(request.username(), request.password(), request.fullName(), request.phoneNumber(), request.email(),
+                request.emailVerificationToken());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("userId", userId));
+    }
+
+    // 회원가입 이메일 인증 1단계: 코드 발송. 이미 가입된 이메일이어도 같은 답을 돌려준다 (가입 여부가 새지 않게)
+    @PostMapping("/email/send-code")
+    public ResponseEntity<Map<String, String>> sendEmailCode(@Valid @RequestBody EmailCodeRequest request, HttpServletRequest http) {
+        emailVerificationService.sendCode(request.email(), http.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "인증코드를 보냈습니다. 메일함을 확인해주세요."));
+    }
+
+    // 2단계: 코드 확인. 맞으면 가입 요청에 실을 토큰을 준다
+    @PostMapping("/email/verify")
+    public ResponseEntity<Map<String, String>> verifyEmailCode(@Valid @RequestBody EmailVerifyRequest request) {
+        return ResponseEntity.ok(Map.of("token", emailVerificationService.verify(request.email(), request.code())));
     }
 
     @PostMapping("/login")

@@ -22,6 +22,16 @@ spring:
   jpa:
     show-sql: false
 
+  # 테스트는 메일을 보내지 않는다. 비밀번호를 비워 두면 MailConfig 가 로그용 메일러를 고른다 (local 프로필에 키가 있어도 덮어쓴다)
+  mail:
+    password: ""
+
+app:
+  mail:
+    verification:
+      # 여러 테스트가 같은 IP(127.0.0.1)로 보내므로 IP 한도에 걸리지 않게
+      max-sends-per-ip-per-hour: 100000
+
 jwt:
   secret: ${JWT_SECRET:test-only-jwt-secret-do-not-use-in-production-0123456789}
 

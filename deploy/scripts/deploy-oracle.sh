@@ -250,6 +250,32 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   exit 0
 fi
 
+# ── 서버 .env 값 하나 바꾸기: 비밀값은 여기서 숨겨 입력받아 서버 .env 에만 쓴다 ──────
+# 예) bash deploy/scripts/deploy-oracle.sh --set-env MAIL_PASSWORD
+#     bash deploy/scripts/deploy-oracle.sh --set-env MAIL_FROM "STAR <noreply@hdg3383.com>"
+# 값을 인자로 주지 않으면 물어본다 (PASSWORD/SECRET/KEY 가 이름에 있으면 화면에 안 보이게). 바꾼 뒤 백엔드만 다시 띄운다.
+if [[ "${1:-}" == "--set-env" ]]; then
+  KEY="${2:-}"
+  [[ "$KEY" =~ ^[A-Z][A-Z0-9_]*$ ]] || { echo "사용법: $0 --set-env KEY [VALUE]"; exit 1; }
+  for k in SSH_KEY SSH_USER SERVER_IP DOMAIN; do
+    v=$(_existing "$k" || true)
+    [[ -n "$v" ]] || { echo "먼저 위저드를 한 번 완주해야 합니다 ($ENV_FILE 에 $k 없음)"; exit 1; }
+    printf -v "$k" '%s' "$v"
+  done
+  if [[ $# -ge 3 ]]; then
+    VALUE="$3"
+  elif [[ "$KEY" =~ (PASSWORD|SECRET|KEY) ]]; then
+    printf '%s (입력이 화면에 안 보입니다): ' "$KEY"; read -rs VALUE; printf '\n'
+  else
+    printf '%s: ' "$KEY"; read -r VALUE
+  fi
+  [[ -n "$VALUE" ]] || { echo "값이 비어 있어 그만둡니다."; exit 1; }
+  # 같은 키의 줄은 빼고 새 줄을 끝에 붙인다 (sed 치환은 값의 | & \ 때문에 위험). 값은 stdin 으로 보내 ssh 명령줄·서버 히스토리에 남지 않게 한다.
+  printf '%s=%s\n' "$KEY" "$VALUE" | _ssh "cd $REMOTE_DIR && line=\$(cat) && { grep -vE '^$KEY=' .env > .env.tmp || true; } && printf '%s\n' \"\$line\" >> .env.tmp && mv .env.tmp .env && chmod 600 .env && docker compose up -d backend && docker compose ps backend"
+  echo "✓ 서버 .env 의 $KEY 를 바꾸고 백엔드를 다시 띄웠습니다."
+  exit 0
+fi
+
 banner "company-cms → Oracle Cloud Always Free 배포"
 
 # ── 1 ────────────────────────────────────────────────────────────────────
@@ -403,6 +429,8 @@ DB_URL=$(local_env DB_URL)
 DB_USERNAME=$(local_env DB_USERNAME)
 DB_PASSWORD=$(local_env DB_PASSWORD)
 ADMIN_BOOTSTRAP_PASSWORD=$(local_env ADMIN_BOOTSTRAP_PASSWORD)
+MAIL_PASSWORD=$(local_env MAIL_PASSWORD)
+MAIL_FROM=$(local_env MAIL_FROM)
 if [[ -n "$DB_URL" && -n "$DB_PASSWORD" ]]; then
   note "DB_URL / DB_USERNAME / DB_PASSWORD / ADMIN_BOOTSTRAP_PASSWORD: 로컬 .env 값을 그대로 씁니다 (같은 Aiven DB)."
 else
@@ -412,6 +440,11 @@ else
   printf '  %sDB_PASSWORD (안 보임):%s ' "$BOLD" "$RESET"; read -rs DB_PASSWORD; printf '\n'
   printf '  %sADMIN_BOOTSTRAP_PASSWORD (안 보임):%s ' "$BOLD" "$RESET"; read -rs ADMIN_BOOTSTRAP_PASSWORD; printf '\n'
 fi
+if [[ -z "$MAIL_PASSWORD" ]]; then
+  warn "로컬 .env 에 MAIL_PASSWORD 가 없습니다. 비워 두면 회원가입 인증 메일이 로그로만 남아 가입이 안 됩니다."
+  printf '  %sMAIL_PASSWORD (Resend API 키, 안 보임, 비워 두려면 Enter):%s ' "$BOLD" "$RESET"; read -rs MAIL_PASSWORD; printf '\n'
+fi
+MAIL_FROM="${MAIL_FROM:-STAR <noreply@$DOMAIN>}"
 JWT_SECRET=$(openssl rand -base64 48 | tr -d '\n')
 JAVA_OPTS=""
 if [[ "${MEM_MB:-4096}" -lt 2048 ]]; then
@@ -428,6 +461,8 @@ SERVER_ENV=$(mktemp)
   echo "DB_PASSWORD=$DB_PASSWORD"
   echo "JWT_SECRET=$JWT_SECRET"
   echo "ADMIN_BOOTSTRAP_PASSWORD=$ADMIN_BOOTSTRAP_PASSWORD"
+  echo "MAIL_PASSWORD=$MAIL_PASSWORD"
+  echo "MAIL_FROM=$MAIL_FROM"
   echo "CORS_ALLOWED_ORIGINS=https://$DOMAIN"
   echo "APP_COOKIE_SECURE=true"
   echo "JAVA_OPTS=$JAVA_OPTS"
@@ -490,5 +525,6 @@ say "사이트:        https://$DOMAIN"
 say "서버 접속:     ssh -i $SSH_KEY $SSH_USER@$SERVER_IP"
 say "다음 배포:     master 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --redeploy"
 say "롤백:          bash deploy/scripts/deploy-oracle.sh --redeploy sha-xxxxxxx   (GitHub Packages 의 태그)"
+say "서버 값 변경:  bash deploy/scripts/deploy-oracle.sh --set-env MAIL_PASSWORD   (숨겨 입력, 백엔드만 재시작)"
 say "관리자 비밀번호는 로컬과 같습니다. 첫 로그인 후 변경하세요."
 printf '\n'

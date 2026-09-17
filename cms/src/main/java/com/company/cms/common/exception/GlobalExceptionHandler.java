@@ -43,6 +43,11 @@ public class GlobalExceptionHandler {
         return respond(HttpStatus.NOT_FOUND, e.getMessage(), "요청한 데이터를 찾을 수 없습니다.");
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<Map<String, String>> handleTooManyRequests(TooManyRequestsException e) {
+        return respond(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException e) {
         return respond(HttpStatus.BAD_REQUEST, e.getMessage(), "잘못된 요청입니다.");

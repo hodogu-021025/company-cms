@@ -1,6 +1,7 @@
 package com.company.cms;
 
 import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.mail.LoggingVerificationMailer;
 import com.company.cms.domain.user.repository.UserRepository;
 import com.company.cms.domain.user.repository.UserRoleRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -34,17 +35,20 @@ class SubscriptionTest {
     private UserRepository userRepository;
     @Autowired
     private UserRoleRepository userRoleRepository;
+    @Autowired
+    private LoggingVerificationMailer mailer;
 
     private String token;
 
     @BeforeEach
     void setUp() throws Exception {
+        String email = USERNAME + "@example.com";
         mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"username": "%s", "password": "%s", "fullName": "구독테스터",
-                                 "phoneNumber": "01000000000", "email": "%s@example.com"}
-                                """.formatted(USERNAME, PASSWORD, USERNAME)))
+                                 "phoneNumber": "01000000000", "email": "%s", "emailVerificationToken": "%s"}
+                                """.formatted(USERNAME, PASSWORD, email, EmailVerificationTest.verifiedToken(mockMvc, objectMapper, mailer, email))))
                 .andExpect(status().isCreated());
 
         MvcResult login = mockMvc.perform(post("/api/auth/login")
@@ -76,7 +80,7 @@ class SubscriptionTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"username": "%s_phone", "password": "%s", "fullName": "형식검사",
-                                     "phoneNumber": "%s", "email": "%s_phone@example.com"}
+                                     "phoneNumber": "%s", "email": "%s_phone@example.com", "emailVerificationToken": "dummy"}
                                     """.formatted(USERNAME, PASSWORD, phone, USERNAME)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value(

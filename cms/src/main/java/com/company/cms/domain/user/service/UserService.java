@@ -44,11 +44,12 @@ public class UserService {
     private final InquiryRepository inquiryRepository;
     private final InquiryAnswerRepository inquiryAnswerRepository;
     private final IntranetStreamRegistry streamRegistry;
+    private final EmailVerificationService emailVerificationService;
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 사원/관리자 권한은 지금처럼 관리자가 createUser로 직접 만들어야 한다.
     @Transactional
-    public Long signup(String username, String rawPassword, String fullName, String phoneNumber, String email) {
+    public Long signup(String username, String rawPassword, String fullName, String phoneNumber, String email, String emailVerificationToken) {
         if (rawPassword == null || rawPassword.length() < 8) {
             throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
         }
@@ -58,6 +59,8 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + email);
         }
+        // 인증코드를 맞힌 이메일만 가입할 수 있다. 토큰은 여기서 한 번 쓰고 지워진다
+        emailVerificationService.consume(email, emailVerificationToken);
 
         User user = User.builder()
                 .username(username)

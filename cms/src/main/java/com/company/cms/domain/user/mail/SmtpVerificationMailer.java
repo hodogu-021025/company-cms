@@ -1,0 +1,71 @@
+package com.company.cms.domain.user.mail;
+
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.mail.MailException;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+
+// SMTP(Resend 등)로 실제 메일을 보낸다. 발송은 비동기라 가입 화면이 SMTP 왕복을 기다리지 않는다.
+// 비동기라 예외가 호출한 쪽으로 돌아가지 않으므로 여기서 로그로 남긴다
+public class SmtpVerificationMailer implements VerificationMailer {
+
+    private static final Logger log = LoggerFactory.getLogger(SmtpVerificationMailer.class);
+
+    private final JavaMailSender mailSender;
+    private final String from;
+
+    public SmtpVerificationMailer(JavaMailSender mailSender, String from) {
+        this.mailSender = mailSender;
+        this.from = from;
+    }
+
+    @Async
+    @Override
+    public void sendCode(String to, String code, Duration validFor) {
+        long minutes = validFor.toMinutes();
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">STAR 회원가입 이메일 인증</p>
+                  <p style="font-size:14px;line-height:1.6;margin:0 0 20px">아래 인증코드를 회원가입 화면에 입력해 주세요.<br>코드는 <strong>%d분</strong> 동안만 유효합니다.</p>
+                  <p style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:18px 0;margin:0 0 24px;background:#f2f5f9;border-radius:10px">%s</p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다. 코드를 다른 사람에게 알려주지 마세요.</p>
+                </div>
+                """.formatted(minutes, code);
+        send(to, "[STAR] 회원가입 인증코드 " + code, html);
+    }
+
+    @Async
+    @Override
+    public void sendAlreadyRegistered(String to) {
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">이미 가입된 이메일입니다</p>
+                  <p style="font-size:14px;line-height:1.6;margin:0 0 20px">이 이메일 주소로 STAR 회원가입 인증이 요청됐지만, 이미 이 주소로 가입된 계정이 있습니다.<br>기존 아이디로 로그인해 주세요.</p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다.</p>
+                </div>
+                """;
+        send(to, "[STAR] 이미 가입된 이메일입니다", html);
+    }
+
+    private void send(String to, String subject, String html) {
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(from);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(html, true);
+            mailSender.send(message);
+            log.info("인증 메일 발송: to={} subject={}", to, subject);
+        } catch (MessagingException | MailException e) {
+            log.error("인증 메일 발송 실패: to={} subject={}", to, subject, e);
+        }
+    }
+}

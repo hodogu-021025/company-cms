@@ -69,6 +69,28 @@ spring:
       # 5분: 채팅 폴링(3~15초)마다 원격 DB 를 다시 읽지 않도록. 잠금·비밀번호 변경은 @CacheEvict 가 즉시 반영한다.
       spec: maximumSize=10000,expireAfterWrite=5m
 
+  # 회원가입 인증 메일. 기본은 Resend SMTP (사용자명은 항상 resend, 비밀번호는 API 키).
+  # MAIL_PASSWORD 가 비어 있으면(로컬 기본) 메일 대신 로그에 코드를 찍는다 (MailConfig).
+  mail:
+    host: ${MAIL_HOST:smtp.resend.com}
+    port: ${MAIL_PORT:465}
+    username: ${MAIL_USERNAME:resend}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.ssl.enable: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
+
+app:
+  mail:
+    # 보내는 주소. Resend 에서 인증한 도메인(hdg3383.com)의 주소여야 한다
+    from: ${MAIL_FROM:STAR <noreply@hdg3383.com>}
+    verification:
+      # 같은 IP 에서 한 시간에 보낼 수 있는 인증 메일 수
+      max-sends-per-ip-per-hour: 10
+
 jwt:
   secret: ${JWT_SECRET}
   access-token-expiration: 1800000
