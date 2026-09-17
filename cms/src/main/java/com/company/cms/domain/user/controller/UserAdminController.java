@@ -2,12 +2,10 @@ package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.user.dto.RoleAssignRequest;
-import com.company.cms.domain.user.dto.UserCreateRequest;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,16 +29,6 @@ public class UserAdminController {
     @GetMapping
     public ResponseEntity<List<UserSummary>> list(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         return ResponseEntity.ok(userService.listUsers(currentUser.isAdmin()));
-    }
-
-    @PostMapping
-    public ResponseEntity<Map<String, Long>> create(
-            @Valid @RequestBody UserCreateRequest request,
-            @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        Long userId = userService.createUser(
-                request.username(), request.password(), request.fullName(), request.email(),
-                request.department(), request.roleNames(), currentUser.isAdmin());
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("userId", userId));
     }
 
     @PostMapping("/{id}/roles")

@@ -47,7 +47,7 @@ public class UserService {
     private final EmailVerificationService emailVerificationService;
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
-    // 사원/관리자 권한은 지금처럼 관리자가 createUser로 직접 만들어야 한다.
+    // 직원·팀장·관리자도 먼저 이렇게 가입하고, 관리자가 계정 관리에서 권한을 부여한다.
     @Transactional
     public Long signup(String username, String rawPassword, String fullName, String phoneNumber, String email, String emailVerificationToken) {
         if (rawPassword == null || rawPassword.length() < 8) {
@@ -107,41 +107,6 @@ public class UserService {
         }
         // 전화번호는 입력 방식과 상관없이 "010-1234-5678" 형태로 저장한다 (PhoneNumberFormatter 참고)
         user.updateProfile(fullName.trim(), normalizedEmail, PhoneNumberFormatter.normalize(phoneNumber));
-    }
-
-    @Transactional
-    public Long createUser(String username, String rawPassword, String fullName, String email,
-                            String department, List<String> roleNames, boolean isAdmin) {
-        assertAdmin(isAdmin);
-
-        if (rawPassword == null || rawPassword.length() < 8) {
-            throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
-        }
-        if (userRepository.existsByUsername(username)) {
-            throw new IllegalArgumentException("이미 사용 중인 아이디입니다: " + username);
-        }
-        if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + email);
-        }
-        if (roleNames == null || roleNames.isEmpty()) {
-            throw new IllegalArgumentException("최소 하나 이상의 권한을 지정해야 합니다.");
-        }
-
-        User user = User.builder()
-                .username(username)
-                .passwordHash(passwordEncoder.encode(rawPassword))
-                .fullName(fullName)
-                .email(email)
-                .department(department)
-                .build();
-        userRepository.save(user);
-
-        for (String roleName : roleNames) {
-            Role role = findRole(roleName);
-            userRoleRepository.save(new UserRole(user, role));
-        }
-
-        return user.getId();
     }
 
     public List<UserSummary> listUsers(boolean isAdmin) {

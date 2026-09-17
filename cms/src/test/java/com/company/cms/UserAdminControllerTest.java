@@ -51,7 +51,6 @@ class UserAdminControllerTest {
 
     private User employee;
     private User admin;
-    private String newUsername;
 
     @BeforeEach
     void setUp() {
@@ -62,73 +61,34 @@ class UserAdminControllerTest {
 
         employee = createUser("useradmin_ctrl_employee", employeeRole);
         admin = createUser("useradmin_ctrl_admin", adminRole);
-        newUsername = "useradmin_ctrl_new_" + System.nanoTime();
     }
 
     @AfterEach
     void tearDown() {
-        userRepository.findByUsername(newUsername).ifPresent(this::deleteUser);
         deleteUser(employee);
         deleteUser(admin);
     }
 
     @Test
-    void 관리자가_아니면_사용자를_생성할_수_없다() throws Exception {
-        String employeeToken = login(employee.getUsername());
-
-        mockMvc.perform(post("/api/admin/users")
-                        .header("Authorization", "Bearer " + employeeToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"username": "%s", "password": "test1234!", "fullName": "새직원", "email": "%s@example.com", "department": "총무", "roleNames": ["ROLE_EMPLOYEE"]}
-                                """.formatted(newUsername, newUsername)))
-                .andExpect(status().isForbidden());
-    }
-
-    @Test
-    void 관리자는_사용자를_생성할_수_있고_비밀번호_해시는_응답에_노출되지_않는다() throws Exception {
+    void 관리자도_계정을_직접_만들_수_없고_목록에는_비밀번호가_나오지_않는다() throws Exception {
         String adminToken = login(admin.getUsername());
 
+        // 계정은 회원가입으로만 생긴다. 관리자는 권한을 부여할 뿐이다
         mockMvc.perform(post("/api/admin/users")
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"username": "%s", "password": "test1234!", "fullName": "새직원", "email": "%s@example.com", "department": "총무", "roleNames": ["ROLE_EMPLOYEE"]}
-                                """.formatted(newUsername, newUsername)))
-                .andExpect(status().isCreated());
+                                {"username": "useradmin_ctrl_new", "password": "test1234!", "fullName": "새직원", "email": "useradmin_ctrl_new@example.com", "roleNames": ["ROLE_EMPLOYEE"]}
+                                """))
+                .andExpect(status().isMethodNotAllowed());
+        assertFalse(userRepository.findByUsername("useradmin_ctrl_new").isPresent());
 
         MvcResult listResult = mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.username == '%s')].roles[0]".formatted(newUsername)).value("ROLE_EMPLOYEE"))
+                .andExpect(jsonPath("$[?(@.username == '%s')].roles[0]".formatted(employee.getUsername())).value("ROLE_EMPLOYEE"))
                 .andReturn();
         assertFalse(listResult.getResponse().getContentAsString().contains("passwordHash"));
-        assertFalse(listResult.getResponse().getContentAsString().contains("test1234"));
-    }
-
-    @Test
-    void 이미_존재하는_아이디로_생성하면_400() throws Exception {
-        String adminToken = login(admin.getUsername());
-
-        mockMvc.perform(post("/api/admin/users")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"username": "%s", "password": "test1234!", "fullName": "중복", "email": "duplicate@example.com", "department": "총무", "roleNames": ["ROLE_EMPLOYEE"]}
-                                """.formatted(employee.getUsername())))
-                .andExpect(status().isBadRequest());
-    }
-
-    @Test
-    void 권한_없이_생성하면_400() throws Exception {
-        String adminToken = login(admin.getUsername());
-
-        mockMvc.perform(post("/api/admin/users")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"username": "%s", "password": "test1234!", "fullName": "새직원", "email": "%s@example.com", "department": "총무", "roleNames": []}
-                                """.formatted(newUsername, newUsername)))
-                .andExpect(status().isBadRequest());
+        assertFalse(listResult.getResponse().getContentAsString().contains(RAW_PASSWORD));
     }
 
     @Test

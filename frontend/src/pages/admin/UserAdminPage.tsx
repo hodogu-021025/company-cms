@@ -1,10 +1,9 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { ApiError, apiJson } from "../../api/client";
 import type { UserSummary } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
-import { PasswordInput } from "../../components/PasswordInput";
 import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
 import { selectStyle } from "../../styles/shared";
 
@@ -24,30 +23,19 @@ const smallButton: CSSProperties = {
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
-const inputStyle: CSSProperties = {
-  width: "100%",
-  boxSizing: "border-box",
-  padding: "8px 10px",
-  fontSize: 13,
-  borderRadius: 8,
-  border: "1px solid var(--color-border)",
-  backgroundColor: "var(--color-bg)",
-  color: "var(--color-text)",
-};
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
 }
-// 관리자 전용 계정 관리: 전체 계정 목록, 직원/관리자 권한 부여·회수, 잠금·잠금 해제, 계정 삭제, 직원 계정 생성.
+// 관리자 전용 계정 관리: 전체 계정 목록, 직원/관리자 권한 부여·회수, 잠금·잠금 해제, 계정 삭제. 계정은 회원가입으로만 생긴다.
 // 백엔드 /api/admin/users 를 그대로 쓴다. 자기 자신의 관리자 권한은 여기서 회수하지 못하게 막는다.
 export function UserAdminPage() {
   const { user: me } = useAuth();
   const [users, setUsers] = useState<UserSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
   const [tierFilter, setTierFilter] = useState<RoleTier | "all">("all");
-  // 값을 올리면 목록을 다시 불러온다 (권한 변경·잠금 해제·계정 생성 후)
+  // 값을 올리면 목록을 다시 불러온다 (권한 변경·잠금 해제·삭제 후)
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -127,16 +115,12 @@ export function UserAdminPage() {
                 </option>
               ))}
             </select>
-            <button type="button" onClick={() => setShowCreate((v) => !v)} style={{ ...smallButton, padding: "8px 14px", fontSize: 13 }}>
-              {showCreate ? "닫기" : "+ 직원 계정 만들기"}
-            </button>
           </div>
         </div>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
-          권한 버튼을 눌러 직원·관리자 권한을 부여하거나 회수합니다. 회원은 직접 가입하며, 직원 계정은 여기서 만듭니다.
+          권한 버튼을 눌러 직원·관리자 권한을 부여하거나 회수합니다. 직원도 먼저 회원가입한 뒤 여기서 권한을 받습니다.
         </p>
 
-        {showCreate && <CreateUserForm onCreated={() => { setShowCreate(false); reload(); }} />}
 
         {error && <p style={{ color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
         {users === null && !error && <LogoLoader />}
@@ -294,71 +278,3 @@ function UserDetailTip({ user }: { user: UserSummary }) {
   );
 }
 
-// 직원/관리자 계정 생성 폼. 회원 가입은 사용자가 직접 하므로 여기서는 직원 권한 이상만 만든다.
-function CreateUserForm({ onCreated }: { onCreated: () => void }) {
-  const [form, setForm] = useState({ username: "", password: "", fullName: "", email: "", department: "" });
-  const [roles, setRoles] = useState<string[]>(["ROLE_EMPLOYEE"]);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  function toggle(role: string) {
-    setRoles((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]));
-  }
-
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    if (roles.length === 0) {
-      setError("권한을 하나 이상 선택하세요.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      await apiJson<{ userId: number }>("/admin/users", { method: "POST", body: JSON.stringify({ ...form, roleNames: roles }) });
-      onCreated();
-    } catch (err) {
-      setError(errorMessage(err, "계정을 만들지 못했습니다."));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  const field = (label: string, key: keyof typeof form, props: Record<string, unknown> = {}) => (
-    <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
-      {label}
-      <input value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} style={inputStyle} {...props} />
-    </label>
-  );
-
-  return (
-    <form
-      onSubmit={submit}
-      style={{ padding: "18px 20px", marginBottom: 20, borderRadius: 12, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}
-    >
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-        {field("아이디", "username", { required: true, autoComplete: "off" })}
-        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
-          비밀번호 (8자 이상)
-          <PasswordInput value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={8} autoComplete="new-password" style={inputStyle} />
-        </label>
-        {field("이름", "fullName", { required: true })}
-        {field("이메일", "email", { required: true, type: "email" })}
-        {field("부서", "department", { placeholder: "예: 고객지원" })}
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 16, marginTop: 14, fontSize: 13 }}>
-        <span style={{ color: "var(--color-text-muted)" }}>권한</span>
-        {["ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN"].map((r) => (
-          <label key={r} style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-            <input type="checkbox" checked={roles.includes(r)} onChange={() => toggle(r)} />
-            {ROLE_LABEL[r]}
-          </label>
-        ))}
-        <span style={{ flex: 1 }} />
-        {error && <span style={{ color: "var(--color-danger)" }}>{error}</span>}
-        <button type="submit" disabled={submitting} style={{ ...smallButton, padding: "8px 16px", fontSize: 13, backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", border: "none" }}>
-          {submitting ? "만드는 중..." : "계정 만들기"}
-        </button>
-      </div>
-    </form>
-  );
-}
