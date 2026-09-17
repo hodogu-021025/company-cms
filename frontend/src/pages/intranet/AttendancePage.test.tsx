@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttendanceRecord, MonthlyAttendance, TodayAttendance } from "../../api/attendance";
@@ -32,7 +32,8 @@ const at = (h: number, m: number) => `${todayIso}T${pad(h)}:${pad(m)}:00`;
 const before: TodayAttendance = { date: todayIso, now: at(8, 50), workday: true, record: null, workStart: "09:00", workEnd: "18:00", lunchStart: "12:00", lunchEnd: "13:00", lateAllowanceMinutes: 10 };
 const working: AttendanceRecord = { id: 1, workDate: todayIso, clockIn: at(9, 12), clockOut: null, status: "LATE", workedMinutes: null, overtimeStart: null, overtimeEnd: null, overtimeMinutes: 0, overtimeOnly: false };
 const done: AttendanceRecord = { ...working, clockOut: at(17, 30), status: "LATE_EARLY_LEAVE", workedMinutes: 498 };
-const emptyMonth: MonthlyAttendance = { month: monthIso, records: [], summary: { workedDays: 0, lateDays: 0, earlyLeaveDays: 0, totalWorkedMinutes: 0, overtimeDays: 0, totalOvertimeMinutes: 0 }, leaves: [] };
+// 기본은 오늘 입사: 지난 날짜는 결근이 아니라 "-" 로 보인다
+const emptyMonth: MonthlyAttendance = { month: monthIso, records: [], summary: { workedDays: 0, lateDays: 0, earlyLeaveDays: 0, totalWorkedMinutes: 0, overtimeDays: 0, totalOvertimeMinutes: 0, absentDays: 0 }, leaves: [], joinedOn: todayIso };
 
 describe("AttendancePage", () => {
   beforeEach(() => {
@@ -65,8 +66,9 @@ describe("AttendancePage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "출근" }));
     expect(api.clockIn).toHaveBeenCalledTimes(1);
-    // 서버 시각 10:00 − 출근 09:12 = 48분 근무 중, 지각 배지
-    expect(await screen.findByText("48분 근무 중")).toBeInTheDocument();
+    // 서버 시각 10:00 − 출근 09:12 = 48분 근무 중. 지각 판정은 카드가 아니라 아래 표에서 본다
+    const workingStatus = await screen.findByText("48분 근무 중");
+    expect(within(workingStatus.parentElement as HTMLElement).queryByText("지각")).toBeNull();
     // 카드의 출근 시각 (라벨과 값이 나뉘어 있다)
     expect(within(screen.getByLabelText("오늘 근태")).getByText("09:12")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "퇴근" })).toBeInTheDocument();
@@ -95,10 +97,17 @@ describe("AttendancePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "퇴근" }));
     await userEvent.click(screen.getByRole("button", { name: "퇴근 확인" }));
     expect(api.clockOut).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("퇴근 완료 · 8시간 18분 근무")).toBeInTheDocument();
+    // 상태 문구는 "퇴근 완료"만. 근무 시간과 판정 배지는 카드에서 빠지고 아래 표에서 본다
+    const doneStatus = await screen.findByText("퇴근 완료", { selector: "strong" });
+    expect(doneStatus).toBeInTheDocument();
+    expect(screen.queryByText(/8시간 18분 근무/)).toBeNull();
+    expect(within(doneStatus.parentElement as HTMLElement).queryByText("지각")).toBeNull();
     expect(within(screen.getByLabelText("오늘 근태")).getByText("17:30")).toBeInTheDocument();
-    // 퇴근 뒤에는 더 일할 사람을 위해 초과 근무 버튼이 자리한다
-    expect(screen.getByRole("button", { name: "초과 근무" })).toBeInTheDocument();
+    // 퇴근 뒤에는 초과 근무 버튼이 자리하지만, 18:00 전이라 아직 누를 수 없다
+    const overtimeButton = screen.getByRole("button", { name: "초과 근무" });
+    expect(overtimeButton).toBeDisabled();
+    await userEvent.click(overtimeButton);
+    expect(api.startOvertime).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /^출근$|^퇴근$/ })).toBeNull();
   });
 
@@ -151,7 +160,8 @@ describe("AttendancePage", () => {
     expect(api.fetchTodayAttendance).toHaveBeenCalledTimes(1);
     await userEvent.click(within(screen.getByRole("group", { name: "퇴근 확인" })).getByRole("button", { name: "퇴근 확인" }));
     expect(api.clockOut).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("퇴근 완료 · 12분 근무")).toBeInTheDocument();
+    expect(await screen.findByText("퇴근 완료", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.queryByText(/12분 근무/)).toBeNull();
   });
 
   it("점심시간은 근무 시간에서 빠지고 현황 막대에도 표시된다", async () => {
@@ -165,10 +175,35 @@ describe("AttendancePage", () => {
     // 막대에 출근 표시와 출근 시각이 붙는다
     expect(within(card).getByText("출근")).toBeInTheDocument();
     expect(within(card).getByText("09:00")).toBeInTheDocument();
-    // 빗금 구간 위에 이름, 아래 눈금에 시작·끝 시각이 붙는다
+    // 빗금 구간 위에 이름과 시작~끝 시각이 두 줄로 붙는다 (아래 눈금에는 없다)
     expect(within(card).getByText("점심시간")).toBeInTheDocument();
-    expect(within(card).getByText("12:00")).toBeInTheDocument();
-    expect(within(card).getByText("13:00")).toBeInTheDocument();
+    expect(within(card).getByText("12:00~13:00")).toBeInTheDocument();
+    expect(within(card).queryByText("12:00")).toBeNull();
+  });
+
+  it("일찍 퇴근한 뒤 18:00 이 되면 초과 근무 버튼이 눌리게 바뀐다", async () => {
+    const minuteTicks: (() => void)[] = [];
+    const realSetInterval = window.setInterval.bind(window);
+    const spy = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, timeout?: number, ...rest: unknown[]) => {
+      if (timeout === 60_000 && typeof handler === "function") minuteTicks.push(handler as () => void);
+      return realSetInterval(handler, timeout, ...rest);
+    }) as typeof window.setInterval);
+    try {
+      api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(17, 59), record: done });
+      render(<AttendancePage />);
+      expect(await screen.findByRole("button", { name: "초과 근무" })).toBeDisabled();
+      await waitFor(() => expect(minuteTicks.length).toBeGreaterThan(0));
+      act(() => minuteTicks[minuteTicks.length - 1]());
+      await waitFor(() => expect(screen.getByRole("button", { name: "초과 근무" })).toBeEnabled());
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("주말에는 18:00 전에도 퇴근 뒤 초과 근무를 누를 수 있다", async () => {
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, workday: false, now: at(15, 0), record: { ...done, status: "NORMAL" } });
+    render(<AttendancePage />);
+    expect(await screen.findByRole("button", { name: "초과 근무" })).toBeEnabled();
   });
 
   it("초과 근무는 퇴근 뒤 버튼으로 시작하고 끝낸다", async () => {
@@ -191,16 +226,28 @@ describe("AttendancePage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "초과 근무" }));
     expect(api.startOvertime).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("초과 근무 중")).toBeInTheDocument();
-    // 막대가 18:00 뒤로 늘어나고, 늘어난 구간에 초과 표시와 현재 시각이 붙는다
+    // 막대가 18:00 뒤로 늘어나지만, 막대 위에 초과 이름·시각은 붙이지 않는다
     const card = screen.getByLabelText("오늘 근태");
-    expect(within(card).getAllByText(/^초과/).length).toBeGreaterThanOrEqual(1);
-    expect(within(card).getByText("18:02")).toBeInTheDocument();
+    expect(within(card).queryByText(/^초과 \d|^초과$/)).toBeNull();
+    expect(within(card).queryByText(/~18:02/)).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "초과 근무 종료" }));
     expect(api.endOvertime).toHaveBeenCalledTimes(1);
     // 끝나면 버튼이 사라지고, 막대 오른쪽 끝이 초과 근무를 끝낸 시각이 된다
     expect(await screen.findByLabelText("오늘 퇴근 완료")).toBeInTheDocument();
-    expect(within(screen.getByLabelText("오늘 근태")).getByText("20:00")).toBeInTheDocument();
+    expect(within(screen.getByLabelText("오늘 근태")).queryByText(/~20:00/)).toBeNull();
+  });
+
+  it("근무 종료 전에 시작하고 끝난 초과 근무는 막대에 초과 표시를 붙이지 않는다", async () => {
+    // 14:57 출근, 14:58 퇴근 뒤 바로 초과 근무를 눌렀다 끈 기록
+    const early: AttendanceRecord = { ...working, clockIn: at(14, 57), clockOut: at(14, 58), status: "LATE_EARLY_LEAVE", workedMinutes: 0, overtimeStart: at(14, 58), overtimeEnd: at(14, 58), overtimeMinutes: 0 };
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(15, 0), record: early });
+    render(<AttendancePage />);
+
+    const card = await screen.findByLabelText("오늘 근태");
+    expect(await within(card).findByText("퇴근 완료", { selector: "strong" })).toBeInTheDocument();
+    expect(within(card).queryByText(/^초과/)).toBeNull();
+    expect(within(card).queryByText(/~14:58/)).toBeNull();
   });
 
   it("초과 근무는 표와 월 요약에 따로 표시된다", async () => {
@@ -209,15 +256,19 @@ describe("AttendancePage", () => {
     api.fetchMonthlyAttendance.mockResolvedValue({
       month: monthIso,
       records: [overtime],
-      summary: { workedDays: 1, lateDays: 1, earlyLeaveDays: 0, totalWorkedMinutes: 528, overtimeDays: 1, totalOvertimeMinutes: 150 },
+      summary: { workedDays: 1, lateDays: 1, earlyLeaveDays: 0, totalWorkedMinutes: 528, overtimeDays: 1, totalOvertimeMinutes: 150, absentDays: 0 },
       leaves: [],
+      joinedOn: todayIso,
     });
 
     render(<AttendancePage />);
 
     const row = (await screen.findByText("09:12")).closest("tr")!;
-    expect(within(row).getByText("8시간 48분")).toBeInTheDocument();
-    expect(within(row).getByTitle("초과 근무")).toHaveTextContent("+2시간 30분");
+    // 근무시간 오른쪽의 초과 근무 칸에 따로 나온다
+    const cells = within(row).getAllByRole("cell").map((c) => c.textContent);
+    expect(cells.slice(3, 5)).toEqual(["8시간 48분", "2시간 30분"]);
+    expect(within(row).getByTitle("초과 근무")).toHaveTextContent("2시간 30분");
+    expect(within(screen.getByRole("table")).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["날짜", "출근", "퇴근", "근무시간", "초과 근무", "상태"]);
     expect(screen.getByText("2시간 30분 · 1일")).toBeInTheDocument();
   });
 
@@ -256,12 +307,15 @@ describe("AttendancePage", () => {
   });
 
   it("월별 표에 기록·요약이 보이고, 달을 옮기면 그 달을 읽는다", async () => {
-    api.fetchMonthlyAttendance.mockResolvedValue({ month: monthIso, records: [done], summary: { workedDays: 1, lateDays: 1, earlyLeaveDays: 1, totalWorkedMinutes: 498, overtimeDays: 0, totalOvertimeMinutes: 0 }, leaves: [] });
+    api.fetchMonthlyAttendance.mockResolvedValue({ month: monthIso, records: [done], summary: { workedDays: 1, lateDays: 1, earlyLeaveDays: 1, totalWorkedMinutes: 498, overtimeDays: 0, totalOvertimeMinutes: 0, absentDays: 0 }, leaves: [], joinedOn: todayIso });
     render(<AttendancePage />);
     const row = (await screen.findByText("09:12")).closest("tr")!;
     expect(within(row).getByText("17:30")).toBeInTheDocument();
     expect(within(row).getByText("8시간 18분")).toBeInTheDocument();
-    expect(within(row).getByText("지각·조퇴")).toBeInTheDocument();
+    // 지각과 조퇴는 배지 두 개로 따로 붙는다
+    expect(within(row).getByText("지각")).toBeInTheDocument();
+    expect(within(row).getByText("조퇴")).toBeInTheDocument();
+    expect(within(row).queryByText("지각·조퇴")).toBeNull();
     expect(screen.getByText("1일")).toBeInTheDocument();
     expect(screen.getAllByText("1회")).toHaveLength(2);
 
@@ -298,12 +352,87 @@ describe("AttendancePage", () => {
     expect(within(table()).queryByText(new RegExp(`^${prev.getMonth() + 1}/1$`))).toBeNull();
   });
 
+  it("입사 뒤 지난 근무일에 기록·휴가가 없으면 결근 배지, 입사 전은 - 이고, 요약에 결근 일수가 나온다", async () => {
+    // 지난달 10일 입사: 1~9일은 입사 전, 10일부터 기록 없는 평일은 결근
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevKey = `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`;
+    const firstWeekday = (from: number) => {
+      for (let day = from; ; day++) {
+        const d = new Date(prev.getFullYear(), prev.getMonth(), day);
+        if (d.getDay() !== 0 && d.getDay() !== 6) return day;
+      }
+    };
+    const beforeJoin = firstWeekday(1);
+    const afterJoin = firstWeekday(10);
+    api.fetchMonthlyAttendance.mockImplementation((month: string) =>
+      Promise.resolve(
+        month === prevKey
+          ? { ...emptyMonth, month, joinedOn: `${prevKey}-10`, summary: { ...emptyMonth.summary, absentDays: 7 } }
+          : { ...emptyMonth, month },
+      ),
+    );
+    render(<AttendancePage />);
+    await screen.findByText("출근 전", { selector: "strong" });
+    await userEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    await waitFor(() => expect(api.fetchMonthlyAttendance).toHaveBeenLastCalledWith(prevKey));
+    expect(await screen.findByText("7일")).toBeInTheDocument();
+    expect(screen.getByText("결근", { selector: "dt" })).toBeInTheDocument();
+
+    const table = screen.getByRole("table");
+    const rowOf = (day: number) => within(table).getByText(new RegExp(`^${prev.getMonth() + 1}/${day}$`)).closest("tr")!;
+    expect(within(rowOf(beforeJoin)).queryByText("결근")).toBeNull();
+    expect(within(rowOf(beforeJoin)).getAllByRole("cell")[5]).toHaveTextContent("-");
+    // 결근 날짜가 있는 페이지로 간다 (10일 이후면 두 번째 페이지일 수 있다)
+    if (afterJoin > 11) await userEvent.click(within(screen.getByRole("navigation", { name: "페이지 이동" })).getByRole("button", { name: "다음 페이지" }));
+    expect(within(rowOf(afterJoin)).getByText("결근")).toBeInTheDocument();
+    expect(screen.queryByText("기록 없음")).toBeNull();
+  });
+
   it("승인된 휴가 날은 표에 연차·반차·병가 배지로 보인다", async () => {
     api.fetchMonthlyAttendance.mockResolvedValue({ ...emptyMonth, leaves: [{ id: 5, type: "HALF_PM", startDate: todayIso, endDate: todayIso }] });
     render(<AttendancePage />);
     await screen.findByText("출근 전", { selector: "strong" });
     const table = await screen.findByRole("table");
     expect(within(table).getByText("반차(오후)")).toBeInTheDocument();
+  });
+
+  it("근무일 점심시간에는 출근 버튼 대신 누를 수 없는 점심시간 버튼이 있다", async () => {
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(12, 30) });
+    render(<AttendancePage />);
+
+    const lunch = await screen.findByRole("button", { name: "점심시간" });
+    expect(lunch).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "출근" })).toBeNull();
+    await userEvent.click(lunch);
+    expect(api.clockIn).not.toHaveBeenCalled();
+  });
+
+  it("점심시간이 끝나면(13:00) 다시 출근 버튼이 나온다", async () => {
+    // 카드의 1분 시계를 붙잡아 두고 직접 한 번 돌린다 (전체 테스트가 붐빌 때 가짜 타이머보다 흔들리지 않는다)
+    const minuteTicks: (() => void)[] = [];
+    const realSetInterval = window.setInterval.bind(window);
+    const spy = vi.spyOn(window, "setInterval").mockImplementation(((handler: TimerHandler, timeout?: number, ...rest: unknown[]) => {
+      if (timeout === 60_000 && typeof handler === "function") minuteTicks.push(handler as () => void);
+      return realSetInterval(handler, timeout, ...rest);
+    }) as typeof window.setInterval);
+    try {
+      api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(12, 59) });
+      render(<AttendancePage />);
+      expect(await screen.findByRole("button", { name: "점심시간" })).toBeDisabled();
+      await waitFor(() => expect(minuteTicks.length).toBeGreaterThan(0));
+      act(() => minuteTicks[minuteTicks.length - 1]());
+      expect(await screen.findByRole("button", { name: "출근" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "점심시간" })).toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("주말에는 점심시간에도 출근 버튼이 그대로다", async () => {
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, workday: false, now: at(12, 30) });
+    render(<AttendancePage />);
+    expect(await screen.findByRole("button", { name: "출근" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "점심시간" })).toBeNull();
   });
 
   it("근무일 18시 뒤에는 출근 버튼 대신 초과 근무 버튼이 있고, 누르면 초과 근무만 기록된다", async () => {
@@ -363,7 +492,7 @@ describe("AttendancePage", () => {
     render(<AttendancePage />);
     const table = await screen.findByRole("table");
     const row = within(table).getByTitle("초과 근무").closest("tr")!;
-    expect(within(row).getByTitle("초과 근무")).toHaveTextContent("+2시간 30분");
+    expect(within(row).getByTitle("초과 근무")).toHaveTextContent("2시간 30분");
     expect(within(row).getByText("초과 근무", { selector: "span:not([title])" })).toBeInTheDocument();
     expect(within(row).queryByText("19:00")).toBeNull();
     expect(within(row).queryByText("정상")).toBeNull();

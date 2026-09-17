@@ -38,6 +38,31 @@ class AttendanceRulesTest {
     }
 
     @Test
+    void 근무일_점심시간은_12시부터_13시_전까지이고_주말은_해당하지_않는다() {
+        assertFalse(AttendanceRules.isLunchTime(MONDAY, LocalTime.of(11, 59)));
+        assertTrue(AttendanceRules.isLunchTime(MONDAY, LocalTime.of(12, 0)));
+        assertTrue(AttendanceRules.isLunchTime(MONDAY, LocalTime.of(12, 59)));
+        assertFalse(AttendanceRules.isLunchTime(MONDAY, LocalTime.of(13, 0)));
+        assertFalse(AttendanceRules.isLunchTime(SATURDAY, LocalTime.of(12, 30)));
+    }
+
+    @Test
+    void 결근은_입사일부터_어제까지의_근무일_중_기록도_휴가도_없는_날이다() {
+        java.time.YearMonth september = java.time.YearMonth.of(2026, 9);
+        // 9/10(목) 입사, 오늘 9/18(금): 9/10·11·14·15·16·17 여섯 근무일. 9/11 은 출근, 9/15 는 휴가
+        java.util.Set<LocalDate> excused = java.util.Set.of(LocalDate.of(2026, 9, 11), LocalDate.of(2026, 9, 15));
+        assertEquals(4, AttendanceRules.countAbsentDays(september, LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 18), excused));
+        // 입사 전 날짜는 세지 않는다 (9/1 입사면 9/1~9/17 의 13 근무일)
+        assertEquals(13, AttendanceRules.countAbsentDays(september, LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 18), java.util.Set.of()));
+        // 오늘 입사했거나, 아직 오지 않은 달, 입사 전 달은 0
+        assertEquals(0, AttendanceRules.countAbsentDays(september, LocalDate.of(2026, 9, 18), LocalDate.of(2026, 9, 18), java.util.Set.of()));
+        assertEquals(0, AttendanceRules.countAbsentDays(java.time.YearMonth.of(2026, 10), LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 18), java.util.Set.of()));
+        assertEquals(0, AttendanceRules.countAbsentDays(java.time.YearMonth.of(2026, 8), LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 18), java.util.Set.of()));
+        // 지난달 전체: 8월 평일 21일 중 대체공휴일(8/17)을 뺀 20 근무일. 공휴일은 결근이 아니다
+        assertEquals(20, AttendanceRules.countAbsentDays(java.time.YearMonth.of(2026, 8), LocalDate.of(2026, 1, 1), LocalDate.of(2026, 9, 18), java.util.Set.of()));
+    }
+
+    @Test
     void 근무_종료_시각은_그날_18시다() {
         // 자동 퇴근 처리와 화면이 같은 값을 쓴다
         assertEquals(MONDAY.atTime(18, 0), AttendanceRules.workEndOf(MONDAY));

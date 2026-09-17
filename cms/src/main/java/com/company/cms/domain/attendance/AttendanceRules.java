@@ -49,6 +49,25 @@ public final class AttendanceRules {
         return isWorkday(date) && !time.isBefore(WORK_END);
     }
 
+    // 근무일의 점심시간(12:00 이상 13:00 미만)인지. 이때는 출근을 받지 않는다 (화면도 버튼을 막는다).
+    // 주말·공휴일은 근무 시간 규칙이 없으므로 해당하지 않는다
+    public static boolean isLunchTime(LocalDate date, LocalTime time) {
+        return isWorkday(date) && !time.isBefore(LUNCH_START) && time.isBefore(LUNCH_END);
+    }
+
+    // 그 달의 결근 일수: 입사일(계정 생성일)부터 어제까지의 근무일 중 출근 기록도 승인된 휴가도 없는 날.
+    // 오늘은 아직 출근할 수 있으므로 세지 않는다. excused 는 기록이 있거나 휴가인 날짜
+    public static int countAbsentDays(java.time.YearMonth month, LocalDate joinedOn, LocalDate today, java.util.Set<LocalDate> excused) {
+        LocalDate from = joinedOn.isAfter(month.atDay(1)) ? joinedOn : month.atDay(1);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate to = yesterday.isBefore(month.atEndOfMonth()) ? yesterday : month.atEndOfMonth();
+        int absent = 0;
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+            if (isWorkday(d) && !excused.contains(d)) absent++;
+        }
+        return absent;
+    }
+
     // 근무 종료 시각(그날 18:00). 자동 퇴근 처리와 화면 표시가 같은 값을 쓴다
     public static LocalDateTime workEndOf(LocalDate date) {
         return date.atTime(WORK_END);

@@ -53,6 +53,8 @@ export interface AttendanceSummary {
   // 초과 근무가 있던 날 수와 그 합계 분
   overtimeDays: number;
   totalOvertimeMinutes: number;
+  // 입사일부터 어제까지 기록도 휴가도 없는 근무일 수
+  absentDays: number;
 }
 
 // 그 달에 걸친 승인된 휴가 구간 (표에 연차·반차·병가로 표시)
@@ -69,6 +71,8 @@ export interface MonthlyAttendance {
   records: AttendanceRecord[];
   summary: AttendanceSummary;
   leaves: ApprovedLeave[];
+  // 입사일(계정 생성일, YYYY-MM-DD). 그 전 날짜는 결근으로 보지 않는다
+  joinedOn: string;
 }
 
 export function fetchTodayAttendance(): Promise<TodayAttendance> {

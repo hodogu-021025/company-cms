@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ATTENDANCE_STATUS_LABEL,
   clockIn,
@@ -200,7 +200,10 @@ function TodayCard({
   const working = !!record && !record.clockOut;
   // 초과 근무는 퇴근 뒤에 버튼으로 시작한다 (18:00 자동 퇴근 뒤 더 일하는 경우)
   const overtimeRunning = !!record?.overtimeStart && !record.overtimeEnd;
-  const ticking = working || overtimeRunning;
+  // 출근 전·초과 근무 대기(퇴근 뒤 아직 초과 근무 전)에도 시계를 돌린다:
+  // 점심시간이 시작·끝나거나 근무 종료가 지나면 버튼이 바뀌어야 한다
+  const waitingOvertime = !!record?.clockOut && !record.overtimeStart;
+  const ticking = working || overtimeRunning || !record || waitingOvertime;
   useEffect(() => {
     if (!ticking) return;
     const timer = window.setInterval(() => setTicks((t) => t + 1), 60_000);
@@ -230,6 +233,10 @@ function TodayCard({
   const earlyLeaveIfNow = today.workday && nowHhmm < today.workEnd;
   // 근무일 근무 종료 뒤에는 출근을 받지 않는다(서버도 거절). 출근 없이 초과 근무로 바로 시작한다. 주말·공휴일은 제한 없음
   const afterWorkEnd = today.workday && nowHhmm >= today.workEnd;
+  // 근무일 점심시간(12:00~13:00)에는 출근 버튼 자리에 회색 "점심시간"을 두고 누를 수 없게 한다
+  const lunchTime = today.workday && nowHhmm >= today.lunchStart && nowHhmm < today.lunchEnd;
+  // 근무일에는 18:00 전에 퇴근했어도 초과 근무를 시작할 수 없다
+  const overtimeLocked = today.workday && !afterWorkEnd;
   // 출근 없이 초과 근무만 한 기록: 출근·퇴근 시각은 초과 근무 시작 시각과 같아 의미가 없으니 표시하지 않는다
   const overtimeOnly = record?.overtimeOnly === true;
 
@@ -263,6 +270,8 @@ function TodayCard({
       ? { from: minOf(record.overtimeStart), to: minOf(record.overtimeEnd ?? nowClock) }
       : null;
   const windowEndMin = Math.max(workEndMin, overtimeRange?.to ?? workEndMin);
+  // 막대는 근무 종료 뒤만 초과 구간으로 그린다. 근무 종료 전에 시작하고 끝난 초과 근무는 막대에 자리가 없어 표시하지 않는다
+  const overtimeShown = overtimeRange !== null && overtimeRange.to > workEndMin;
   const span = Math.max(1, windowEndMin - startMin);
   const pct = (min: number) => Math.min(100, Math.max(0, ((min - startMin) / span) * 100));
   // 근무 구간: 출근부터 퇴근(또는 지금)까지, 근무 종료 시각을 넘지 않는다
@@ -274,18 +283,8 @@ function TodayCard({
           from: pct(minOf(record.clockIn)),
           to: Math.max(pct(minOf(record.clockIn)), pct(Math.min(workEndMin, minOf(record.clockOut ?? nowClock)))),
         };
-  // 초과 근무는 버튼을 누른 시점부터 센다. 끝냈으면 서버가 계산한 분을 그대로 쓴다
-  const overtimeNow = !record?.overtimeStart
-    ? 0
-    : record.overtimeEnd
-      ? record.overtimeMinutes
-      : Math.max(0, Math.round((nowClock.getTime() - new Date(record.overtimeStart).getTime()) / 60_000));
   // 근무 구간은 끝났으면 초록, 일하는 중이면 파랑. 초과 근무 구간은 그 뒤에 주황으로 따로 붙는다
   const workColor = record?.clockOut ? "#16a34a" : "var(--color-primary)";
-  const minuteLabel = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
-  // 막대 양끝에서는 가운데 정렬이 잘리므로 끝에 붙인다
-  const markerPosition = (p: number): CSSProperties =>
-    p <= 6 ? { left: 0 } : p >= 94 ? { right: 0 } : { left: `${p}%`, transform: "translateX(-50%)" };
   const statusText =
     phase === "before"
       ? !today.workday
@@ -299,7 +298,8 @@ function TodayCard({
           ? "초과 근무 중"
           : overtimeOnly
             ? `초과 근무 ${formatMinutes(record!.overtimeMinutes)}`
-            : `퇴근 완료 · ${formatMinutes(record!.workedMinutes ?? 0)} 근무`;
+            : // 근무한 시간과 지각·조퇴 판정은 아래 월별 표의 오늘 줄에서 본다
+              "퇴근 완료";
 
   return (
     <div
@@ -339,12 +339,21 @@ function TodayCard({
             <strong style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.01em", color: "var(--color-text)" }} aria-live="polite">
               {statusText}
             </strong>
-            {record && !overtimeOnly && <StatusBadge status={record.status} />}
           </div>
         </div>
-        {phase === "before" && !afterWorkEnd && (
+        {phase === "before" && !afterWorkEnd && !lunchTime && (
           <button type="button" onClick={() => onPunch("in")} disabled={busy} style={punchButtonStyle("var(--color-primary)")}>
             출근
+          </button>
+        )}
+        {phase === "before" && lunchTime && (
+          <button
+            type="button"
+            disabled
+            title={`점심시간(${today.lunchStart}~${today.lunchEnd})에는 출근할 수 없습니다. ${today.lunchEnd} 이후에 눌러주세요`}
+            style={{ ...punchButtonStyle("var(--color-button-bg)"), color: "var(--color-text-muted)", cursor: "not-allowed" }}
+          >
+            점심시간
           </button>
         )}
         {phase === "before" && afterWorkEnd && (
@@ -386,8 +395,19 @@ function TodayCard({
           </div>
         )}
         {/* 18:00 이 되면 서버가 자동으로 퇴근 처리한다. 더 일하려면 여기서 초과 근무를 직접 시작한다 */}
+        {/* 근무일에는 18:00 전에 일찍 퇴근했더라도 초과 근무는 18:00 부터 누를 수 있다 (서버도 거절한다) */}
         {phase === "done" && record !== null && record.overtimeStart === null && (
-          <button type="button" onClick={() => onPunch("overtime-start")} disabled={busy} style={outlinePunchButtonStyle(OVERTIME_COLOR)}>
+          <button
+            type="button"
+            onClick={() => onPunch("overtime-start")}
+            disabled={busy || overtimeLocked}
+            title={overtimeLocked ? `초과 근무는 ${today.workEnd}부터 시작할 수 있습니다` : undefined}
+            style={
+              overtimeLocked
+                ? { ...outlinePunchButtonStyle("var(--color-border)"), color: "var(--color-text-muted)", cursor: "not-allowed" }
+                : outlinePunchButtonStyle(OVERTIME_COLOR)
+            }
+          >
             초과 근무
           </button>
         )}
@@ -405,46 +425,24 @@ function TodayCard({
 
         {/* 3) 근무 시간대에서 지금 어디쯤인지 */}
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          {/* 빗금 구간이 무엇인지 바로 위에 적는다 */}
-          <div style={{ position: "relative", height: 14, fontSize: 10, color: "var(--color-text-muted)" }}>
-            <span
-              style={{
-                position: "absolute",
-                left: `${(pct(toMin(today.lunchStart)) + pct(toMin(today.lunchEnd))) / 2}%`,
-                transform: "translateX(-50%)",
-                whiteSpace: "nowrap",
-              }}
-            >
-              점심시간
-            </span>
-            {/* 출근·퇴근은 막대 위에 이름, 아래에 시각을 둔다 */}
-            {record && !overtimeOnly && (
-              <span style={{ position: "absolute", ...markerPosition(pct(minOf(record.clockIn))), color: "var(--color-primary)", fontWeight: 700 }}>출근</span>
-            )}
-            {record?.clockOut && !overtimeOnly && (
-              <span style={{ position: "absolute", ...markerPosition(pct(Math.min(workEndMin, minOf(record.clockOut)))), color: "#16a34a", fontWeight: 700 }}>퇴근</span>
-            )}
-            {overtimeRange !== null && (
-              <span
-                style={{
-                  position: "absolute",
-                  left: `${(pct(Math.max(workEndMin, overtimeRange.from)) + pct(overtimeRange.to)) / 2}%`,
-                  transform: "translateX(-50%)",
-                  whiteSpace: "nowrap",
-                  color: OVERTIME_COLOR,
-                  fontWeight: 600,
-                }}
-              >
-                초과 {overtimeNow > 0 ? formatMinutes(overtimeNow) : ""}
-              </span>
-            )}
-          </div>
+          {/* 막대 위에 이름과 시각을 두 줄로 적는다 (점심시간·출근·퇴근). 초과 근무는 주황 구간과 상태 문구로만 보인다. 가까이 붙으면 서로 밀어내 겹치지 않게 한다 */}
+          <BarLabels
+            labels={[
+              { key: "lunch", center: (pct(toMin(today.lunchStart)) + pct(toMin(today.lunchEnd))) / 2, name: "점심시간", time: `${today.lunchStart}~${today.lunchEnd}`, color: "var(--color-text-muted)", weight: 500 },
+              ...(record && !overtimeOnly
+                ? [{ key: "in", center: pct(minOf(record.clockIn)), name: "출근", time: formatClock(record.clockIn), color: "var(--color-primary)", weight: 700 }]
+                : []),
+              ...(record?.clockOut && !overtimeOnly
+                ? [{ key: "out", center: pct(Math.min(workEndMin, minOf(record.clockOut))), name: "퇴근", time: formatClock(record.clockOut), color: "#16a34a", weight: 700 }]
+                : []),
+            ]}
+          />
           <div aria-hidden="true" style={{ position: "relative", height: 10, borderRadius: 999, backgroundColor: "var(--color-button-bg)", overflow: "hidden" }}>
             {filled !== null && (
               <span style={{ position: "absolute", left: `${filled.from}%`, width: `${Math.max(1.5, filled.to - filled.from)}%`, top: 0, bottom: 0, borderRadius: 999, backgroundColor: workColor }} />
             )}
             {/* 초과 근무는 근무 종료 뒤에 이어 붙는다 */}
-            {overtimeRange !== null && (
+            {overtimeShown && overtimeRange !== null && (
               <span
                 style={{
                   position: "absolute",
@@ -471,36 +469,91 @@ function TodayCard({
               }}
             />
           </div>
-          {/* 눈금: 근무 시작·종료와 점심 구간의 양끝 시각을 막대 위치에 맞춰 놓는다 */}
+          {/* 아래 눈금: 막대 양끝의 근무 시작·종료. 위에 같은 자리의 출근·퇴근·초과 표시가 있으면 생략한다 */}
           <div style={{ position: "relative", height: 14, fontSize: 10, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
-            {/* 출근·퇴근 시각은 막대에서 그 위치 아래에 붙는다 */}
-            {record && !overtimeOnly ? (
-              <span style={{ position: "absolute", ...markerPosition(pct(minOf(record.clockIn))), color: "var(--color-primary)", fontWeight: 600 }}>
-                {formatClock(record.clockIn)}
-              </span>
-            ) : (
-              <span style={{ position: "absolute", left: 0 }}>{today.workStart}</span>
-            )}
-            <span style={{ position: "absolute", left: `${pct(toMin(today.lunchStart))}%`, transform: "translateX(-50%)" }}>{today.lunchStart}</span>
-            <span style={{ position: "absolute", left: `${pct(toMin(today.lunchEnd))}%`, transform: "translateX(-50%)" }}>{today.lunchEnd}</span>
-            {record?.clockOut && !overtimeOnly && (
-              <span
-                style={{ position: "absolute", ...markerPosition(pct(Math.min(workEndMin, minOf(record.clockOut)))), color: "#16a34a", fontWeight: 600 }}
-              >
-                {formatClock(record.clockOut)}
-              </span>
-            )}
-            {windowEndMin > workEndMin ? (
-              <span style={{ position: "absolute", right: 0, color: OVERTIME_COLOR, fontWeight: 600 }}>{minuteLabel(windowEndMin)}</span>
-            ) : (
-              !record?.clockOut && <span style={{ position: "absolute", right: 0 }}>{today.workEnd}</span>
-            )}
+            {(!record || overtimeOnly) && <span style={{ position: "absolute", left: 0 }}>{today.workStart}</span>}
+            {!record?.clockOut && !overtimeShown && <span style={{ position: "absolute", right: 0 }}>{today.workEnd}</span>}
           </div>
         </div>
     </div>
   );
 }
 
+
+type BarLabel = { key: string; center: number; name: string; time: string; color: string; weight: number };
+
+const LABEL_GAP = 6;
+
+// 막대 위 두 줄 표시(이름 / 시각). center 는 막대 안 위치(%)다. 표시 폭을 재서 가운데에 두되,
+// 이웃과 겹치면 왼쪽부터 차례로 밀고, 오른쪽 끝을 넘으면 거꾸로 당겨 넣는다
+function BarLabels({ labels }: { labels: BarLabel[] }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const itemRefs = useRef(new Map<string, HTMLSpanElement>());
+  const [lefts, setLefts] = useState<Record<string, number> | null>(null);
+  const latest = useRef(labels);
+  latest.current = labels;
+  const signature = labels.map((l) => `${l.key}:${l.center.toFixed(2)}:${l.name}:${l.time}`).join("|");
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const layout = () => {
+      const width = box.clientWidth;
+      if (width === 0) return;
+      const items = latest.current
+        .map((l) => ({ key: l.key, center: (l.center / 100) * width, w: itemRefs.current.get(l.key)?.offsetWidth ?? 0 }))
+        .sort((x, y) => x.center - y.center);
+      const placed = items.map((it) => Math.min(Math.max(0, it.center - it.w / 2), Math.max(0, width - it.w)));
+      for (let i = 1; i < items.length; i++) {
+        placed[i] = Math.max(placed[i], placed[i - 1] + items[i - 1].w + LABEL_GAP);
+      }
+      for (let i = items.length - 1; i >= 0; i--) {
+        const limit = i === items.length - 1 ? width - items[i].w : placed[i + 1] - LABEL_GAP - items[i].w;
+        placed[i] = Math.max(0, Math.min(placed[i], limit));
+      }
+      const next: Record<string, number> = {};
+      items.forEach((it, i) => (next[it.key] = Math.round(placed[i])));
+      setLefts((current) =>
+        current && Object.keys(current).length === items.length && items.every((it) => current[it.key] === next[it.key]) ? current : next,
+      );
+    };
+    layout();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layout);
+    observer?.observe(box);
+    return () => observer?.disconnect();
+  }, [signature]);
+
+  return (
+    <div ref={boxRef} style={{ position: "relative", height: 28, fontSize: 10, lineHeight: "14px" }}>
+      {labels.map((l) => {
+        const left = lefts?.[l.key];
+        return (
+          <span
+            key={l.key}
+            ref={(el) => {
+              if (el) itemRefs.current.set(l.key, el);
+              else itemRefs.current.delete(l.key);
+            }}
+            style={{
+              position: "absolute",
+              top: 0,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              whiteSpace: "nowrap",
+              color: l.color,
+              // 재기 전에는 퍼센트 위치에 가운데 정렬로 둔다
+              ...(left === undefined ? { left: `${l.center}%`, transform: "translateX(-50%)" } : { left }),
+            }}
+          >
+            <span style={{ fontWeight: l.weight }}>{l.name}</span>
+            <span style={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{l.time}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
 
 function SummaryRow({ monthly }: { monthly: MonthlyAttendance }) {
   const s = monthly.summary;
@@ -510,6 +563,7 @@ function SummaryRow({ monthly }: { monthly: MonthlyAttendance }) {
     ["조퇴", `${s.earlyLeaveDays}회`],
     ["총 근무", formatMinutes(s.totalWorkedMinutes)],
     ["초과 근무", s.overtimeDays > 0 ? `${formatMinutes(s.totalOvertimeMinutes)} · ${s.overtimeDays}일` : "0분"],
+    ["결근", `${s.absentDays}일`],
   ];
   return (
     <dl style={{ display: "flex", gap: 32, margin: 0, padding: "16px 20px", borderBottom: "1px solid var(--color-border)", flexWrap: "wrap" }}>
@@ -523,7 +577,8 @@ function SummaryRow({ monthly }: { monthly: MonthlyAttendance }) {
   );
 }
 
-// 그 달의 날짜를 모두 줄로 놓고 기록을 채운다. 오늘 이후는 비워 두고, 지난 평일에 기록이 없으면 "기록 없음".
+// 그 달의 날짜를 모두 줄로 놓고 기록을 채운다. 오늘 이후는 비워 두고, 입사 뒤 지난 근무일에 기록·휴가가 없으면 "결근".
+// 입사 전 날짜는 "-" 로 둔다.
 // 11일씩 페이지로 나누고, 이번 달이면 오늘이 든 페이지를 먼저 보여준다.
 function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: MonthlyAttendance; todayDate: string | null }) {
   const byDate = new Map(monthly.records.map((r) => [r.workDate, r]));
@@ -551,7 +606,7 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead>
           <tr style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
-            {["날짜", "출근", "퇴근", "근무시간", "상태"].map((h) => (
+            {["날짜", "출근", "퇴근", "근무시간", "초과 근무", "상태"].map((h) => (
               <th
                 key={h}
                 scope="col"
@@ -597,10 +652,19 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
                   <td style={cellStyle}>{record?.clockOut && !record.overtimeOnly ? formatClock(record.clockOut) : "-"}</td>
                   <td style={cellStyle}>
                     {record?.overtimeOnly ? "-" : record?.workedMinutes != null ? formatMinutes(record.workedMinutes) : record ? "근무 중" : "-"}
-                    {record != null && record.overtimeMinutes > 0 && (
-                      <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 600, color: OVERTIME_COLOR }} title="초과 근무">
-                        +{formatMinutes(record.overtimeMinutes)}
+                  </td>
+                  {/* 초과 근무: 끝난 구간은 서버가 센 분, 진행 중이면 "진행 중", 없으면 - */}
+                  <td style={cellStyle}>
+                    {record?.overtimeStart && !record.overtimeEnd ? (
+                      <span style={{ fontWeight: 600, color: OVERTIME_COLOR }} title="초과 근무">
+                        진행 중
                       </span>
+                    ) : record != null && record.overtimeMinutes > 0 ? (
+                      <span style={{ fontWeight: 600, color: OVERTIME_COLOR }} title="초과 근무">
+                        {formatMinutes(record.overtimeMinutes)}
+                      </span>
+                    ) : (
+                      "-"
                     )}
                   </td>
                   <td style={cellStyle}>
@@ -616,8 +680,10 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
                       "주말"
                     ) : isToday ? (
                       "출근 전"
+                    ) : iso < monthly.joinedOn ? (
+                      <span style={{ color: "var(--color-text-muted)" }}>-</span>
                     ) : (
-                      <span style={{ color: "var(--color-text-muted)" }}>기록 없음</span>
+                      <AbsentBadge />
                     )}
                   </td>
                 </tr>
@@ -649,8 +715,9 @@ function LeaveBadge({ type }: { type: LeaveType }) {
   );
 }
 
-function StatusBadge({ status }: { status: AttendanceStatus }) {
-  const color = STATUS_COLOR[status];
+// 입사 뒤 지난 근무일에 출근 기록도 휴가도 없는 날
+function AbsentBadge() {
+  const color = STATUS_COLOR.LATE_EARLY_LEAVE;
   return (
     <span
       style={{
@@ -664,7 +731,43 @@ function StatusBadge({ status }: { status: AttendanceStatus }) {
         backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`,
       }}
     >
-      {ATTENDANCE_STATUS_LABEL[status]}
+      결근
+    </span>
+  );
+}
+
+// 지각과 조퇴가 겹친 날은 "지각", "조퇴" 배지를 하나씩 따로 붙인다
+const STATUS_PARTS: Record<AttendanceStatus, AttendanceStatus[]> = {
+  NORMAL: ["NORMAL"],
+  LATE: ["LATE"],
+  EARLY_LEAVE: ["EARLY_LEAVE"],
+  LATE_EARLY_LEAVE: ["LATE", "EARLY_LEAVE"],
+};
+
+function StatusBadge({ status }: { status: AttendanceStatus }) {
+  return (
+    // 넓은 화면에서는 한 줄로, 좁은 화면에서 칸이 모자라면 아래로 내려 표가 넘치지 않게 한다
+    <span style={{ display: "inline-flex", flexWrap: "wrap", gap: 4, verticalAlign: "middle" }}>
+      {STATUS_PARTS[status].map((part) => {
+        const color = STATUS_COLOR[part];
+        return (
+          <span
+            key={part}
+            style={{
+              display: "inline-block",
+              padding: "2px 8px",
+              borderRadius: 999,
+              fontSize: 12,
+              fontWeight: 600,
+              color,
+              border: `1px solid ${color}`,
+              backgroundColor: `color-mix(in srgb, ${color} 10%, transparent)`,
+            }}
+          >
+            {ATTENDANCE_STATUS_LABEL[part]}
+          </span>
+        );
+      })}
     </span>
   );
 }

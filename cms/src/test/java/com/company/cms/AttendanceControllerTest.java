@@ -103,11 +103,13 @@ class AttendanceControllerTest {
         LocalDateTime clockIn;
         String expectedStatus;
         long recordId;
-        if (AttendanceRules.isAfterWorkEnd(today, LocalTime.now(clock))) {
-            // 근무일 18시 뒤에 테스트가 돌면 출근이 거절된다. 이어지는 흐름은 09:00 에 출근한 기록으로 확인한다
+        LocalTime nowTime = LocalTime.now(clock);
+        boolean afterWorkEnd = AttendanceRules.isAfterWorkEnd(today, nowTime);
+        if (afterWorkEnd || AttendanceRules.isLunchTime(today, nowTime)) {
+            // 근무일 18시 뒤나 점심시간에 테스트가 돌면 출근이 거절된다. 이어지는 흐름은 09:00 에 출근한 기록으로 확인한다
             mockMvc.perform(post("/api/intranet/attendance/clock-in").header("Authorization", "Bearer " + token))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value(AttendanceService.AFTER_WORK_END_MESSAGE));
+                    .andExpect(jsonPath("$.message").value(afterWorkEnd ? AttendanceService.AFTER_WORK_END_MESSAGE : AttendanceService.LUNCH_TIME_MESSAGE));
             AttendanceRecord seeded = recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
             clockIn = seeded.getClockIn();
             expectedStatus = "NORMAL";
@@ -217,31 +219,56 @@ class AttendanceControllerTest {
     }
 
     @Test
-    void 초과_근무는_퇴근_뒤에_버튼으로_시작하고_끝낸다() throws Exception {
-        String token = login(employee.getUsername());
-        LocalDate today = LocalDate.now(clock);
-        recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
+    void 초과_근무는_퇴근_뒤_18시부터_버튼으로_시작하고_끝낸다() throws Exception {
+        Long userId = employee.getId();
+        AttendanceRecord record = recordRepository.save(new AttendanceRecord(employee, WEDNESDAY, WEDNESDAY.atTime(9, 0), false));
 
         // 퇴근 전에는 시작할 수 없다
-        mockMvc.perform(post("/api/intranet/attendance/overtime/start").header("Authorization", "Bearer " + token))
-                .andExpect(status().isBadRequest());
+        assertThrows(IllegalArgumentException.class, () -> attendanceService.startOvertime(userId, WEDNESDAY.atTime(18, 30)));
 
-        attendanceService.autoClockOut();
+        // 17:30 에 일찍 퇴근해도 18:00 전에는 시작할 수 없다
+        record = recordRepository.findById(record.getId()).orElseThrow();
+        record.clockOut(WEDNESDAY.atTime(17, 30), true);
+        recordRepository.save(record);
+        IllegalArgumentException early = assertThrows(IllegalArgumentException.class,
+                () -> attendanceService.startOvertime(userId, WEDNESDAY.atTime(17, 59)));
+        assertEquals(AttendanceService.BEFORE_WORK_END_OVERTIME_MESSAGE, early.getMessage());
 
-        // 시작하면 시작 시각이 남고, 두 번 누를 수는 없다
-        mockMvc.perform(post("/api/intranet/attendance/overtime/start").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.overtimeStart").isNotEmpty())
-                .andExpect(jsonPath("$.overtimeEnd").doesNotExist());
-        mockMvc.perform(post("/api/intranet/attendance/overtime/start").header("Authorization", "Bearer " + token))
-                .andExpect(status().isBadRequest());
+        // 18:00 부터 시작되고, 두 번 누를 수는 없다
+        AttendanceRecordResponse started = attendanceService.startOvertime(userId, WEDNESDAY.atTime(18, 0));
+        assertEquals(WEDNESDAY.atTime(18, 0), started.overtimeStart());
+        assertThrows(IllegalArgumentException.class, () -> attendanceService.startOvertime(userId, WEDNESDAY.atTime(18, 5)));
 
         // 끝내면 종료 시각이 남고, 다시 끝낼 수는 없다
-        mockMvc.perform(post("/api/intranet/attendance/overtime/end").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.overtimeEnd").isNotEmpty());
-        mockMvc.perform(post("/api/intranet/attendance/overtime/end").header("Authorization", "Bearer " + token))
+        AttendanceRecordResponse ended = attendanceService.endOvertime(userId, WEDNESDAY.atTime(19, 0));
+        assertEquals(WEDNESDAY.atTime(19, 0), ended.overtimeEnd());
+        assertEquals(60, ended.overtimeMinutes());
+        assertThrows(IllegalArgumentException.class, () -> attendanceService.endOvertime(userId, WEDNESDAY.atTime(19, 5)));
+
+        // API 로도 시작한 초과 근무가 없으면 끝낼 수 없다 (오늘 기록 없음)
+        mockMvc.perform(post("/api/intranet/attendance/overtime/end").header("Authorization", "Bearer " + login(employee.getUsername())))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 주말에는_18시_전에도_퇴근_뒤_초과_근무를_시작할_수_있다() {
+        AttendanceRecord record = new AttendanceRecord(employee, SATURDAY, SATURDAY.atTime(10, 0), false);
+        record.clockOut(SATURDAY.atTime(14, 0), false);
+        recordRepository.save(record);
+        AttendanceRecordResponse started = attendanceService.startOvertime(employee.getId(), SATURDAY.atTime(14, 30));
+        assertEquals(SATURDAY.atTime(14, 30), started.overtimeStart());
+    }
+
+    @Test
+    void 근무일_점심시간에는_출근할_수_없고_13시가_되면_출근된다() {
+        Long userId = employee.getId();
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> attendanceService.clockIn(userId, WEDNESDAY.atTime(12, 30)));
+        assertEquals(AttendanceService.LUNCH_TIME_MESSAGE, refused.getMessage());
+        assertTrue(recordRepository.findByUserIdAndWorkDate(userId, WEDNESDAY).isEmpty());
+
+        AttendanceRecordResponse clocked = attendanceService.clockIn(userId, WEDNESDAY.atTime(13, 0));
+        assertEquals(WEDNESDAY.atTime(13, 0), clocked.clockIn());
     }
 
     @Test
@@ -271,14 +298,15 @@ class AttendanceControllerTest {
 
         // 월 요약: 출근일에는 세지 않고 초과 근무에만 더한다
         AttendanceSummary summary = attendanceService.month(userId, YearMonth.from(WEDNESDAY)).summary();
-        assertEquals(new AttendanceSummary(0, 0, 0, 0, 1, 150), summary);
+        // 계정이 방금 만들어져(입사일 = 오늘) 9/16 이전은 결근으로 세지 않는다
+        assertEquals(new AttendanceSummary(0, 0, 0, 0, 1, 150, 0), summary);
     }
 
     @Test
     void 근무일_18시_전에는_출근_기록_없이_초과_근무를_시작할_수_없다() {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> attendanceService.startOvertime(employee.getId(), WEDNESDAY.atTime(17, 59)));
-        assertEquals("오늘 출근 기록이 없습니다.", refused.getMessage());
+        assertEquals(AttendanceService.BEFORE_WORK_END_OVERTIME_MESSAGE, refused.getMessage());
         assertTrue(recordRepository.findAllByUserId(employee.getId()).isEmpty());
     }
 

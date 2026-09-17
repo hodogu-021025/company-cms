@@ -39,6 +39,8 @@ public class AttendanceService {
     private static final Logger log = LoggerFactory.getLogger(AttendanceService.class);
     public static final String AUTO_CLOCK_OUT_NOTE = "18:00 자동 퇴근";
     public static final String AFTER_WORK_END_MESSAGE = "오늘 근무 시간(18:00)이 끝나 출근할 수 없습니다. 더 일하려면 초과 근무를 눌러 주세요.";
+    public static final String BEFORE_WORK_END_OVERTIME_MESSAGE = "초과 근무는 근무 종료(18:00) 이후에 시작할 수 있습니다.";
+    public static final String LUNCH_TIME_MESSAGE = "점심시간(12:00~13:00)에는 출근할 수 없습니다. 13:00 이후에 눌러 주세요.";
 
     private final AttendanceRecordRepository recordRepository;
     private final LeaveRequestRepository leaveRepository;
@@ -81,6 +83,10 @@ public class AttendanceService {
         if (AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
             throw new IllegalArgumentException(AFTER_WORK_END_MESSAGE);
         }
+        // 근무일 점심시간에는 출근을 받지 않는다. 화면이 버튼을 막지만, 다른 탭·직접 호출도 같은 규칙을 따르게 한다
+        if (AttendanceRules.isLunchTime(today, now.toLocalTime())) {
+            throw new IllegalArgumentException(LUNCH_TIME_MESSAGE);
+        }
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         AttendanceRecord record = recordRepository.save(
@@ -119,12 +125,17 @@ public class AttendanceService {
     @Transactional
     public AttendanceRecordResponse startOvertime(Long userId, LocalDateTime now) {
         LocalDate today = now.toLocalDate();
+        // 근무일에는 18:00 부터 시작할 수 있다 (일찍 퇴근한 뒤 바로 누르는 것을 막는다). 주말·공휴일은 제한 없음
+        if (AttendanceRules.isWorkday(today) && !AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
+            throw new IllegalArgumentException(BEFORE_WORK_END_OVERTIME_MESSAGE);
+        }
         Optional<AttendanceRecord> existing = recordRepository.findByUserIdAndWorkDate(userId, today);
         if (existing.isPresent()) {
             existing.get().startOvertime(now);
             changed(userId);
             return AttendanceRecordResponse.from(existing.get());
         }
+        // 주말·공휴일에 출근 없이 누른 경우 (근무일은 위에서 18:00 뒤만 여기로 온다)
         if (!AttendanceRules.isAfterWorkEnd(today, now.toLocalTime())) {
             throw new IllegalArgumentException("오늘 출근 기록이 없습니다.");
         }
@@ -191,10 +202,23 @@ public class AttendanceService {
     public MonthlyAttendanceResponse month(Long userId, YearMonth month) {
         List<AttendanceRecord> records = recordRepository.findAllByUserIdAndWorkDateBetweenOrderByWorkDateAsc(
                 userId, month.atDay(1), month.atEndOfMonth());
+        List<ApprovedLeave> leaves = leaveRepository.findApprovedBetween(userId, month.atDay(1), month.atEndOfMonth()).stream()
+                .map(ApprovedLeave::from).toList();
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        LocalDate joinedOn = user.getCreatedAt().toLocalDate();
+        // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날
+        Set<LocalDate> excused = new HashSet<>();
+        records.forEach(r -> excused.add(r.getWorkDate()));
+        for (ApprovedLeave leave : leaves) {
+            for (LocalDate d = leave.startDate(); !d.isAfter(leave.endDate()); d = d.plusDays(1)) excused.add(d);
+        }
+        int absent = AttendanceRules.countAbsentDays(month, joinedOn, LocalDate.now(clock), excused);
         return new MonthlyAttendanceResponse(
                 month.toString(),
                 records.stream().map(AttendanceRecordResponse::from).toList(),
-                AttendanceSummary.of(records),
-                leaveRepository.findApprovedBetween(userId, month.atDay(1), month.atEndOfMonth()).stream().map(ApprovedLeave::from).toList());
+                AttendanceSummary.of(records).withAbsentDays(absent),
+                leaves,
+                joinedOn);
     }
 }
