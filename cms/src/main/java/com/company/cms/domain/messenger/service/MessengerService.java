@@ -559,7 +559,7 @@ public class MessengerService {
         boolean direct = room.getType() == ChatRoomType.DIRECT;
         return new ChatRoomSummary(
                 room.getId(), room.getType(),
-                direct ? (other != null ? other.getFullName() : "(탈퇴한 사용자)") : room.getName(),
+                direct ? (other != null ? other.getFullName() : "탈퇴한 사용자") : room.getName(),
                 other != null ? other.getId() : null,
                 other != null && isOnline(other),
                 other != null ? other.lastSeenOrLogin() : null,
