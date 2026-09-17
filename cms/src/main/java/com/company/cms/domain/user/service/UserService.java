@@ -210,6 +210,29 @@ public class UserService {
         if (postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)) {
             throw new IllegalArgumentException("작성한 게시글이나 문의 답변이 있는 계정은 삭제할 수 없습니다. 대신 잠금을 사용하세요.");
         }
+        removeUser(user);
+    }
+
+    // 마이페이지의 계정 탈퇴. 회원(고객) 계정만 스스로 지울 수 있다 — 직원·관리자 계정은 회사가 관리하므로 관리자가 지운다.
+    // 비밀번호로 본인을 확인한다 (로그인된 브라우저를 남이 만졌을 때 한 번에 지워지지 않게)
+    @Transactional
+    public void withdraw(Long userId, boolean isEmployeeOrAdmin, String rawPassword) {
+        if (isEmployeeOrAdmin) {
+            throw new IllegalArgumentException("직원·관리자 계정은 스스로 탈퇴할 수 없습니다. 관리자에게 요청해주세요.");
+        }
+        User user = findUser(userId);
+        if (rawPassword == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
+        }
+        if (postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)) {
+            throw new IllegalArgumentException("작성한 게시글이나 답변이 있어 바로 탈퇴할 수 없습니다. 관리자에게 문의해주세요.");
+        }
+        removeUser(user);
+    }
+
+    // 계정을 지운다. 그 계정이 남긴 문의는 남기되 사람 연결만 끊고, 나머지 참여 기록(근태·휴가·알림·채팅 참여)은 DB 의 ON DELETE 규칙을 따른다
+    private void removeUser(User user) {
+        Long userId = user.getId();
         inquiryRepository.detachAssignedUser(userId);
         inquiryRepository.detachSubmittedByUser(userId);
         userRoleRepository.deleteAllByUserId(userId);

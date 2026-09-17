@@ -1,6 +1,7 @@
 package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
+import com.company.cms.domain.user.dto.AccountWithdrawalRequest;
 import com.company.cms.domain.user.dto.PasswordChangeRequest;
 import com.company.cms.domain.user.dto.ProfileUpdateRequest;
 import com.company.cms.domain.user.dto.SubscribeRequest;
@@ -15,6 +16,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -74,6 +76,17 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
+    // 계정 탈퇴. 지운 뒤 리프레시 쿠키도 비워 이 브라우저의 로그인을 끝낸다
+    @DeleteMapping("/me")
+    public ResponseEntity<Void> withdraw(
+            @Valid @RequestBody AccountWithdrawalRequest request,
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            HttpServletResponse response) {
+        userService.withdraw(currentUser.userId(), currentUser.isEmployee(), request.password());
+        response.addHeader(HttpHeaders.SET_COOKIE, expiredRefreshCookie().toString());
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/me/password")
     public ResponseEntity<Void> changePassword(
             @Valid @RequestBody PasswordChangeRequest request,
@@ -83,15 +96,18 @@ public class UserController {
 
         // 현재 브라우저의 리프레시 토큰도 즉시 폐기해서, 비밀번호를 바꾼 본인도 다시 로그인해야 하도록 한다.
         // (다른 곳에서 탈취되어 쓰이던 토큰은 AuthService.refresh()의 passwordChangedAt 검사가 막아준다.)
-        ResponseCookie expiredCookie = ResponseCookie.from("refreshToken", "")
+        response.addHeader(HttpHeaders.SET_COOKIE, expiredRefreshCookie().toString());
+
+        return ResponseEntity.noContent().build();
+    }
+
+    private ResponseCookie expiredRefreshCookie() {
+        return ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .path("/")
                 .maxAge(0)
                 .sameSite("Strict")
                 .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
-
-        return ResponseEntity.noContent().build();
     }
 }

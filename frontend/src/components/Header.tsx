@@ -308,7 +308,7 @@ export function Header() {
             {/* 관리자: "관리 ▾" 드롭다운(문의 관리 / 계정 관리) */}
             {isAdmin(user) && <AdminMenu />}
             <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600 }}>
-              {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
+              {`${user.fullName} ${roleLabel(user)}님`}
             </span>
             {themeToggleButton}
             {/* 로그인 후에는 사용자 아이콘이 마이페이지로 간다. 로그아웃은 마이페이지 안에서 한다. */}
@@ -512,7 +512,7 @@ export function Header() {
                 ))}
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 4px" }}>
                 <span style={{ fontSize: "15px", color: "var(--color-text)", fontWeight: 600 }}>
-                  {isAdmin(user) ? "관리자님" : `${user.fullName} ${roleLabel(user)}님`}
+                  {`${user.fullName} ${roleLabel(user)}님`}
                 </span>
                 {themeToggleButton}
               </div>

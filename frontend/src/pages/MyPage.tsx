@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type FormEvent, type MouseEvent } from "r
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { isIntranetPath } from "../data/navMenus";
 import { ApiError, apiJson } from "../api/client";
-import { isAdmin, isEmployee, type CurrentUser } from "../api/types";
+import { isAdmin, isEmployee, isMember, type CurrentUser } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { inputStyle as sharedInputStyle, panelCardStyle } from "../styles/shared";
@@ -41,6 +41,29 @@ const primaryButtonStyle: CSSProperties = {
   cursor: "pointer",
 };
 
+// 계정 탈퇴: 카드 안에서는 붉은 글자 링크처럼, 확인 단계의 실행 버튼은 붉게 채운다
+const dangerTextButtonStyle: CSSProperties = {
+  padding: "6px 4px",
+  fontSize: 13,
+  fontWeight: 600,
+  border: "none",
+  backgroundColor: "transparent",
+  color: "var(--color-danger)",
+  cursor: "pointer",
+  textDecoration: "underline",
+  textUnderlineOffset: 3,
+};
+const dangerButtonStyle: CSSProperties = {
+  padding: "8px 16px",
+  fontSize: 14,
+  fontWeight: 600,
+  borderRadius: 8,
+  border: "none",
+  backgroundColor: "var(--color-danger)",
+  color: "#fff",
+  cursor: "pointer",
+};
+
 const secondaryButtonStyle: CSSProperties = {
   ...primaryButtonStyle,
   backgroundColor: "transparent",
@@ -62,8 +85,28 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 // 계정 정보 카드: 보기 모드와 수정 모드(이름·이메일·연락처)를 오간다. 저장하면 refreshUser 로 헤더 이름까지 갱신된다.
-function ProfileCard({ user, onSaved, showPlan = true }: { user: CurrentUser; showPlan?: boolean; onSaved: () => Promise<void> }) {
+// 회원(고객) 계정에는 카드 아래에 계정 탈퇴가 있다 (직원·관리자 계정은 관리자가 지운다)
+function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: CurrentUser; showPlan?: boolean; onSaved: () => Promise<void>; onWithdrawn: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
+  const canWithdraw = isMember(user) && !isEmployee(user);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const [withdrawPassword, setWithdrawPassword] = useState("");
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
+  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+
+  async function submitWithdraw(e: FormEvent) {
+    e.preventDefault();
+    if (withdrawBusy || !withdrawPassword) return;
+    setWithdrawBusy(true);
+    setWithdrawError(null);
+    try {
+      await apiJson<void>("/users/me", { method: "DELETE", body: JSON.stringify({ password: withdrawPassword }) });
+      await onWithdrawn();
+    } catch (err) {
+      setWithdrawError(errorMessage(err, "탈퇴하지 못했습니다."));
+      setWithdrawBusy(false);
+    }
+  }
   const [form, setForm] = useState({ fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber ?? "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +168,48 @@ function ProfileCard({ user, onSaved, showPlan = true }: { user: CurrentUser; sh
             ))}
           </dl>
           {saved && <p style={{ margin: "14px 0 0", fontSize: 13, color: "var(--color-primary)" }}>저장되었습니다.</p>}
+          {canWithdraw && !withdrawing && (
+            <div style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--color-border)", display: "flex", justifyContent: "flex-end" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setWithdrawing(true);
+                  setWithdrawPassword("");
+                  setWithdrawError(null);
+                }}
+                style={{ ...dangerTextButtonStyle }}
+              >
+                계정 탈퇴
+              </button>
+            </div>
+          )}
+          {canWithdraw && withdrawing && (
+            <form onSubmit={submitWithdraw} aria-label="계정 탈퇴" style={{ marginTop: 20, paddingTop: 14, borderTop: "1px solid var(--color-border)" }}>
+              <p style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.6, color: "var(--color-text)" }}>
+                탈퇴하면 계정 정보와 구독이 삭제되며 되돌릴 수 없습니다.
+                <br />
+                남긴 문의는 유지되지만 계정과의 연결은 끊깁니다. 계속하려면 비밀번호를 입력해주세요.
+              </p>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <PasswordInput
+                  aria-label="탈퇴 확인 비밀번호"
+                  value={withdrawPassword}
+                  onChange={(e) => setWithdrawPassword(e.target.value)}
+                  autoComplete="current-password"
+                  placeholder="현재 비밀번호"
+                  required
+                  style={{ ...inputStyle, flex: 1, minWidth: 180 }}
+                />
+                <button type="button" onClick={() => setWithdrawing(false)} disabled={withdrawBusy} style={secondaryButtonStyle}>
+                  취소
+                </button>
+                <button type="submit" disabled={withdrawBusy || !withdrawPassword} style={{ ...dangerButtonStyle, opacity: withdrawBusy || !withdrawPassword ? 0.6 : 1 }}>
+                  {withdrawBusy ? "탈퇴 중..." : "탈퇴하기"}
+                </button>
+              </div>
+              {withdrawError && <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-danger)" }}>{withdrawError}</p>}
+            </form>
+          )}
         </>
       ) : (
         <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "96px 1fr", rowGap: 12, columnGap: 16, alignItems: "center", fontSize: 14 }}>
@@ -247,6 +332,12 @@ export function MyPage() {
     navigate("/login", { replace: true });
   }
 
+  async function handleWithdrawn() {
+    // 계정이 지워졌다. 클라이언트 상태를 정리하고 첫 화면으로
+    await logout();
+    navigate("/", { replace: true });
+  }
+
   return (
     <div>
       <Header />
@@ -288,7 +379,7 @@ export function MyPage() {
 
         {user && (
           <>
-            <ProfileCard user={user} onSaved={refreshUser} showPlan={!intranet} />
+            <ProfileCard user={user} onSaved={refreshUser} onWithdrawn={handleWithdrawn} showPlan={!intranet} />
             <PasswordCard onChanged={handlePasswordChanged} />
 
             {!intranet && (
