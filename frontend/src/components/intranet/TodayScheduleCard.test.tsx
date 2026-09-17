@@ -194,19 +194,29 @@ describe("TodayScheduleCard 너비", () => {
         <div>
           <header />
           <div data-testid="panel" style={{ position: "absolute" }} />
-          <div data-testid="page" style={{ paddingLeft: "24px" }} />
+          <div data-testid="page" style={{ paddingLeft: "24px", paddingBottom: "48px" }} />
         </div>
         <TodayScheduleCard />
       </MemoryRouter>,
     );
     await screen.findByText("오늘 등록된 일정이 없습니다.");
-    const rect = (left: number, width: number) => () => ({ left, width, top: 0, bottom: 0, right: left + width, height: 0, x: left, y: 0, toJSON: () => ({}) });
+    const rect = (left: number, width: number, bottom = 0) => () => ({ left, width, top: 0, bottom, right: left + width, height: bottom, x: left, y: 0, toJSON: () => ({}) });
     screen.getByTestId("panel").getBoundingClientRect = rect(0, 800);
-    // 1910px 화면의 인트라넷 메인: 본문(960px)이 475px 에서 시작하고 안쪽 여백 24px
-    screen.getByTestId("page").getBoundingClientRect = rect(475, 960);
+    // 1910px 화면의 인트라넷 메인: 본문(960px)이 475px 에서 시작하고 안쪽 여백 24px. 본문 아래 끝은 700px (아래 여백 48px 포함)
+    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 700);
     fireEvent(window, new Event("resize"));
     const stack = container.querySelector<HTMLElement>(".today-stack")!;
     expect(stack.style.width).toBe("459px");
+    // 높이는 묶음 위 끝(105px)부터 마지막 카드 아래 끝(700 − 48)까지
+    expect(stack.style.height).toBe("547px");
+
+    // 본문이 화면(jsdom 768px)보다 길면 화면 아래 20px 위까지만. 스크롤해 본문 끝이 올라오면 그 끝에 맞춘다
+    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 1600);
+    fireEvent(window, new Event("scroll"));
+    await waitFor(() => expect(stack.style.height).toBe("643px"));
+    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 500);
+    fireEvent(window, new Event("scroll"));
+    await waitFor(() => expect(stack.style.height).toBe("347px"));
 
     // 본문이 넓은 화면(1080px)으로 옮기면 그만큼 좁아진다
     screen.getByTestId("page").getBoundingClientRect = rect(415, 1080);

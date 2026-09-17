@@ -49,3 +49,15 @@ export function stackWidthFor(contentLeft: number): number {
   const fit = Math.floor(contentLeft - STACK_LEFT * 2);
   return Math.min(STACK_MAX_WIDTH, Math.max(STACK_MIN_WIDTH, fit));
 }
+
+// 카드 묶음의 위 끝(index.css 의 .today-stack top). 헤더 73px + 본문 위 여백 32px
+export const STACK_TOP = 105;
+// 본문이 아주 짧아도 카드 세 장이 들어갈 만큼은 둔다
+export const STACK_MIN_HEIGHT = 240;
+
+// 묶음의 아래 끝을 본문 아래 끝에 맞춘 높이. 본문이 화면보다 길면 화면 아래에서 STACK_LEFT 만큼 띄운 곳까지만
+// (묶음은 화면에 고정돼 있어 그 아래로는 보이지 않는다). 스크롤해서 본문 끝이 올라오면 그때 그 끝에 맞춘다
+export function stackHeightFor(contentBottom: number, viewportHeight: number): number {
+  const bottom = Math.min(contentBottom, viewportHeight - STACK_LEFT);
+  return Math.max(STACK_MIN_HEIGHT, Math.floor(bottom - STACK_TOP));
+}

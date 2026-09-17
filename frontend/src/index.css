@@ -946,6 +946,18 @@ body {
     display: flex;
   }
 }
+/* 묶음 높이는 TodayScheduleCard 가 본문 아래 끝에 맞춘다 (lib/leftStack.ts). 남는 높이는 마지막 카드(오늘 할 일)가 채우고,
+   일정이 많아 넘치면 그 카드 안에서만 스크롤한다 */
+.today-stack > .today-card:last-child {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.today-stack > .today-card:last-child > * {
+  flex-shrink: 0;
+}
 .today-card {
   padding: 16px 16px 14px;
   border: 1px solid var(--color-border);
