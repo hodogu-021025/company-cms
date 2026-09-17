@@ -1,5 +1,6 @@
 package com.company.cms.domain.user.repository;
 
+import com.company.cms.domain.department.dto.DepartmentMemberRow;
 import com.company.cms.domain.messenger.dto.ChatUserRow;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
@@ -32,6 +33,22 @@ public interface UserRepository extends JpaRepository<User, Long> {
         ORDER BY u.id
         """)
     List<User> findAllWithRoles();
+
+    // 조직도·내 부서: 직원 역할이 하나라도 있는 사람의 필요한 컬럼과 역할 이름만 (사용자당 역할 수만큼 행).
+    // 사용자 엔티티와 역할 컬렉션을 통째로 읽던 것을 대신한다 — 회원(ROLE_MEMBER)만 있는 계정은 아예 오지 않는다
+    String STAFF_MEMBER_ROWS = """
+        SELECT new com.company.cms.domain.department.dto.DepartmentMemberRow(
+            u.id, u.username, u.fullName, u.email, u.phoneNumber, u.department, u.lastSeenAt, u.lastLoginAt, r.roleName)
+        FROM User u JOIN u.userRoles ur JOIN ur.role r
+        WHERE r.roleName IN :staffRoles
+        """;
+
+    @Query(STAFF_MEMBER_ROWS + " ORDER BY u.id")
+    List<DepartmentMemberRow> findStaffMemberRows(@Param("staffRoles") Collection<String> staffRoles);
+
+    @Query(STAFF_MEMBER_ROWS + " AND u.department = :department ORDER BY u.id")
+    List<DepartmentMemberRow> findStaffMemberRowsByDepartment(@Param("staffRoles") Collection<String> staffRoles,
+                                                              @Param("department") String department);
 
     // 사내 채팅 폴링 때마다 부른다. 엔티티를 읽어 오지 않고 한 컬럼만 바로 갱신하되, 최근(staleBefore 이후)에
     // 이미 갱신했으면 아무 행도 바꾸지 않아 원격 DB 에 쓰기 비용이 들지 않는다.

@@ -2,12 +2,12 @@ package com.company.cms.domain.department.service;
 
 import com.company.cms.domain.department.dto.DepartmentGroup;
 import com.company.cms.domain.department.dto.DepartmentMember;
+import com.company.cms.domain.department.dto.DepartmentMemberRow;
 import com.company.cms.domain.department.dto.DepartmentResponse;
 import com.company.cms.domain.department.dto.OrganizationResponse;
 import com.company.cms.domain.department.entity.Department;
 import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.user.entity.User;
-import com.company.cms.domain.user.entity.UserRole;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -45,22 +45,23 @@ public class DepartmentService {
         return departmentRepository.findAllByOrderByNameAsc().stream().map(DepartmentResponse::from).toList();
     }
 
-    // 조직도: 모든 부서(비어 있어도)와 구성원, 그리고 부서가 없는 직원. 쿼리: 부서(1) + 사용자·역할(1)
+    // 조직도: 모든 부서(비어 있어도)와 구성원, 그리고 부서가 없는 직원. 쿼리: 부서(1) + 직원 역할 행(1)
     public OrganizationResponse organization() {
+        List<Department> departments = departmentRepository.findAllByOrderByNameAsc();
         Map<String, List<DepartmentMember>> byName = new LinkedHashMap<>();
-        for (Department d : departmentRepository.findAllByOrderByNameAsc()) {
+        for (Department d : departments) {
             byName.put(d.getName(), new ArrayList<>());
         }
         List<DepartmentMember> unassigned = new ArrayList<>();
-        for (User user : userRepository.findAllWithRoles()) {
-            if (!isStaff(user)) continue;
-            DepartmentMember member = DepartmentMember.from(user, ONLINE_WINDOW);
-            List<DepartmentMember> bucket = user.getDepartment() == null ? null : byName.get(user.getDepartment());
+        for (List<DepartmentMemberRow> person : groupByUser(userRepository.findStaffMemberRows(STAFF_ROLES))) {
+            DepartmentMember member = DepartmentMember.fromRows(person, ONLINE_WINDOW);
+            String department = person.get(0).department();
+            List<DepartmentMember> bucket = department == null ? null : byName.get(department);
             if (bucket == null) unassigned.add(member);
             else bucket.add(member);
         }
         List<DepartmentGroup> groups = new ArrayList<>();
-        for (Department d : departmentRepository.findAllByOrderByNameAsc()) {
+        for (Department d : departments) {
             List<DepartmentMember> members = byName.get(d.getName());
             members.sort(MEMBER_ORDER);
             groups.add(new DepartmentGroup(d.getId(), d.getName(), members));
@@ -69,14 +70,29 @@ public class DepartmentService {
         return new OrganizationResponse(groups, unassigned);
     }
 
-    // 내 부서와 구성원. 부서가 없으면 null
+    // 내 부서와 구성원. 부서가 없으면 null. 쿼리: 내 부서(1) + 그 부서 직원 역할 행(1) — 조직도 전체를 만들지 않는다
     public DepartmentGroup mine(Long userId) {
-        User me = userRepository.findById(userId).orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
-        if (me.getDepartment() == null) return null;
-        return organization().departments().stream()
-                .filter(g -> g.name().equals(me.getDepartment()))
-                .findFirst()
-                .orElse(null);
+        Department department = departmentRepository.findByMemberUserId(userId).orElse(null);
+        if (department == null) return null;
+        List<DepartmentMember> members = new ArrayList<>();
+        for (List<DepartmentMemberRow> person : groupByUser(userRepository.findStaffMemberRowsByDepartment(STAFF_ROLES, department.getName()))) {
+            members.add(DepartmentMember.fromRows(person, ONLINE_WINDOW));
+        }
+        members.sort(MEMBER_ORDER);
+        return new DepartmentGroup(department.getId(), department.getName(), members);
+    }
+
+    // 역할마다 한 행으로 온 것을 사람 단위로 묶는다 (행은 사용자 id 순이라 같은 사람은 붙어 있다)
+    private static List<List<DepartmentMemberRow>> groupByUser(List<DepartmentMemberRow> rows) {
+        List<List<DepartmentMemberRow>> groups = new ArrayList<>();
+        int start = 0;
+        for (int i = 1; i <= rows.size(); i++) {
+            if (i == rows.size() || !rows.get(i).id().equals(rows.get(start).id())) {
+                groups.add(rows.subList(start, i));
+                start = i;
+            }
+        }
+        return groups;
     }
 
     @Transactional
@@ -128,13 +144,6 @@ public class DepartmentService {
 
     private Department find(Long id) {
         return departmentRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("부서를 찾을 수 없습니다."));
-    }
-
-    private static boolean isStaff(User user) {
-        for (UserRole ur : user.getUserRoles()) {
-            if (STAFF_ROLES.contains(ur.getRole().getRoleName())) return true;
-        }
-        return false;
     }
 
     private static void assertAdmin(boolean isAdmin) {
