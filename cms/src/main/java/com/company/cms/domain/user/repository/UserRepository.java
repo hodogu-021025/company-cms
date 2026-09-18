@@ -29,6 +29,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u.email FROM User u WHERE u.id = :id")
     Optional<String> findEmailById(@Param("id") Long id);
 
+    // 사용자 행 전체 대신 부서 이름만 (휴가 달력·승인함이 같은 부서를 찾을 때). 부서가 없거나 사용자가 없으면 빈 값
+    @Query("SELECT u.department FROM User u WHERE u.id = :id")
+    Optional<String> findDepartmentById(@Param("id") Long id);
+
     // 관리자 목록 화면용: userRoles/role을 즉시 로딩해 N+1과 트랜잭션 종료 후 LazyInitializationException을 방지
     @Query("""
         SELECT DISTINCT u FROM User u

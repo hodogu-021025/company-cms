@@ -53,8 +53,8 @@ public class PostService {
 
     @Transactional
     public Long createPost(Long authorId, Long categoryId, String title, PostTag tag, String content, String summary, PostStatus status) {
-        User author = userRepository.findById(authorId)
-                .orElseThrow(() -> new EntityNotFoundException("작성자를 찾을 수 없습니다."));
+        // 글에는 작성자 참조(FK)만 필요하다. 행을 읽지 않고 참조만 건다 (로그인한 사용자라 존재한다)
+        User author = userRepository.getReferenceById(authorId);
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new EntityNotFoundException("카테고리를 찾을 수 없습니다."));
         // 말머리는 카테고리에 맞는 것만 단다 (공지: 공지/중요/이벤트, 게시판: 일반/익명)

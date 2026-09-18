@@ -16,7 +16,7 @@ import java.util.Optional;
 
 public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long> {
 
-    @Query(value = "SELECT l FROM LeaveRequest l LEFT JOIN FETCH l.teamLead LEFT JOIN FETCH l.admin WHERE l.user.id = :userId ORDER BY l.id DESC",
+    @Query(value = "SELECT l FROM LeaveRequest l JOIN FETCH l.user LEFT JOIN FETCH l.teamLead LEFT JOIN FETCH l.admin WHERE l.user.id = :userId ORDER BY l.id DESC",
             countQuery = "SELECT COUNT(l) FROM LeaveRequest l WHERE l.user.id = :userId")
     Page<LeaveRequest> findMine(@Param("userId") Long userId, Pageable pageable);
 

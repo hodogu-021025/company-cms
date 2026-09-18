@@ -87,10 +87,9 @@ public class AttendanceService {
         if (AttendanceRules.isLunchTime(today, now.toLocalTime())) {
             throw new IllegalArgumentException(LUNCH_TIME_MESSAGE);
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        // 기록에는 사용자 참조(FK)만 필요하다. 행을 읽지 않고 참조만 건다 (로그인한 사용자라 존재한다)
         AttendanceRecord record = recordRepository.save(
-                new AttendanceRecord(user, today, now, AttendanceRules.isLate(today, now.toLocalTime())));
+                new AttendanceRecord(userRepository.getReferenceById(userId), today, now, AttendanceRules.isLate(today, now.toLocalTime())));
         changed(userId);
         return AttendanceRecordResponse.from(record);
     }
@@ -142,9 +141,7 @@ public class AttendanceService {
         if (openRecordOf(userId, today.minusDays(1)).isPresent()) {
             throw new IllegalArgumentException("어제 퇴근 기록이 없습니다. 먼저 퇴근을 눌러 마감해 주세요.");
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
-        AttendanceRecord record = recordRepository.save(AttendanceRecord.overtimeOnly(user, today, now));
+        AttendanceRecord record = recordRepository.save(AttendanceRecord.overtimeOnly(userRepository.getReferenceById(userId), today, now));
         changed(userId);
         return AttendanceRecordResponse.from(record);
     }

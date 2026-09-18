@@ -87,7 +87,8 @@ public class LeaveService {
         if (isAdmin) {
             found = leaveRepository.findCalendarForAdminBetween(userId, from, to);
         } else {
-            String department = userRepository.findById(userId).map(User::getDepartment).orElse(null);
+            // 부서 이름만 읽는다 (사용자 행 전체 대신)
+            String department = userRepository.findDepartmentById(userId).orElse(null);
             found = leaveRepository.findCalendarBetween(userId, department, from, to);
         }
         return found.stream().map(l -> LeaveCalendarEntry.of(l, userId)).toList();
@@ -167,7 +168,7 @@ public class LeaveService {
         LocalDate today = LocalDate.now(clock);
         List<LeaveRequest> result = new ArrayList<>();
         if (me.isManager()) {
-            String department = userRepository.findById(me.userId()).map(User::getDepartment).orElse(null);
+            String department = userRepository.findDepartmentById(me.userId()).orElse(null);
             if (department != null) {
                 leaveRepository.findPendingByStepAndDepartment(LeaveStep.TEAM_LEAD, department).stream()
                         .filter(l -> !l.getUser().getId().equals(me.userId()))

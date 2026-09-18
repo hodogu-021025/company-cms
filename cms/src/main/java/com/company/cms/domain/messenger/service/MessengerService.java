@@ -243,6 +243,7 @@ public class MessengerService {
 
     // beforeId 앞의 오래된 메시지 50개(오래된 순). 이전 대화를 더 볼 때 쓰며, 읽은 위치는 건드리지 않는다
     // (이미 읽은 과거를 보는 것이므로). 쿼리: 참여 확인(1) + 메시지(1)
+    @Transactional(readOnly = true)
     public List<ChatMessageResponse> listOlderMessages(Long roomId, Long userId, Long beforeId) {
         requireMembership(roomId, userId);
         List<ChatMessage> messages = new ArrayList<>(messageRepository.findBefore(roomId, beforeId, PageRequest.of(0, INITIAL_MESSAGES)));
@@ -268,6 +269,7 @@ public class MessengerService {
     }
 
     // 방 안 검색. 단어가 든 메시지를 최신 순으로 최대 SEARCH_LIMIT 건. 삭제된 것과 공지 카드는 빠진다
+    @Transactional(readOnly = true)
     public List<ChatMessageResponse> search(Long roomId, Long userId, String query) {
         requireMembership(roomId, userId);
         String q = query == null ? "" : query.strip();
@@ -434,6 +436,7 @@ public class MessengerService {
     }
 
     // 파일 다운로드는 그 방의 참여자만. 전체 방은 직원이면 누구나(자동 참여).
+    @Transactional(readOnly = true)
     public ChatAttachmentDownload downloadAttachment(Long messageId, Long userId) {
         ChatMessage message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new EntityNotFoundException("메시지를 찾을 수 없습니다."));
