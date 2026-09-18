@@ -125,12 +125,13 @@ public class InquiryService {
 
     // 로그인한 회원 본인이 제출한 문의 내역. submittedByUser FK를 우선 기준으로 삼고,
     // 로그인 필수 정책 이전에 등록된(submittedByUser가 없는) 과거 문의만 이메일로 보조 매칭한다.
+    // 사용자 행 전체가 아니라 이메일만 읽는다 (문의 버튼 배지가 화면마다 부르던 경로)
     public List<Inquiry> listMyInquiries(Long userId, InquiryStatus status) {
-        User user = userRepository.findById(userId)
+        String email = userRepository.findEmailById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
         return status == null
-                ? inquiryRepository.findMine(userId, user.getEmail())
-                : inquiryRepository.findMineByStatus(userId, user.getEmail(), status);
+                ? inquiryRepository.findMine(userId, email)
+                : inquiryRepository.findMineByStatus(userId, email, status);
     }
 
     @Transactional

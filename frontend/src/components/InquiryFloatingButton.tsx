@@ -5,6 +5,7 @@ import { apiJson } from "../api/client";
 import type { InquirySummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import inquiriesIcon from "../image/inquiries_icon.png";
+import { cachedCompletedIds, rememberCompletedIds } from "./inquiryBadgeCache";
 
 // "확인한 답변" 기록은 브라우저(localStorage)에 사용자별로 둔다. 서버에 읽음 상태를 두지 않아도
 // "새 답변이 왔다"는 배지를 만들 수 있고, 기록이 없으면(첫 방문·다른 기기) 답변 완료 건이 전부 새 것으로 보인다.
@@ -38,16 +39,29 @@ export function InquiryFloatingButton() {
   const { pathname } = useLocation();
   const [unseen, setUnseen] = useState<number[]>([]);
   const [hover, setHover] = useState(false);
+  // 인트라넷에서는 버튼을 그리지 않으므로(아래) 목록도 읽지 않는다
+  const hidden = pathname === "/inquiries" || isIntranetPath(pathname);
 
   useEffect(() => {
     // 로그아웃 상태의 잔여 값은 아래 count 계산에서 user 로 걸러지므로 여기서 state 를 비우지 않는다.
-    if (loading || !user) return;
+    if (loading || !user || hidden) return;
     let cancelled = false;
-    apiJson<InquirySummary[]>("/inquiries/mine?status=COMPLETED")
-      .then((list) => {
+    const userId = user.userId;
+    // 답변 완료 목록은 화면을 옮길 때마다 다시 읽지 않고 기억한 것을 쓴다 (inquiryBadgeCache).
+    // 문의 화면(/inquiries/…)에서는 확인 기록을 남겨야 하므로 바로 다시 읽는다
+    const cached = pathname.startsWith("/inquiries") ? null : cachedCompletedIds(userId);
+    const load =
+      cached !== null
+        ? Promise.resolve(cached)
+        : apiJson<InquirySummary[]>("/inquiries/mine?status=COMPLETED").then((list) => {
+            const ids = list.map((inquiry) => inquiry.id);
+            rememberCompletedIds(userId, ids);
+            return ids;
+          });
+    load
+      .then((completedIds) => {
         if (cancelled) return;
-        const completedIds = list.map((inquiry) => inquiry.id);
-        const seen = readSeen(user.userId);
+        const seen = readSeen(userId);
 
         if (pathname === "/inquiries/history") {
           // 목록을 봤으면 지금 있는 답변 완료 건은 전부 확인한 것으로 친다.
@@ -56,7 +70,7 @@ export function InquiryFloatingButton() {
           const detail = DETAIL_PATH.exec(pathname);
           if (detail) seen.add(Number(detail[1]));
         }
-        writeSeen(user.userId, seen);
+        writeSeen(userId, seen);
         setUnseen(completedIds.filter((id) => !seen.has(id)));
       })
       .catch(() => {
@@ -65,11 +79,11 @@ export function InquiryFloatingButton() {
     return () => {
       cancelled = true;
     };
-  }, [loading, user, pathname]);
+  }, [loading, user, pathname, hidden]);
 
   // 문의 메인 자신에서는 굳이 보여줄 필요가 없다.
   // 문의 메인에서는 중복이라, 인트라넷(직원 업무 화면)에서는 고객용 버튼이라 숨긴다
-  if (pathname === "/inquiries" || isIntranetPath(pathname)) return null;
+  if (hidden) return null;
 
   const count = user ? unseen.length : 0;
   const target = count > 0 ? "/inquiries/history" : "/inquiries";
