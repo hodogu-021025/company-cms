@@ -21,7 +21,7 @@ import reactIcon from "../image/react_logo.webp";
 import tsIcon from "../image/ts_logo.webp";
 import reactRouterIcon from "../image/react_router.webp";
 import viteIcon from "../image/vite_logo.webp";
-import vitestIcon from "../image/vitests_logo.png";
+import vitestIcon from "../image/vitests_logo.webp";
 
 // ---- 내용 (실제 구성 기준) ----------------------------------------------------------------
 

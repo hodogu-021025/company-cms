@@ -27,8 +27,9 @@ export function TodayScheduleCard() {
   const active = !loading && isEmployee(user) && isIntranetPath(pathname) && shown;
   const today = new Date();
   const todayKey = toDateKey(today);
-  // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다)
-  useHolidays([today.getFullYear()]);
+  // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다).
+  // 훅은 카드를 그리지 않을 때도 실행되므로, 그때는 빈 목록을 넘겨 공개 화면의 방문자가 인트라넷 API 를 부르지 않게 한다
+  useHolidays(active ? [today.getFullYear()] : []);
   const todayHoliday = holidayName(todayKey);
   const myUserId = user?.userId ?? null;
 

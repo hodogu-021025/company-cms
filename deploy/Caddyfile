@@ -3,6 +3,9 @@
 # reverse_proxy 는 X-Forwarded-For / X-Forwarded-Proto: https 를 붙여 주고, 뒤의 nginx(deploy/nginx.conf)는
 # 그 값을 그대로 Spring 까지 전달한다.
 {$DOMAIN} {
+    # 응답 압축은 여기서 한다. 뒤의 nginx 도 gzip 을 켜 두었지만 프록시를 거치면 압축이 풀린 채 나가는 것을 운영에서 확인했다
+    # (JS 390KB 가 그대로 전송됨). API JSON 도 함께 압축된다.
+    encode zstd gzip
     reverse_proxy frontend:80
 }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { Link } from "react-router-dom";
 import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
-import featuresTitleImage from "../image/features_title.png";
+import featuresTitleImage from "../image/features_title.webp";
 
 interface Feature {
   title: string;

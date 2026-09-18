@@ -4,7 +4,7 @@ import { isIntranetPath } from "../data/navMenus";
 import { apiJson } from "../api/client";
 import type { InquirySummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
-import inquiriesIcon from "../image/inquiries_icon.png";
+import inquiriesIcon from "../image/inquiries_icon.webp";
 import { cachedCompletedIds, rememberCompletedIds } from "./inquiryBadgeCache";
 
 // "확인한 답변" 기록은 브라우저(localStorage)에 사용자별로 둔다. 서버에 읽음 상태를 두지 않아도

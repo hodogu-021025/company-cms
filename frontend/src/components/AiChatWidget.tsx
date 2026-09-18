@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { isIntranetPath } from "../data/navMenus";
 import { fetchChatRules, reportUnansweredQuestion } from "../api/chat";
 import { useAuth } from "../auth/AuthContext";
-import aiIcon from "../image/mypage_icon.png";
+import aiIcon from "../image/mypage_icon.webp";
 import { OPENING_REPLY, answerQuestion, setCustomRules, type BotReply, type Topic } from "./aiChatKnowledge";
 
 interface Message {

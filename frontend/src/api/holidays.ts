@@ -40,6 +40,8 @@ export function useHolidays(years: number[]): void {
   const key = [...new Set(years)].sort().join(",");
   const [, setLoaded] = useState(0);
   useEffect(() => {
+    // 필요한 해가 없으면(카드를 그리지 않는 화면) 아무것도 읽지 않는다
+    if (key === "") return;
     let alive = true;
     const wanted = key.split(",").filter(Boolean).map(Number);
     Promise.all(wanted.map(loadHolidays))
