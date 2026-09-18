@@ -32,6 +32,17 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             + "AND LOWER(m.content) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '!' ORDER BY m.id DESC")
     List<ChatMessage> search(@Param("roomId") Long roomId, @Param("pattern") String pattern, Pageable pageable);
 
+    // 방 안 검색(전문 인덱스 ft_chat_messages_content, V33). BOOLEAN MODE 검색식은 서비스가 만든다 (+"단어" 를 단어마다).
+    // 보낸 사람·답장 대상은 여기서 함께 읽지 못하므로(네이티브 쿼리) 응답을 만들 때 배치(default_batch_fetch_size)로 읽힌다
+    @Query(value = """
+        SELECT m.* FROM chat_messages m
+        WHERE m.room_id = :roomId AND m.deleted_at IS NULL AND m.notice_post_id IS NULL
+          AND MATCH (m.content) AGAINST (:booleanQuery IN BOOLEAN MODE)
+        ORDER BY m.message_id DESC
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<ChatMessage> searchFulltext(@Param("roomId") Long roomId, @Param("booleanQuery") String booleanQuery, @Param("limit") int limit);
+
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 
     // 수정·삭제용: 방(신호를 보낼 참여자 판단)·보낸 사람·답장 대상(응답에 실림)을 함께 읽어 뒤늦은 로딩을 막는다

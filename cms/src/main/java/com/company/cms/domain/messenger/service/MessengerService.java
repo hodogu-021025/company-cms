@@ -268,16 +268,40 @@ public class MessengerService {
         return count;
     }
 
-    // 방 안 검색. 단어가 든 메시지를 최신 순으로 최대 SEARCH_LIMIT 건. 삭제된 것과 공지 카드는 빠진다
+    // 방 안 검색. 단어가 든 메시지를 최신 순으로 최대 SEARCH_LIMIT 건. 삭제된 것과 공지 카드는 빠진다.
+    // 전문 인덱스(ngram, 2글자 단위)로 찾고, 한 글자짜리 단어가 섞여 있으면 인덱스로는 못 찾으므로 예전의 LIKE 로 되돌아간다
     @Transactional(readOnly = true)
     public List<ChatMessageResponse> search(Long roomId, Long userId, String query) {
         requireMembership(roomId, userId);
         String q = query == null ? "" : query.strip();
         if (q.isEmpty()) return List.of();
-        String pattern = q.replace("!", "!!").replace("%", "!%").replace("_", "!_");
-        return messageRepository.search(roomId, pattern, PageRequest.of(0, SEARCH_LIMIT)).stream()
+        String booleanQuery = fulltextQuery(q);
+        List<ChatMessage> found;
+        if (booleanQuery != null) {
+            found = messageRepository.searchFulltext(roomId, booleanQuery, SEARCH_LIMIT);
+        } else {
+            String pattern = q.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+            found = messageRepository.search(roomId, pattern, PageRequest.of(0, SEARCH_LIMIT));
+        }
+        return found.stream()
                 .map(message -> ChatMessageResponse.from(message, userId))
                 .toList();
+    }
+
+    // 공백으로 나눈 단어마다 +"단어" (모두 들어 있어야 하고, 단어 안의 글자는 붙어 있어야 한다).
+    // 한글·숫자로만 된 두 글자 이상 단어일 때만 전문 인덱스를 쓴다. 그 밖(한 글자, 영문 등)은 null → LIKE.
+    //  - 한 글자는 ngram 최소 길이(2) 미만이라 인덱스에 없다.
+    //  - 영문은 InnoDB 기본 불용어(a, i, in, on …)를 "포함하는" 2글자 조각을 ngram 파서가 색인에서 빼 버려
+    //    (main → "ai" 가 a 를 포함) 구절 검색이 자주 빗나간다. 채팅은 거의 한글이라 한글만 인덱스로 찾는다
+    public static String fulltextQuery(String query) {
+        StringBuilder sb = new StringBuilder();
+        for (String word : query.split("\\s+")) {
+            if (word.isEmpty()) continue;
+            if (!word.matches("[\\p{IsHangul}0-9]{2,}")) return null;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append('+').append('"').append(word).append('"');
+        }
+        return sb.length() == 0 ? null : sb.toString();
     }
 
     // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 함께 갱신한다.

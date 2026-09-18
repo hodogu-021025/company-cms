@@ -52,6 +52,9 @@ spring:
     baseline-description: schema created by Hibernate before Flyway
 
   jpa:
+    # 요청이 끝날 때까지 EntityManager(와 DB 커넥션)를 잡아 두는 기본값을 끈다. 응답은 전부 서비스의 트랜잭션 안에서 DTO 로 바꾸므로
+    # 컨트롤러에서 지연 로딩할 일이 없고, 원격 DB 커넥션이 그만큼 빨리 풀로 돌아온다. (컨트롤러에서 엔티티의 연관을 읽으면 이제 예외가 난다)
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     show-sql: true
