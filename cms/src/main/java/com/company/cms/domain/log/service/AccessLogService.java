@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -28,6 +29,9 @@ public class AccessLogService {
     private static final int REQUEST_URI_MAX = 255;
 
     private final JdbcTemplate jdbcTemplate;
+    // 풀의 커넥션이 autocommit=false 라(application.yml) 트랜잭션 없이 쓰면 커밋되지 않고 사라진다.
+    // @PreDestroy 에서도 부르는 메서드라 @Transactional 프록시 대신 직접 트랜잭션을 연다
+    private final TransactionTemplate transactionTemplate;
     private final ConcurrentLinkedQueue<Entry> pending = new ConcurrentLinkedQueue<>();
 
     private record Entry(String ipAddress, String userAgent, String requestUri, LocalDateTime accessedAt) {
@@ -49,7 +53,7 @@ public class AccessLogService {
         }
         if (batch.isEmpty()) return;
         try {
-            jdbcTemplate.batchUpdate(
+            transactionTemplate.executeWithoutResult(status -> jdbcTemplate.batchUpdate(
                     "INSERT INTO access_logs (ip_address, user_agent, request_uri, accessed_at) VALUES (?, ?, ?, ?)",
                     batch,
                     batch.size(),
@@ -58,7 +62,7 @@ public class AccessLogService {
                         ps.setString(2, e.userAgent());
                         ps.setString(3, e.requestUri());
                         ps.setTimestamp(4, Timestamp.valueOf(e.accessedAt()));
-                    });
+                    }));
         } catch (RuntimeException ex) {
             // 통계용 기록이라 서비스는 계속 간다. 이 배치는 버린다 (다시 넣으면 DB 장애 동안 큐가 끝없이 자란다)
             log.warn("접속 로그 {}건을 쓰지 못했습니다: {}", batch.size(), ex.getMessage());
