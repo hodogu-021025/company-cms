@@ -6,6 +6,8 @@ import com.company.cms.domain.chat.dto.ChatFaqRuleResponse;
 import com.company.cms.domain.chat.entity.ChatFaqRule;
 import com.company.cms.domain.chat.repository.ChatFaqRuleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +21,8 @@ public class ChatFaqRuleService {
     private final ChatFaqRuleRepository repository;
     private final ChatQuestionService questionService;
 
-    // 챗봇이 읽는 공개 목록: 활성 규칙만
+    // 챗봇이 읽는 공개 목록: 활성 규칙만. 챗봇을 여는 방문자마다 읽으므로 캐시하고, 관리자가 규칙을 바꾸면 지운다
+    @Cacheable(cacheNames = "chatRules")
     public List<ChatFaqRuleResponse> activeRules() {
         return repository.findByActiveTrueOrderByIdAsc().stream().map(ChatFaqRuleResponse::from).toList();
     }
@@ -30,6 +33,7 @@ public class ChatFaqRuleService {
 
     // 규칙을 만들면서 그 계기가 된 미응답 질문 묶음도 같은 트랜잭션에서 지운다.
     @Transactional
+    @CacheEvict(cacheNames = "chatRules", allEntries = true)
     public ChatFaqRuleResponse create(ChatFaqRuleRequest request) {
         ChatFaqRule rule = repository.save(new ChatFaqRule(
                 cleanKeywords(request.keywords()), request.answer().strip(),
@@ -41,6 +45,7 @@ public class ChatFaqRuleService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "chatRules", allEntries = true)
     public ChatFaqRuleResponse update(Long id, ChatFaqRuleRequest request) {
         ChatFaqRule rule = find(id);
         rule.update(cleanKeywords(request.keywords()), request.answer().strip(),
@@ -49,6 +54,7 @@ public class ChatFaqRuleService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "chatRules", allEntries = true)
     public void delete(Long id) {
         repository.delete(find(id));
     }

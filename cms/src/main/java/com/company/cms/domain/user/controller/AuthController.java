@@ -101,14 +101,14 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, String>> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
         TokenResponse tokens = authService.login(request);
         setRefreshCookie(response, tokens.refreshToken());
-        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken()));
+        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken(), "user", tokens.user()));
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<Map<String, String>> refresh(
+    public ResponseEntity<Map<String, Object>> refresh(
             @CookieValue(value = "refreshToken", required = false) String refreshToken,
             HttpServletResponse response) {
         if (refreshToken == null) {
@@ -117,7 +117,7 @@ public class AuthController {
 
         TokenResponse tokens = authService.refresh(refreshToken);
         setRefreshCookie(response, tokens.refreshToken());
-        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken()));
+        return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken(), "user", tokens.user()));
     }
 
     @PostMapping("/logout")

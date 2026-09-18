@@ -7,6 +7,7 @@ import com.company.cms.domain.post.entity.PostTag;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -33,6 +34,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
         WHERE p.id = :id AND p.deletedAt IS NULL
         """)
     Optional<Post> findByIdWithAttachments(@Param("id") Long id);
+
+    // 조회수 +1 을 DB 에서 바로 한다 (읽고-더하고-쓰기가 아니라 동시에 열어도 빠지지 않는다). Post.viewCount 주석 참고
+    @Modifying
+    @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
+    void increaseViewCount(@Param("id") Long id);
 
     // "내 글" 목록: 상태(임시저장/발행) 무관하게 본인이 쓴 글 전부. 임시저장 글은 다른 조회 API에서는
     // 전부 PUBLISHED로 필터링돼서 안 보이므로, 작성자 본인이 이어서 쓸 글을 다시 찾을 유일한 통로다.

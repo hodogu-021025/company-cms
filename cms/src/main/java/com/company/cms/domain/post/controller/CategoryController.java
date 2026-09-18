@@ -2,6 +2,7 @@ package com.company.cms.domain.post.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.post.dto.CategoryResponse;
+import com.company.cms.domain.post.service.CategoryAccessPolicy;
 import com.company.cms.domain.post.service.CategoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -23,8 +24,9 @@ public class CategoryController {
     @GetMapping
     public ResponseEntity<List<CategoryResponse>> list(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         Set<String> roles = currentUser == null ? Set.of() : currentUser.roles();
-        List<CategoryResponse> categories = categoryService.listActiveCategories(roles).stream()
-                .map(CategoryResponse::from)
+        // 캐시된 전체 목록에서 이 사람이 볼 수 있는 것만 고른다
+        List<CategoryResponse> categories = categoryService.activeCategoryList().stream()
+                .filter(category -> CategoryAccessPolicy.isReadable(category.accessLevel(), roles))
                 .toList();
         return ResponseEntity.ok(categories);
     }

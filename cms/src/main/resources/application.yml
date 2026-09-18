@@ -39,6 +39,8 @@ spring:
         cachePrepStmts: true
         prepStmtCacheSize: 250
         prepStmtCacheSqlLimit: 2048
+        # JDBC 배치(접속 로그 AccessLogService.flush)를 여러 행 INSERT 한 문장으로 합쳐 보낸다. 없으면 배치여도 행마다 왕복한다
+        rewriteBatchedStatements: true
 
   # 스키마는 Flyway 마이그레이션(db/migration/V*.sql)으로만 바꾼다. Hibernate는 엔티티와 실제
   # 테이블이 어긋나면 기동을 막는 검증(validate)만 하고, 더 이상 DDL을 직접 실행하지 않는다.
@@ -61,10 +63,11 @@ spring:
         connection.provider_disables_autocommit: true
 
   # userSecurityState: JwtAuthenticationFilter가 매 요청마다 참조하는 사용자 상태(잠금 여부/비밀번호 변경 시각) 캐시.
+  # categories/categoryIds/chatRules: 거의 바뀌지 않는데 공개 화면이 매번 읽던 목록. 관리자 변경 시 @CacheEvict 로 지운다.
   # 비밀번호 변경/계정 잠금해제 시 @CacheEvict로 즉시 무효화하는 것이 주 방어선이고,
   # expireAfterWrite는 그 evict 호출을 어딘가에서 빠뜨렸을 때를 대비한 안전망일 뿐이다.
   cache:
-    cache-names: userSecurityState
+    cache-names: userSecurityState,categories,categoryIds,chatRules
     caffeine:
       # 5분: 채팅 폴링(3~15초)마다 원격 DB 를 다시 읽지 않도록. 잠금·비밀번호 변경은 @CacheEvict 가 즉시 반영한다.
       spec: maximumSize=10000,expireAfterWrite=5m

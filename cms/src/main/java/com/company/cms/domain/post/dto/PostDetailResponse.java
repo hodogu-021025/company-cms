@@ -18,6 +18,8 @@ public record PostDetailResponse(
         PostStatus status,
         LocalDateTime publishedAt,
         Long categoryId,
+        // 프론트가 "공지인지"를 알려고 /categories 를 따로 부르지 않게 slug 도 준다
+        String categorySlug,
         String categoryName,
         // 익명게시판 글은 본인·관리자가 아니면 null / "익명"
         Long authorId,
@@ -41,6 +43,7 @@ public record PostDetailResponse(
                 post.getStatus(),
                 post.getPublishedAt(),
                 post.getCategory().getId(),
+                post.getCategory().getSlug(),
                 post.getCategory().getName(),
                 hideAuthor ? null : post.getAuthor().getId(),
                 hideAuthor ? ANONYMOUS_AUTHOR : post.getAuthor().getFullName(),

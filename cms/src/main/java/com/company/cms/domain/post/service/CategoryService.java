@@ -1,16 +1,18 @@
 package com.company.cms.domain.post.service;
 
+import com.company.cms.domain.post.dto.CategoryResponse;
 import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.repository.CategoryRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -20,6 +22,7 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
 
     @Transactional
+    @CacheEvict(cacheNames = {"categories", "categoryIds"}, allEntries = true)
     public Long createCategory(String name, String slug, CategoryAccessLevel accessLevel, int sortOrder, boolean isAdmin) {
         assertAdmin(isAdmin);
 
@@ -38,6 +41,7 @@ public class CategoryService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"categories", "categoryIds"}, allEntries = true)
     public void updateCategory(Long categoryId, String name, String slug, CategoryAccessLevel accessLevel, int sortOrder, boolean isAdmin) {
         assertAdmin(isAdmin);
 
@@ -51,10 +55,11 @@ public class CategoryService {
         category.updateCategory(name, slug, accessLevel, sortOrder);
     }
 
-    public List<Category> listActiveCategories(Set<String> viewerRoles) {
-        return categoryRepository.findByIsActiveTrueOrderBySortOrderAsc().stream()
-                .filter(category -> CategoryAccessPolicy.isReadable(category.getAccessLevel(), viewerRoles))
-                .toList();
+    // 활성 카테고리 전체(권한으로 거르기 전, 컨트롤러가 고른다). 카테고리는 거의 바뀌지 않는데 목록·글쓰기 화면이 매번 읽으므로
+    // 캐시한다. 관리자가 바꾸면 아래 @CacheEvict 가 지운다 (categoryIds 는 PostService.categoryIdBySlug 의 캐시)
+    @Cacheable(cacheNames = "categories")
+    public List<CategoryResponse> activeCategoryList() {
+        return categoryRepository.findByIsActiveTrueOrderBySortOrderAsc().stream().map(CategoryResponse::from).toList();
     }
 
     public List<Category> listAllCategories(boolean isAdmin) {
@@ -63,12 +68,14 @@ public class CategoryService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"categories", "categoryIds"}, allEntries = true)
     public void activate(Long categoryId, boolean isAdmin) {
         assertAdmin(isAdmin);
         findCategory(categoryId).activate();
     }
 
     @Transactional
+    @CacheEvict(cacheNames = {"categories", "categoryIds"}, allEntries = true)
     public void deactivate(Long categoryId, boolean isAdmin) {
         assertAdmin(isAdmin);
         findCategory(categoryId).deactivate();

@@ -46,7 +46,9 @@ public class Post extends BaseTimeEntity {
     @Column(name = "summary", length = 500)
     private String summary;
 
-    @Column(name = "view_count", nullable = false)
+    // 조회수는 PostRepository.increaseViewCount 의 UPDATE 한 문장(view_count + 1)으로만 올린다. updatable = false 라
+    // 아래 increaseViewCount() 로 메모리 값을 맞춰도 더티 체크에 걸리지 않아, 글 전체(LONGTEXT 본문 포함)를 다시 쓰는 UPDATE 가 나가지 않는다
+    @Column(name = "view_count", nullable = false, updatable = false)
     private Long viewCount;
 
     @Enumerated(EnumType.STRING)

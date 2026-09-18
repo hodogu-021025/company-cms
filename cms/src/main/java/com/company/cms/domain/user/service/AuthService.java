@@ -1,6 +1,7 @@
 package com.company.cms.domain.user.service;
 
 import com.company.cms.common.security.jwt.JwtTokenProvider;
+import com.company.cms.domain.user.dto.CurrentUserResponse;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.dto.TokenResponse;
 import com.company.cms.domain.user.entity.User;
@@ -33,7 +34,7 @@ public class AuthService {
     // 계정이 잠기며 던지는 LockedException 에서 트랜잭션이 롤백돼 실패 횟수와 LOCKED 상태가 통째로 사라진다.
     @Transactional(noRollbackFor = AuthenticationException.class)
     public TokenResponse login(LoginRequest request) {
-        User user = userRepository.findByUsername(request.username())
+        User user = userRepository.findByUsernameWithRoles(request.username())
                 .orElseThrow(() -> new BadCredentialsException("아이디 또는 비밀번호가 일치하지 않습니다."));
 
         if (user.getStatus() == UserStatus.LOCKED) {
@@ -63,7 +64,7 @@ public class AuthService {
         String accessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getUsername(), roles);
         String refreshToken = jwtTokenProvider.createRefreshToken(user.getId());
 
-        return new TokenResponse(accessToken, refreshToken);
+        return new TokenResponse(accessToken, refreshToken, CurrentUserResponse.from(user, roles));
     }
 
     public TokenResponse refresh(String refreshToken) {
@@ -80,7 +81,7 @@ public class AuthService {
             throw new BadCredentialsException("유효하지 않은 리프레시 토큰입니다.");
         }
 
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdWithRoles(userId)
                 .orElseThrow(() -> new BadCredentialsException("유효하지 않은 리프레시 토큰입니다."));
 
         if (user.getStatus() == UserStatus.LOCKED) {
@@ -104,7 +105,7 @@ public class AuthService {
         String newAccessToken = jwtTokenProvider.createAccessToken(user.getId(), user.getUsername(), roles);
         String newRefreshToken = jwtTokenProvider.createRefreshToken(user.getId());
 
-        return new TokenResponse(newAccessToken, newRefreshToken);
+        return new TokenResponse(newAccessToken, newRefreshToken, CurrentUserResponse.from(user, roles));
     }
 
     @Transactional

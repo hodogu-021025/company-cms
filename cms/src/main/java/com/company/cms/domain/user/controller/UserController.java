@@ -5,6 +5,7 @@ import com.company.cms.domain.user.dto.AccountWithdrawalRequest;
 import com.company.cms.domain.user.dto.PasswordChangeRequest;
 import com.company.cms.domain.user.dto.ProfileUpdateRequest;
 import com.company.cms.domain.user.dto.SubscribeRequest;
+import com.company.cms.domain.user.dto.CurrentUserResponse;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.service.AuthService;
 import com.company.cms.domain.user.service.UserService;
@@ -24,7 +25,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.HashMap;
 import java.util.Map;
 
 @RestController
@@ -40,19 +40,9 @@ public class UserController {
     private boolean cookieSecure;
 
     @GetMapping("/me")
-    public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+    public ResponseEntity<CurrentUserResponse> me(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         UserProfile profile = userService.getProfile(currentUser.userId());
-        Map<String, Object> body = new HashMap<>();
-        body.put("userId", currentUser.userId());
-        body.put("username", currentUser.username());
-        body.put("fullName", profile.fullName());
-        body.put("email", profile.email());
-        body.put("phoneNumber", profile.phoneNumber());
-        body.put("roles", currentUser.roles());
-        body.put("plan", profile.plan());
-        body.put("billingCycle", profile.billingCycle());
-        body.put("subscribed", profile.subscribed());
-        return ResponseEntity.ok(body);
+        return ResponseEntity.ok(CurrentUserResponse.of(currentUser.userId(), currentUser.username(), currentUser.roles(), profile));
     }
 
     // 마이페이지 "내 정보 수정": 이름·이메일·연락처만. 응답은 프론트가 GET /me 로 다시 읽어 헤더까지 갱신한다.

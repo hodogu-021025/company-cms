@@ -21,6 +21,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -110,6 +111,8 @@ public class PostService {
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
+        // DB 는 UPDATE 한 문장으로, 응답에 실을 엔티티 값은 메모리에서 맞춘다 (view_count 는 더티 체크 대상이 아니다)
+        postRepository.increaseViewCount(postId);
         post.increaseViewCount();
         if (viewerId != null) postReadRepository.insertIgnore(postId, viewerId);
 
@@ -129,7 +132,9 @@ public class PostService {
         return posts.stream().map(p -> p.withUnread(candidates.contains(p.id()) && !read.contains(p.id()))).toList();
     }
 
-    // 목록 조회가 카테고리를 slug 로 받을 때 id 로 바꾼다. 프론트가 id 를 알려고 /categories 를 먼저 부르지 않게 한다
+    // 목록 조회가 카테고리를 slug 로 받을 때 id 로 바꾼다. 프론트가 id 를 알려고 /categories 를 먼저 부르지 않게 한다.
+    // 목록 요청마다 한 번씩 나가던 조회라 캐시한다 (CategoryService 가 카테고리를 바꿀 때 지운다). 없는 slug 도 캐시된다
+    @Cacheable(cacheNames = "categoryIds", key = "#slug")
     public java.util.Optional<Long> categoryIdBySlug(String slug) {
         return categoryRepository.findBySlug(slug).map(Category::getId);
     }
