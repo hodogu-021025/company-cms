@@ -88,6 +88,14 @@ public class ChatMessage extends BaseTimeEntity {
         this.content = content;
     }
 
+    // 보낸 사람 이름을 이미 알 때 (봇 알림). 보낸 사람은 참조만 두어 사용자 행을 읽지 않는다
+    public ChatMessage(ChatRoom room, User sender, String senderName, String content) {
+        this.room = room;
+        this.sender = sender;
+        this.senderName = senderName;
+        this.content = content;
+    }
+
     // 어떤 메시지에 대한 답인지 표시한다. 같은 방의 메시지여야 한다 (서비스가 확인한다)
     public void replyTo(ChatMessage original) {
         this.replyTo = original;

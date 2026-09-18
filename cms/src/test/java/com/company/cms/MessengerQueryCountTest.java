@@ -133,7 +133,7 @@ class MessengerQueryCountTest {
         assertTrue(unread <= 4, "unread: " + unread + " queries");
         assertTrue(users <= 4, "users: " + users + " queries");
         assertTrue(messages <= 6, "messages: " + messages + " queries");
-        assertTrue(send <= 8, "send: " + send + " queries");
+        assertTrue(send <= 7, "send: " + send + " queries");
     }
 
     @Test

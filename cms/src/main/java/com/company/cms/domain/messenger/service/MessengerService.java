@@ -24,6 +24,7 @@ import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
 import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -74,8 +75,8 @@ public class MessengerService {
     // 알림 봇 계정. DataInitializer 가 만들고, 휴가 신청·승인 같은 알림을 1:1 방으로 보낸다
     public static final String BOT_USERNAME = "starbot";
     public static final String BOT_NAME = "STAR Bot";
-    // 봇 계정 id 는 시작 때 정해져 바뀌지 않으므로 한 번만 읽어 둔다 (방 목록 폴링·전송마다 쿼리를 더하지 않게)
-    private volatile Long cachedBotId;
+    // 봇 계정은 시작 때 정해져 바뀌지 않으므로 한 번만 읽어 둔다 (방 목록 폴링·전송·알림마다 쿼리를 더하지 않게)
+    private volatile BotAccount cachedBot;
     // 접속 시각은 이 간격보다 자주 쓰지 않는다 (폴링마다 원격 DB 에 UPDATE 를 보내지 않도록)
     private static final Duration LAST_SEEN_WRITE_INTERVAL = Duration.ofSeconds(30);
 
@@ -83,6 +84,7 @@ public class MessengerService {
     private final ChatRoomMemberRepository memberRepository;
     private final ChatMessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
     private final FileStorageService fileStorageService;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -137,8 +139,8 @@ public class MessengerService {
         if (otherUserId == null || otherUserId.equals(userId)) {
             throw new IllegalArgumentException("자기 자신과는 대화할 수 없습니다.");
         }
-        User other = findUser(otherUserId);
-        if (!isStaff(other)) {
+        // 상대의 역할만 확인한다 (사용자 행과 역할 컬렉션을 읽지 않고 exists 쿼리 하나)
+        if (!userRoleRepository.existsByUser_IdAndRole_RoleNameIn(otherUserId, STAFF_ROLES)) {
             throw new IllegalArgumentException("직원·관리자와만 대화할 수 있습니다.");
         }
         DirectRoom direct = ensureDirectRoom(userId, otherUserId);
@@ -150,7 +152,7 @@ public class MessengerService {
         // 방은 있는데 내 참여 기록만 없는 경우(예: 계정이 지워졌다 같은 id 로 복구된 경우)에도 방을 또 만들지 않고 참여만 다시 잡는다
         RoomRow row = memberRepository.findRoomRow(userId, room.getId()).orElseGet(() -> {
             memberRepository.insertIgnore(room.getId(), userId, null);
-            return new RoomRow(room, other, null, 0L, 0L, null);
+            return new RoomRow(room, findUser(otherUserId), null, 0L, 0L, null);
         });
         return summarize(row);
     }
@@ -178,6 +180,9 @@ public class MessengerService {
     private void publishRoomChanged(ChatRoom room) {
         if (room.getType() == ChatRoomType.COMPANY) {
             eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(room.getId()));
+        } else if (!room.directParticipantIds().isEmpty()) {
+            // 1:1 방의 참여자는 방 키에 있으므로 참여자 표를 읽지 않는다 (보내기는 가장 자주 도는 쓰기 경로)
+            eventPublisher.publishEvent(IntranetStreamEvent.chat(room.directParticipantIds(), room.getId()));
         } else {
             eventPublisher.publishEvent(IntranetStreamEvent.chat(memberRepository.findUserIdsByRoomId(room.getId()), room.getId()));
         }
@@ -185,41 +190,45 @@ public class MessengerService {
 
     // STAR Bot 이 사용자에게 알림을 보낸다. 봇과의 1:1 방을 (없으면 만들어) 쓰고, 봇 쪽은 읽은 것으로 둔다.
     // 봇 계정이 없으면(초기화 전) 조용히 건너뛴다 — 알림은 부가 기능이라 본 작업을 막지 않는다.
+    // 봇 계정은 기억해 둔 id·이름을 쓰고(조회 없음), 방 참여자는 ensureDirectRoom 이 만들 때 넣으므로 다시 넣지 않는다
     @Transactional
     public void sendBotMessage(Long userId, String content) {
-        User bot = userRepository.findByUsername(BOT_USERNAME).orElse(null);
-        if (bot == null || bot.getId().equals(userId)) return;
-        ChatRoom room = ensureDirectRoom(bot.getId(), userId).room();
-        memberRepository.insertIgnore(room.getId(), userId, null);
-        ChatMessage message = messageRepository.save(new ChatMessage(room, bot, content));
-        memberRepository.findMembership(room.getId(), bot.getId()).ifPresent(m -> m.markReadUpTo(message.getId()));
+        BotAccount bot = botAccount();
+        if (bot == null || bot.id().equals(userId)) return;
+        ChatRoom room = ensureDirectRoom(bot.id(), userId).room();
+        ChatMessage message = messageRepository.save(new ChatMessage(room, userRepository.getReferenceById(bot.id()), bot.fullName(), content));
+        memberRepository.findMembership(room.getId(), bot.id()).ifPresent(m -> m.markReadUpTo(message.getId()));
         // 봇은 연결하지 않으므로 받는 사람에게만
         eventPublisher.publishEvent(IntranetStreamEvent.chat(List.of(userId), room.getId()));
     }
 
-    // 봇 계정 id (없으면 null). 한 번 찾으면 기억한다
-    private Long botId() {
-        Long id = cachedBotId;
-        if (id == null) {
-            id = userRepository.findByUsername(BOT_USERNAME).map(User::getId).orElse(null);
-            cachedBotId = id;
+    // 봇 계정의 id 와 표시 이름. 시작 때 정해져 바뀌지 않으므로 한 번만 읽어 둔다
+    private record BotAccount(Long id, String fullName) {
+    }
+
+    private BotAccount botAccount() {
+        BotAccount bot = cachedBot;
+        if (bot == null) {
+            bot = userRepository.findByUsername(BOT_USERNAME).map(u -> new BotAccount(u.getId(), u.getFullName())).orElse(null);
+            cachedBot = bot;
         }
-        return id;
+        return bot;
+    }
+
+    // 봇 계정 id (없으면 null)
+    private Long botId() {
+        BotAccount bot = botAccount();
+        return bot == null ? null : bot.id();
     }
 
     private static boolean isBot(User user) {
         return user != null && BOT_USERNAME.equals(user.getUsername());
     }
 
-    // 봇과의 1:1 방인지 (direct_key 는 "작은id:큰id")
+    // 봇과의 1:1 방인지 (방 키의 두 참여자에 봇이 있으면)
     private boolean isBotRoom(ChatRoom room) {
-        if (room.getType() != ChatRoomType.DIRECT || room.getDirectKey() == null) return false;
         Long botId = botId();
-        if (botId == null) return false;
-        for (String part : room.getDirectKey().split(":")) {
-            if (part.equals(String.valueOf(botId))) return true;
-        }
-        return false;
+        return botId != null && room.directParticipantIds().contains(botId);
     }
 
     // 대화를 시작할 수 있는 상대: 나를 뺀 활성 직원·관리자, 이름순. 쿼리 한 번의 프로젝션.
@@ -353,7 +362,7 @@ public class MessengerService {
 
     // 수정은 보낸 사람 본인만, 삭제는 본인 또는 관리자(adminAllowed). 공지 알림 카드는 공지 글 쪽에서, 이미 삭제된 것은 다시 손댈 수 없다.
     private ChatMessage requireChangeable(Long messageId, Long userId, boolean adminAllowed) {
-        ChatMessage message = messageRepository.findById(messageId)
+        ChatMessage message = messageRepository.findByIdForChange(messageId)
                 .orElseThrow(() -> new EntityNotFoundException("메시지를 찾을 수 없습니다."));
         if (!adminAllowed && !userId.equals(message.senderIdOrNull())) {
             throw new AccessDeniedException("내가 보낸 메시지만 수정·삭제할 수 있습니다.");
@@ -570,10 +579,6 @@ public class MessengerService {
                 row.unreadNoticeCount() == null ? 0L : row.unreadNoticeCount(),
                 row.pinnedAt() != null,
                 isBot(other));
-    }
-
-    private boolean isStaff(User user) {
-        return user.getUserRoles().stream().anyMatch(userRole -> STAFF_ROLES.contains(userRole.getRole().getRoleName()));
     }
 
     private User findUser(Long userId) {

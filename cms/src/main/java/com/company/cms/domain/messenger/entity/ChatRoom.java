@@ -13,6 +13,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
+
 @Entity
 @Table(name = "chat_rooms")
 @Getter
@@ -45,5 +47,12 @@ public class ChatRoom extends BaseTimeEntity {
 
     public static String directKeyOf(Long userA, Long userB) {
         return Math.min(userA, userB) + ":" + Math.max(userA, userB);
+    }
+
+    // 1:1 방의 두 참여자 id (방 키에서 바로 읽는다 — 참여자 표를 조회할 필요가 없다). 1:1 방이 아니면 빈 목록
+    public List<Long> directParticipantIds() {
+        if (type != ChatRoomType.DIRECT || directKey == null) return List.of();
+        String[] parts = directKey.split(":");
+        return List.of(Long.valueOf(parts[0]), Long.valueOf(parts[1]));
     }
 }

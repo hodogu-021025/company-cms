@@ -34,6 +34,10 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
 
     Optional<ChatMessage> findFirstByRoomIdOrderByIdDesc(Long roomId);
 
+    // 수정·삭제용: 방(신호를 보낼 참여자 판단)·보낸 사람·답장 대상(응답에 실림)을 함께 읽어 뒤늦은 로딩을 막는다
+    @Query("SELECT m FROM ChatMessage m JOIN FETCH m.room LEFT JOIN FETCH m.sender LEFT JOIN FETCH m.replyTo WHERE m.id = :id")
+    Optional<ChatMessage> findByIdForChange(@Param("id") Long id);
+
     // 내가 참여한 모든 방의 안 읽은 메시지를 일반/공지로 나눠 센다 (채팅 버튼의 두 배지). 읽기 전에 삭제된 메시지는 빼고 센다. 방 목록 자체는
     // ChatRoomMemberRepository.findRoomRows 가 한 번에 만든다.
     @Query("""
