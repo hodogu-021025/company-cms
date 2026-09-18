@@ -128,8 +128,4 @@ public class AttendanceRecord extends BaseTimeEntity {
         this.overtimeEnd = at;
     }
 
-    // 자동 퇴근으로 닫혔는지 (사유를 남겨 실제 퇴근과 구분한다)
-    public void markAutoClosed(String reason) {
-        this.note = reason;
-    }
 }

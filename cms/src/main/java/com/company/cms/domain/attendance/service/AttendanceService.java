@@ -169,25 +169,19 @@ public class AttendanceService {
 
     // 매일 근무 종료 시각(18:00)에 아직 퇴근하지 않은 기록을 자동으로 마감한다.
     // 더 일할 사람은 "초과 근무" 버튼을 눌러 따로 기록한다. 18시 뒤에 출근한 기록은 건드리지 않는다
+    // 쿼리 2개: 대상 사용자 id 조회 + 벌크 UPDATE (기록 수와 무관)
     @Scheduled(cron = "${attendance.auto-clock-out-cron:0 0 18 * * *}", zone = "Asia/Seoul")
     @Transactional
     public int autoClockOut() {
         LocalDate today = LocalDate.now(clock);
         LocalDateTime at = AttendanceRules.workEndOf(today);
-        Set<Long> closedUsers = new HashSet<>();
-        for (AttendanceRecord record : recordRepository.findAllByWorkDateAndClockOutIsNull(today)) {
-            if (record.getClockIn().isAfter(at)) continue;
-            record.clockOut(at, false);
-            record.markAutoClosed(AUTO_CLOCK_OUT_NOTE);
-            closedUsers.add(record.getUser().getId());
-        }
-        int closed = closedUsers.size();
-        if (closed > 0) {
-            // 페이지를 켜 둔 사람의 카드가 곧바로 "퇴근 완료"로 바뀌도록
-            eventPublisher.publishEvent(IntranetStreamEvent.attendance(closedUsers));
-            log.info("{} 근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", today, closed);
-        }
-        return closed;
+        Set<Long> closedUsers = Set.copyOf(recordRepository.findUserIdsToAutoClose(today, at));
+        if (closedUsers.isEmpty()) return 0;
+        recordRepository.autoClose(today, at, AUTO_CLOCK_OUT_NOTE, LocalDateTime.now(clock));
+        // 페이지를 켜 둔 사람의 카드가 곧바로 "퇴근 완료"로 바뀌도록
+        eventPublisher.publishEvent(IntranetStreamEvent.attendance(closedUsers));
+        log.info("{} 근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", today, closedUsers.size());
+        return closedUsers.size();
     }
 
     private void changed(Long userId) {

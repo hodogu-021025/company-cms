@@ -318,6 +318,27 @@ class AttendanceControllerTest {
         assertFalse(clockedIn.overtimeOnly());
     }
 
+    @Test
+    void 자동_퇴근은_열린_기록을_한_번에_마감하고_근무_종료_뒤_출근은_건드리지_않는다() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        LocalDateTime at = AttendanceRules.workEndOf(today);
+        // 직원은 09:00 출근(대상), 회원 계정 행은 18:30 출근(대상 아님)
+        recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
+        recordRepository.save(new AttendanceRecord(member, today, today.atTime(18, 30), false));
+
+        int closed = attendanceService.autoClockOut();
+
+        assertTrue(closed >= 1);
+        AttendanceRecord closedRecord = recordRepository.findByUserIdAndWorkDate(employee.getId(), today).orElseThrow();
+        assertEquals(at, closedRecord.getClockOut());
+        assertEquals(AttendanceService.AUTO_CLOCK_OUT_NOTE, closedRecord.getNote());
+        assertEquals(AttendanceStatus.NORMAL, closedRecord.getStatus());
+        AttendanceRecord evening = recordRepository.findByUserIdAndWorkDate(member.getId(), today).orElseThrow();
+        assertFalse(evening.isClockedOut());
+        // 다시 돌리면 마감할 것이 없다
+        assertEquals(0, attendanceService.autoClockOut());
+    }
+
     private String login(String username) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
