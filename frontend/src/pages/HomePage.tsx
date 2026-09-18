@@ -8,6 +8,8 @@ import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
 import { YEARLY_DISCOUNT_PERCENT, formatPrice, planById } from "../data/plans";
 import heroVideo from "../image/frontend_background.mp4";
+// 영상이 오기 전(첫 0.5초 안팎)에 보일 정지 화면. 영상보다 훨씬 작게 줄여 둔 첫 장면이다
+import heroPoster from "../image/hero_poster.webp";
 
 // 메인 페이지 티저에 내세울 플랜
 const FEATURED_PLAN = planById("pro");
@@ -126,7 +128,7 @@ export function HomePage() {
 
       {/* 1. 히어로 */}
       <section style={{ position: "relative", minHeight: "calc(100vh - 75px)", display: "flex", alignItems: "center", overflow: "hidden", color: "#fff" }}>
-        <video ref={videoRef} src={heroVideo} autoPlay loop muted playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.08)", willChange: "transform" }} />
+        <video ref={videoRef} src={heroVideo} poster={heroPoster} autoPlay loop muted playsInline style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.08)", willChange: "transform" }} />
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,23,42,0.72) 0%, rgba(15,23,42,0.55) 60%, var(--color-bg) 100%)" }} />
 
         <div ref={copyRef} style={{ ...container, position: "relative", width: "100%", padding: "80px 24px 120px", willChange: "transform, opacity" }}>
