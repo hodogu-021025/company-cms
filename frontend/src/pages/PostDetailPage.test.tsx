@@ -23,6 +23,7 @@ function post(categoryId: number) {
     title: "글 제목",
     content: "본문",
     categoryId,
+    categorySlug: categoryId === NOTICE_CATEGORY ? "notice" : "employee-board",
     tag: categoryId === NOTICE_CATEGORY ? "NOTICE" : "GENERAL",
     categoryName: categoryId === NOTICE_CATEGORY ? "공지사항" : "게시판",
     authorId: 1,
@@ -38,7 +39,6 @@ function post(categoryId: number) {
 function renderAt(path: string, categoryId: number) {
   api.apiJson.mockImplementation((url: string) => {
     if (url === "/posts/5") return Promise.resolve(post(categoryId));
-    if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
     return Promise.reject(new Error(`unexpected ${url}`));
   });
   return render(
@@ -65,8 +65,9 @@ describe("PostDetailPage 돌아갈 목록", () => {
   it("인트라넷 게시판 글은 게시판 목록으로 돌아간다", async () => {
     renderAt("/board/5", BOARD_CATEGORY);
     await screen.findByText("글 제목");
-    await vi.waitFor(() => expect(api.apiJson).toHaveBeenCalledWith("/categories"));
     expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/board");
+    // 공지 여부는 글 응답의 categorySlug 로 알므로 카테고리 목록은 부르지 않는다
+    expect(api.apiJson).not.toHaveBeenCalledWith("/categories");
   });
 
   it("공개 사이트(/notices/:id)에서 연 공지는 공개 공지 목록으로 돌아간다", async () => {
@@ -82,7 +83,6 @@ describe("PostDetailPage 본문 링크", () => {
   it("본문 속 주소는 링크로 그린다 (우리 사이트 주소는 앱 안 이동)", async () => {
     api.apiJson.mockImplementation((url: string) => {
       if (url === "/posts/5") return Promise.resolve({ ...post(BOARD_CATEGORY), content: "참고 https://example.com/a 와 http://localhost:3000/board/7 입니다" });
-      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
       return Promise.reject(new Error(`unexpected ${url}`));
     });
     render(
@@ -104,7 +104,6 @@ describe("PostDetailPage 익명게시판", () => {
   function renderAnonymous(authorName: string, authorId: number | null) {
     api.apiJson.mockImplementation((url: string) => {
       if (url === "/posts/5") return Promise.resolve({ ...post(BOARD_CATEGORY), tag: "ANONYMOUS", authorName, authorId });
-      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
       return Promise.reject(new Error(`unexpected ${url}`));
     });
     return render(
@@ -147,7 +146,6 @@ describe("PostDetailPage 사진 첨부", () => {
             { id: 3, originalFilename: "스캔.PNG", downloadUrl: "/attachments/3/download", fileSize: 900, contentType: null },
           ],
         });
-      if (url === "/categories") return Promise.resolve([{ id: NOTICE_CATEGORY, slug: "notice" }, { id: BOARD_CATEGORY, slug: "employee-board" }]);
       return Promise.reject(new Error(`unexpected ${url}`));
     });
     render(

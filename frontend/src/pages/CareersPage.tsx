@@ -103,7 +103,7 @@ export function CareersPage() {
         <hr style={{ width: "100%", margin: "12px 0 0", border: "none", borderTop: "1px solid var(--color-text)" }} />
 
         {/* 직군 버튼 아래 소개 이미지. 가로는 버튼과 같은 폭에 맞추고 비율은 원본대로 */}
-        <img src={careersImage} alt="" style={{ display: "block", width: "100%", height: "auto", marginTop: 100, borderRadius: 10 }} />
+        <img src={careersImage} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "auto", marginTop: 100, borderRadius: 10 }} />
 
         <h3 style={{ margin: "28px 0 0", fontSize: "clamp(20px, 2.6vw, 28px)", fontWeight: 700, color: "var(--color-text)" }}>항상 성장하는 기업</h3>
 
@@ -116,7 +116,7 @@ export function CareersPage() {
             { src: careersImage04, word: "REST" },
           ].map(({ src, word }) => (
             <figure key={src} style={{ position: "relative", margin: 0, borderRadius: 10, overflow: "hidden" }}>
-              <img src={src} alt="" style={{ display: "block", width: "100%", height: "auto" }} />
+              <img src={src} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "auto" }} />
               <figcaption
                 style={{
                   position: "absolute",

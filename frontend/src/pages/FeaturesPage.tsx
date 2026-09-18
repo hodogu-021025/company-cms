@@ -114,8 +114,24 @@ function AutoScrollFeatures() {
       track.style.transform = `translate3d(${-offset}px, 0, 0)`;
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    // 화면 밖에 있을 때는 루프를 멈춘다 (아래로 스크롤한 뒤에도 매 프레임 그리지 않게)
+    let running = false;
+    const start = () => {
+      if (running) return;
+      running = true;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
+    const observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : stop()));
+    observer.observe(track);
+    return () => {
+      stop();
+      observer.disconnect();
+    };
   }, []);
 
   return (

@@ -1424,3 +1424,15 @@ body {
   border-color: var(--color-primary);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
 }
+
+/* 소개 페이지 커서 글로우(AboutPage CursorGlow)의 위치. 등록해 두어야 CSS 변수 값이 바뀔 때 전환(transition)이 걸린다 */
+@property --glow-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -1000px;
+}
+@property --glow-y {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: -1000px;
+}

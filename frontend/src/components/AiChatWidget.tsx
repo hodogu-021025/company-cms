@@ -4,7 +4,11 @@ import { isIntranetPath } from "../data/navMenus";
 import { fetchChatRules, reportUnansweredQuestion } from "../api/chat";
 import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.webp";
-import { OPENING_REPLY, answerQuestion, setCustomRules, type BotReply, type Topic } from "./aiChatKnowledge";
+// 답변 지식(규칙·문구)은 패널을 처음 열 때 내려받는다 (loadKnowledge). 여기서는 타입만 쓴다
+import type { BotReply, Topic } from "./aiChatKnowledge";
+import { LogoLoader } from "./LogoLoader";
+
+type Knowledge = typeof import("./aiChatKnowledge");
 
 interface Message {
   id: number;
@@ -37,7 +41,8 @@ export function AiChatWidget() {
   const [open, setOpen] = useState(false);
   // 닫을 때 바로 언마운트하지 않고 닫힘 애니메이션이 끝날 때까지 패널을 남겨 둔다.
   const [closing, setClosing] = useState(false);
-  const [messages, setMessages] = useState<Message[]>(() => [makeMessage("bot", OPENING_REPLY)]);
+  // 인사말은 지식 모듈이 오면 넣는다 (그동안은 로딩 표시)
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [hover, setHover] = useState(false);
@@ -47,6 +52,7 @@ export function AiChatWidget() {
   const previousTopicRef = useRef<Topic | null>(null);
   // 관리자 등록 규칙은 패널을 처음 열 때 한 번만 받는다 (채팅을 안 여는 방문자에게는 요청을 보내지 않는다)
   const rulesRequestedRef = useRef(false);
+  const knowledgeRef = useRef<Knowledge | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<number | null>(null);
@@ -78,6 +84,12 @@ export function AiChatWidget() {
     setClosing(false);
   }
 
+  // 답변 지식 모듈. 한 번 받으면 기억해 둔다
+  function loadKnowledge(): Promise<Knowledge> {
+    if (knowledgeRef.current) return Promise.resolve(knowledgeRef.current);
+    return import("./aiChatKnowledge").then((knowledge) => (knowledgeRef.current = knowledge));
+  }
+
   function openPanel() {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -87,8 +99,13 @@ export function AiChatWidget() {
     setOpen(true);
     if (!rulesRequestedRef.current) {
       rulesRequestedRef.current = true;
-      fetchChatRules()
-        .then(setCustomRules)
+      // 지식이 오면 먼저 인사말을 띄우고, 관리자 규칙은 받는 대로 얹는다
+      const loading = loadKnowledge().then((knowledge) => {
+        setMessages((prev) => (prev.length === 0 ? [makeMessage("bot", knowledge.OPENING_REPLY)] : prev));
+        return knowledge;
+      });
+      Promise.all([loading, fetchChatRules()])
+        .then(([knowledge, rules]) => knowledge.setCustomRules(rules))
         .catch(() => {
           // 규칙을 못 받아도 코드에 든 기본 규칙으로 계속 답한다
         });
@@ -109,7 +126,7 @@ export function AiChatWidget() {
     setInput("");
     setThinking(true);
     try {
-      const reply = await answerQuestion(trimmed, { user, previousTopic: previousTopicRef.current });
+      const reply = await (await loadKnowledge()).answerQuestion(trimmed, { user, previousTopic: previousTopicRef.current });
       if (reply.topic) previousTopicRef.current = reply.topic;
       if (reply.unanswered) {
         // 답하지 못한 질문은 관리자가 규칙을 보강할 수 있도록 서버에 남긴다. 실패해도 대화는 그대로 이어간다.
@@ -126,8 +143,8 @@ export function AiChatWidget() {
     void ask(input);
   }
 
-  const last = messages[messages.length - 1];
-  const suggestions = !thinking && last.role === "bot" ? (last.suggestions ?? []) : [];
+  const last = messages.at(-1);
+  const suggestions = !thinking && last?.role === "bot" ? (last.suggestions ?? []) : [];
 
   // 인트라넷(직원 업무 화면)에서는 고객용 데모 챗봇을 띄우지 않는다. 훅은 위에서 모두 호출된 뒤라 조건부 반환이 안전하다.
   if (isIntranetPath(pathname)) return null;
@@ -191,6 +208,7 @@ export function AiChatWidget() {
 
           {/* 메시지 목록 */}
           <div ref={listRef} style={{ flex: 1, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            {messages.length === 0 && <LogoLoader size={20} label="채팅 준비 중" style={{ padding: "6px 0" }} />}
             {messages.map((message) => (
               <div key={message.id} className="ai-chat-message" style={{ display: "flex", flexDirection: "column", alignItems: message.role === "user" ? "flex-end" : "flex-start", gap: 6 }}>
                 <div

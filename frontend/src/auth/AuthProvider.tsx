@@ -19,6 +19,12 @@ function shouldRestoreSession(): boolean {
   }
 }
 
+// 로그인·refresh 응답: 액세스 토큰과 함께 프로필을 준다 (백엔드 TokenResponse)
+interface SessionResponse {
+  accessToken: string;
+  user: CurrentUser;
+}
+
 async function fetchCurrentUser(): Promise<CurrentUser> {
   return apiJson<CurrentUser>("/users/me");
 }
@@ -37,9 +43,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        const { accessToken } = await apiJson<{ accessToken: string }>("/auth/refresh", { method: "POST" });
+        // 응답에 프로필(/users/me 와 같은 모양)이 함께 오므로 한 번 더 묻지 않는다
+        const { accessToken, user: me } = await apiJson<SessionResponse>("/auth/refresh", { method: "POST" });
         setAccessToken(accessToken);
-        const me = await fetchCurrentUser();
         if (!cancelled) setUser(me);
       } catch {
         setAccessToken(null);
@@ -53,12 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function login(username: string, password: string, autoLogin = false) {
-    const { accessToken } = await apiJson<{ accessToken: string }>("/auth/login", {
+    const { accessToken, user: me } = await apiJson<SessionResponse>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
     setAccessToken(accessToken);
-    setUser(await fetchCurrentUser());
+    setUser(me);
 
     localStorage.setItem(AUTO_LOGIN_KEY, String(autoLogin));
     sessionStorage.setItem(SESSION_AUTHED_KEY, "true");

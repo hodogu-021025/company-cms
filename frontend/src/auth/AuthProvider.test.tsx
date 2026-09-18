@@ -73,7 +73,7 @@ describe("AuthProvider 세션 복원", () => {
 
   it("자동 로그인이 켜져 있으면 브라우저를 새로 열어도 refresh로 로그인을 복원한다", async () => {
     localStorage.setItem("autoLogin", "true");
-    mockApi({ "/auth/refresh": { accessToken: "restored" }, "/users/me": ME });
+    mockApi({ "/auth/refresh": { accessToken: "restored", user: ME } });
 
     renderProvider();
 
@@ -84,7 +84,7 @@ describe("AuthProvider 세션 복원", () => {
 
   it("자동 로그인이 꺼져 있어도 같은 탭 새로고침(sessionStorage 유지)에서는 복원한다", async () => {
     sessionStorage.setItem("sessionAuthed", "true");
-    mockApi({ "/auth/refresh": { accessToken: "restored" }, "/users/me": ME });
+    mockApi({ "/auth/refresh": { accessToken: "restored", user: ME } });
 
     renderProvider();
 
@@ -104,7 +104,7 @@ describe("AuthProvider 세션 복원", () => {
 
 describe("AuthProvider login/logout", () => {
   it("자동 로그인을 체크하고 로그인하면 localStorage에 기억하고, 로그아웃하면 지운다", async () => {
-    mockApi({ "/auth/login": { accessToken: "issued" }, "/users/me": ME, "/auth/logout": undefined });
+    mockApi({ "/auth/login": { accessToken: "issued", user: ME }, "/auth/logout": undefined });
     const user = userEvent.setup();
     renderProvider();
 

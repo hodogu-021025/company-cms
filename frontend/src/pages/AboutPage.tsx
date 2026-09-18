@@ -102,13 +102,17 @@ function Section({ id, children, alt = false }: { id: string; children: ReactNod
 // 커서를 따라오는 아주 옅은 글로우. 흑백 톤을 해치지 않게 글자색을 6% 만 섞는다.
 function CursorGlow() {
   const pointerFine = usePointerFine();
-  const [pos, setPos] = useState({ x: -1000, y: -1000 });
+  // 위치는 state 가 아니라 CSS 변수로 바로 쓴다 (마우스를 움직일 때마다 다시 그리지 않는다). 부드러운 이동은 index.css 의 @property 전환
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!pointerFine) return;
     let frame = 0;
     function onMove(e: MouseEvent) {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => setPos({ x: e.clientX, y: e.clientY }));
+      frame = requestAnimationFrame(() => {
+        ref.current?.style.setProperty("--glow-x", `${e.clientX}px`);
+        ref.current?.style.setProperty("--glow-y", `${e.clientY}px`);
+      });
     }
     window.addEventListener("mousemove", onMove, { passive: true });
     return () => {
@@ -119,14 +123,15 @@ function CursorGlow() {
   if (!pointerFine) return null;
   return (
     <div
+      ref={ref}
       aria-hidden="true"
       style={{
         position: "fixed",
         inset: 0,
         zIndex: 0,
         pointerEvents: "none",
-        background: `radial-gradient(360px circle at ${pos.x}px ${pos.y}px, color-mix(in srgb, var(--color-text) 6%, transparent), transparent 70%)`,
-        transition: "background 0.08s linear",
+        background: "radial-gradient(360px circle at var(--glow-x, -1000px) var(--glow-y, -1000px), color-mix(in srgb, var(--color-text) 6%, transparent), transparent 70%)",
+        transition: "--glow-x 0.08s linear, --glow-y 0.08s linear",
       }}
     />
   );
@@ -144,6 +149,7 @@ function TechLogo({ src, name, size = 56, onDark = false }: { src?: string; name
         src={src}
         alt=""
         className={`about-logo${onDark ? " about-logo--keep" : ""}`}
+        loading="lazy"
         style={{
           height: size - chipPad * 2,
           width: "auto",

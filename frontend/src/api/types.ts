@@ -80,6 +80,7 @@ export interface PostDetailResponse {
   status: PostStatus;
   publishedAt: string | null;
   categoryId: number;
+  categorySlug: string;
   categoryName: string;
   // 익명게시판 글은 본인·관리자가 아니면 null / "익명"
   authorId: number | null;

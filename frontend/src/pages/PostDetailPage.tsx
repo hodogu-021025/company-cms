@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
 import { AttachmentImage } from "../components/AttachmentImage";
 import { isImageAttachment } from "../lib/attachments";
-import { fetchNoticeCategoryId } from "../api/notices";
+import { NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
 import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
@@ -37,19 +37,9 @@ export function PostDetailPage() {
 
   // 돌아갈 목록("목록으로" 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 인트라넷에서 연 공지는 URL이
   // /board/:id 라서 URL만 보면 게시판으로 잘못 돌아가므로, 공지 카테고리 글이면 공지 목록으로 보낸다.
-  // 카테고리를 아직 못 읽었을 때만 URL 로 짐작한다.
-  const [noticeCategoryId, setNoticeCategoryId] = useState<number | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetchNoticeCategoryId()
-      .then((categoryId) => !cancelled && setNoticeCategoryId(categoryId))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // 카테고리는 글 응답의 slug 로 안다 (/categories 를 따로 부르지 않는다). 글을 아직 못 읽었을 때만 URL 로 짐작한다.
   const intranet = isIntranetPath(pathname);
-  const isNotice = post !== null && noticeCategoryId !== null && post.categoryId === noticeCategoryId;
+  const isNotice = post !== null && post.categorySlug === NOTICE_CATEGORY_SLUG;
   const listPath = isNotice ? (intranet ? "/intranet/notices" : "/notices") : pathname.startsWith("/notices") ? "/notices" : "/board";
 
   const loadPost = useCallback(() => {

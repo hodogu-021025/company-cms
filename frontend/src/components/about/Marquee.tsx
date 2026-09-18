@@ -67,8 +67,24 @@ export function Marquee({ children, speed = 60, gap = 16, focusIndex = null, sty
       track.style.transform = `translate3d(${-offset}px, 0, 0)`;
       frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    // 화면 밖에 있을 때는 루프를 멈춘다 (긴 소개 페이지에서 보이지 않는 띠까지 매 프레임 그리지 않게)
+    let running = false;
+    const start = () => {
+      if (running) return;
+      running = true;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(frame);
+    };
+    const observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : stop()));
+    observer.observe(container);
+    return () => {
+      stop();
+      observer.disconnect();
+    };
   }, [speed, gap]);
 
   return (

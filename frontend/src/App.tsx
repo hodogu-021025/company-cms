@@ -12,8 +12,7 @@ import { InquiryFloatingButton } from "./components/InquiryFloatingButton";
 import { AiChatWidget } from "./components/AiChatWidget";
 import { CustomCursor } from "./components/CustomCursor";
 import { Footer } from "./components/Footer";
-import { TodayScheduleCard } from "./components/intranet/TodayScheduleCard";
-import { IntranetChatButton } from "./components/intranet/IntranetChatButton";
+import { IntranetOverlays } from "./components/intranet/IntranetOverlays";
 // 첫 화면(HomePage)만 메인 번들에 두고 나머지 페이지는 라우트에 처음 진입할 때 내려받는다.
 // 페이지 파일들이 named export라 React.lazy가 요구하는 default export 형태로 감싼다.
 function lazyPage<T extends Record<string, ComponentType<object>>>(
@@ -81,10 +80,8 @@ function App() {
               마이페이지는 헤더의 사용자 아이콘으로 간다. */}
           <InquiryFloatingButton />
           <AiChatWidget />
-          {/* 인트라넷 화면 왼쪽에 고정되는 오늘 할 일 카드 (직원·관리자, 넓은 화면) */}
-          <TodayScheduleCard />
-          {/* 인트라넷 오른쪽 위 사내 채팅 버튼 */}
-          <IntranetChatButton />
+          {/* 인트라넷 화면의 왼쪽 오늘 할 일 카드 묶음과 오른쪽 위 사내 채팅 버튼 (직원·관리자, 인트라넷에서만 내려받는다) */}
+          <IntranetOverlays />
           {/* 내용이 짧은 페이지에서도 푸터가 화면 바닥에 붙도록 본문을 flex: 1 로 늘린다 */}
           <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
           <div style={{ flex: 1 }}>
