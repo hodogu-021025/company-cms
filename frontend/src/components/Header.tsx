@@ -247,16 +247,21 @@ export function Header() {
                 {menu.label}
               </Link>
 
-              {/* 활성 메뉴 표시용 밑줄 */}
+              {/* 활성 메뉴 표시용 밑줄. 색만 켜고 끄지 않고 가운데에서 양옆으로 자라게 한다
+                  (움직임 줄이기 설정에서는 index.css 의 .nav-underline 이 바로 나타나게 한다) */}
               <div
+                className="nav-underline"
                 style={{
                   position: "absolute",
                   bottom: 0,
                   left: 0,
                   right: 0,
                   height: "3px",
-                  backgroundColor: active ? "var(--color-primary)" : "transparent",
-                  transition: "background-color 0.2s",
+                  backgroundColor: "var(--color-primary)",
+                  transformOrigin: "center",
+                  transform: active ? "scaleX(1)" : "scaleX(0)",
+                  opacity: active ? 1 : 0,
+                  transition: "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease",
                 }}
               />
 
