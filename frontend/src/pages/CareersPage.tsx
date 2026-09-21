@@ -87,15 +87,38 @@ export function CareersPage() {
 
       <div className="page-fade-up" style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px", display: "flex", flexDirection: "column", gap: 10, animationDelay: "0.15s" }}>
         {/* 로고 + TEAM 제목, 그 아래 점선 구분줄 */}
-        <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 18, marginBottom: 14, borderBottom: "1px solid var(--color-text)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 5, marginBottom: 14, borderBottom: "1px solid var(--color-text)" }}>
           <img src={companyLogo} alt="" height={56} style={{ display: "block", filter: theme === "dark" ? "invert(1)" : "none" }} />
-          <h2 style={{ margin: 0, fontSize: "clamp(34px, 5vw, 56px)", fontWeight: 800, letterSpacing: -1, lineHeight: 1, color: "var(--color-text)" }}>TEAM</h2>
+          <h2 style={{ margin: 0, position: "relative", top: -2, fontSize: "clamp(34px, 5vw, 40px)", fontWeight: 700, letterSpacing: -1, lineHeight: 2, color: "var(--color-text)" }}>TEAM</h2>
         </div>
 
         {/* 직군 버튼: 한 행에 하나씩 가로로 길게. 테마의 카드 색(밝으면 흰 배경에 검은 글자). 누르면 그 직군의 공고 목록으로 */}
         {CAREER_GROUPS.map((group) => (
-          <Link key={group.slug} to={`/careers/${group.slug}`} className="careers-job-button" style={jobButtonStyle}>
-            {group.name}
+          <Link
+            key={group.slug}
+            to={`/careers/${group.slug}`}
+            className="careers-job-button"
+            // 커서 자리에 눌린 자국을 그리고, 그 방향으로 카드를 기울인다 (모양은 index.css)
+            onMouseMove={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - box.left;
+              const y = e.clientY - box.top;
+              e.currentTarget.style.setProperty("--press-x", `${x}px`);
+              e.currentTarget.style.setProperty("--press-y", `${y}px`);
+              // 커서 쪽 모서리가 뒤로 기울도록 가운데에서 떨어진 만큼(-1~1) 각도를 준다
+              const tiltY = ((x - box.width / 2) / (box.width / 2)) * TILT_DEGREES;
+              const tiltX = -((y - box.height / 2) / (box.height / 2)) * TILT_DEGREES;
+              e.currentTarget.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
+              e.currentTarget.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
+            }}
+            // 커서가 벗어나면 제자리로 (자국은 hover 가 풀리며 저절로 사라진다)
+            onMouseLeave={(e) => {
+              e.currentTarget.style.setProperty("--tilt-x", "0deg");
+              e.currentTarget.style.setProperty("--tilt-y", "0deg");
+            }}
+            style={jobButtonStyle}
+          >
+            <span>{group.name}</span>
           </Link>
         ))}
 
@@ -142,6 +165,9 @@ export function CareersPage() {
   );
 }
 
+// 직군 버튼이 커서 쪽으로 기우는 최대 각도
+const TILT_DEGREES = 4;
+
 const jobButtonStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
@@ -151,6 +177,6 @@ const jobButtonStyle: CSSProperties = {
   borderRadius: 10,
   // 색(배경·글자·테두리)은 테마에 따라 index.css 의 .careers-job-button 이 정한다
   fontSize: 30,
-  fontWeight: 700,
+  fontWeight: 400,
   textDecoration: "none",
 };
