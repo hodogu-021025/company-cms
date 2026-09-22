@@ -6,6 +6,8 @@ import { selectStyle } from "../styles/shared";
 export interface SelectMenuOption<T extends string> {
   value: T;
   label: string;
+  // 지정하면 그 항목의 글자색 (상태처럼 색으로 구분하는 값). 고른 값은 상자에도 같은 색·굵은 글씨로 보인다
+  color?: string;
 }
 
 export function SelectMenu<T extends string>({
@@ -82,7 +84,7 @@ export function SelectMenu<T extends string>({
           opacity: disabled ? 0.6 : 1,
         }}
       >
-        <span>{current?.label ?? ""}</span>
+        <span style={current?.color ? { color: current.color, fontWeight: 700 } : undefined}>{current?.label ?? ""}</span>
         <span aria-hidden style={{ fontSize: 12, color: "var(--color-text-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
           ▾
         </span>
@@ -131,7 +133,7 @@ export function SelectMenu<T extends string>({
                       fontSize: 13,
                       fontFamily: "inherit",
                       fontWeight: selected ? 700 : 500,
-                      color: selected ? "var(--color-primary)" : "var(--color-text)",
+                      color: option.color ?? (selected ? "var(--color-primary)" : "var(--color-text)"),
                       textAlign: "left",
                       whiteSpace: "nowrap",
                       background: "transparent",

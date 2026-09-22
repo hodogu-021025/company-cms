@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { ApiError, downloadFile } from "../../api/client";
 import {
+  APPLICATION_STATUS_COLOR,
   APPLICATION_STATUS_LABEL,
   fetchApplications,
   updateApplicationStatus,
@@ -168,7 +169,7 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus }: { row: Ca
           <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{formatBytes(row.fileSize)}</span>
         </td>
         <td style={tdStyle}>
-          <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s] }))} />
+          <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] }))} />
         </td>
       </tr>
       {open && (

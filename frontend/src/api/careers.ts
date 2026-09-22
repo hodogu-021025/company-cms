@@ -65,11 +65,11 @@ export interface MyApplication {
   createdAt: string;
 }
 
-// 상태 색: 접수는 흐리게, 검토 중·합격은 파랑, 불합격은 빨강
+// 상태 색: 접수는 흐리게, 검토 중은 파랑, 합격은 초록, 불합격은 빨강
 export const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
   RECEIVED: "var(--color-text-muted)",
   REVIEWING: "var(--color-primary)",
-  ACCEPTED: "var(--color-primary)",
+  ACCEPTED: "var(--color-success)",
   REJECTED: "var(--color-danger)",
 };
 
