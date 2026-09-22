@@ -39,7 +39,7 @@ public class CareerApplicationAdminController {
 
     @PatchMapping("/{id}/status")
     public ResponseEntity<CareerApplicationResponse> changeStatus(@PathVariable Long id, @Valid @RequestBody ApplicationStatusRequest request) {
-        return ResponseEntity.ok(service.changeStatus(id, request.status(), request.sendMail()));
+        return ResponseEntity.ok(service.changeStatus(id, request.status(), Boolean.TRUE.equals(request.sendMail())));
     }
 
     @GetMapping("/{id}/download")
