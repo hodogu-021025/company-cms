@@ -6,6 +6,8 @@
    - mobile:  ~767px
    - tablet:  768px ~ 1023px
    - desktop: 1024px~
+
+   예외: 인트라넷 헤더(.header-intranet)는 항목이 많아 1099px 까지 햄버거 메뉴를 쓴다 (아래 마지막 규칙).
 */
 
 /* 데스크탑 전용 요소를 모바일에서 숨긴다 (예: 가로 nav, 데스크탑용 유저 컨트롤) */
@@ -19,5 +21,17 @@
 @media (min-width: 768px) {
   .responsive-hide-desktop {
     display: none !important;
+  }
+}
+
+/* 인트라넷 헤더는 로고 옆 INTRANET 표시와 종료 버튼, 메뉴 6개, 이름까지 있어 768~1099px 에서 가로 nav 가
+   로고 영역과 겹친다. 이 폭에서는 모바일처럼 nav·데스크탑 컨트롤을 숨기고 햄버거 메뉴를 쓴다.
+   위 규칙과 같은 !important 지만 선택자가 더 구체적이라 이긴다. revert 는 요소 기본 display(버튼 inline-block, div block)로 되돌린다 */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .header-intranet .responsive-hide-mobile {
+    display: none !important;
+  }
+  .header-intranet .responsive-hide-desktop {
+    display: revert !important;
   }
 }

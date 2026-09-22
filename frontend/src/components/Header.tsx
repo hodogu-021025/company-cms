@@ -135,6 +135,9 @@ export function Header() {
   return (
     <>
       <header
+        // 인트라넷 헤더는 항목이 많아(INTRANET 표시·종료 버튼·메뉴 6개·이름) 태블릿 폭에서 서로 겹친다.
+        // responsive.css 가 이 클래스를 보고 1100px 아래에서는 햄버거 메뉴로 바꾼다
+        className={intranet ? "header-intranet" : undefined}
         style={{
         display: "grid",
         // 좌측 로고와 우측 유저 컨트롤의 너비가 서로 달라도(특히 로그인 여부에 따라 오른쪽 폭이 변함)
@@ -312,7 +315,7 @@ export function Header() {
           <>
             {/* 관리자: "관리 ▾" 드롭다운(문의 관리 / 계정 관리) */}
             {isAdmin(user) && <AdminMenu />}
-            <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600 }}>
+            <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600, whiteSpace: "nowrap" }}>
               {`${user.fullName} ${roleLabel(user)}님`}
             </span>
             {themeToggleButton}

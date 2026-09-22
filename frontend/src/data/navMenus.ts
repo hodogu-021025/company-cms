@@ -59,7 +59,6 @@ export const NAV_MENUS: NavMenu[] = [
     panelAlt: "채용 안내",
     subLinks: [
       { label: "채용공고", to: "/careers" },
-      { label: "채용지원", to: "/careers/apply" },
     ],
   },
 ];
@@ -115,6 +114,7 @@ export const ADMIN_MENUS: NavSubLink[] = [
   { label: "부서 관리", to: "/admin/departments" },
   { label: "문의 관리", to: "/admin/inquiries" },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
+  { label: "채용 관리", to: "/admin/careers" },
 ];
 
 export function adminPath(to: string, intranet: boolean): string {

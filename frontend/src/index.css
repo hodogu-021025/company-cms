@@ -1418,6 +1418,44 @@ body {
   }
 }
 
+/* 공고 상세의 지원 버튼: 커서를 올리면 살짝 떠오르고 화살표가 오른쪽으로 밀린다 */
+.career-apply-button {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.career-apply-button:hover,
+.career-apply-button:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--color-primary) 35%, transparent);
+  filter: brightness(1.05);
+}
+.career-apply-button:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+.career-apply-arrow {
+  display: inline-block;
+  transition: transform 0.15s ease;
+}
+.career-apply-button:hover .career-apply-arrow,
+.career-apply-button:focus-visible .career-apply-arrow {
+  transform: translateX(4px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .career-apply-button:hover,
+  .career-apply-button:focus-visible,
+  .career-apply-button:hover .career-apply-arrow,
+  .career-apply-button:focus-visible .career-apply-arrow {
+    transform: none;
+  }
+}
+
+/* 공고 카드 오른쪽의 STAR / 직군 표시: 좁은 화면에서는 제목·요약 자리를 뺏으므로 숨긴다 */
+@media (max-width: 559px) {
+  .career-posting-mark {
+    display: none !important;
+  }
+}
+
 /* 헤더 메뉴 아래 파란 밑줄: 가운데에서 양옆으로 자란다 (모양·상태는 Header.tsx 의 인라인 스타일).
    움직임을 줄여 달라는 설정에서는 자라는 동작 없이 바로 나타난다 */
 @media (prefers-reduced-motion: reduce) {
@@ -1502,4 +1540,28 @@ body {
   syntax: "<length>";
   inherits: false;
   initial-value: -1000px;
+}
+
+/* 채용 지원 접수 완료: 동그라미가 먼저 그려지고 이어서 체크가 그려진다 */
+.career-done-check circle {
+  stroke-dasharray: 190;
+  stroke-dashoffset: 190;
+  animation: career-check-draw 0.6s ease-out forwards;
+}
+.career-done-check path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: career-check-draw 0.35s ease-out 0.5s forwards;
+}
+@keyframes career-check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .career-done-check circle,
+  .career-done-check path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
 }

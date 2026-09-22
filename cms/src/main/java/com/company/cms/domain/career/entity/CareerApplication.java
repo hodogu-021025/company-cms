@@ -1,0 +1,85 @@
+package com.company.cms.domain.career.entity;
+
+import com.company.cms.common.entity.BaseTimeEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+// 채용 지원서 한 건. 이력서 파일은 FileStorageService 에 저장하고 여기에는 위치와 이름만 둔다
+@Entity
+@Table(name = "career_applications")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class CareerApplication extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "application_id")
+    private Long id;
+
+    @Column(name = "posting_group", length = 20, nullable = false)
+    private String postingGroup;
+
+    @Column(name = "posting_id", length = 80, nullable = false)
+    private String postingId;
+
+    @Column(name = "posting_title", length = 150, nullable = false)
+    private String postingTitle;
+
+    @Column(name = "applicant_name", length = 50, nullable = false)
+    private String applicantName;
+
+    @Column(name = "applicant_email", length = 100, nullable = false)
+    private String applicantEmail;
+
+    @Column(name = "applicant_phone", length = 20, nullable = false)
+    private String applicantPhone;
+
+    @Column(name = "message", length = 2000)
+    private String message;
+
+    @Column(name = "original_filename", length = 255, nullable = false)
+    private String originalFilename;
+
+    @Column(name = "stored_url", length = 500, nullable = false)
+    private String storedUrl;
+
+    @Column(name = "file_size", nullable = false)
+    private long fileSize;
+
+    @Column(name = "content_type", length = 100)
+    private String contentType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", length = 20, nullable = false)
+    private ApplicationStatus status;
+
+    public CareerApplication(String postingGroup, String postingId, String postingTitle,
+                             String applicantName, String applicantEmail, String applicantPhone, String message,
+                             String originalFilename, String storedUrl, long fileSize, String contentType) {
+        this.postingGroup = postingGroup;
+        this.postingId = postingId;
+        this.postingTitle = postingTitle;
+        this.applicantName = applicantName;
+        this.applicantEmail = applicantEmail;
+        this.applicantPhone = applicantPhone;
+        this.message = message;
+        this.originalFilename = originalFilename;
+        this.storedUrl = storedUrl;
+        this.fileSize = fileSize;
+        this.contentType = contentType;
+        this.status = ApplicationStatus.RECEIVED;
+    }
+
+    public void changeStatus(ApplicationStatus status) {
+        this.status = status;
+    }
+}

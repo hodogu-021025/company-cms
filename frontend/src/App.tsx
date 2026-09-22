@@ -46,9 +46,10 @@ const InquiryAdminListPage = lazyPage(() => import("./pages/admin/InquiryAdminLi
 const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
 const UserAdminPage = lazyPage(() => import("./pages/admin/UserAdminPage"), "UserAdminPage");
 const CareersPage = lazyPage(() => import("./pages/CareersPage"), "CareersPage");
-const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "CareerApplyPage");
 const CareerGroupPage = lazyPage(() => import("./pages/CareerGroupPage"), "CareerGroupPage");
 const CareerPostingPage = lazyPage(() => import("./pages/CareerPostingPage"), "CareerPostingPage");
+const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "CareerApplyPage");
+const CareerApplicationAdminPage = lazyPage(() => import("./pages/admin/CareerApplicationAdminPage"), "CareerApplicationAdminPage");
 // props 를 받는 페이지라 lazyPage(프롭 없는 컴포넌트 전용) 대신 직접 감싼다
 const IntranetHomePage = lazyPage(() => import("./pages/intranet/IntranetHomePage"), "IntranetHomePage");
 const SchedulePage = lazyPage(() => import("./pages/intranet/SchedulePage"), "SchedulePage");
@@ -110,10 +111,10 @@ function App() {
               <Route path="/notices" element={<NoticesPage />} />
               <Route path="/notices/:id" element={<PostDetailPage />} />
               <Route path="/careers" element={<CareersPage />} />
-              <Route path="/careers/apply" element={<CareerApplyPage />} />
-              {/* 직군별 공고 목록. 정적 경로(/careers/apply)가 먼저 잡히고 그 외가 여기로 온다 */}
+              {/* 직군별 공고 목록과 공고 상세. 지원은 공고 상세의 "지원하기"로 들어가며 로그인이 필요하다 */}
               <Route path="/careers/:group" element={<CareerGroupPage />} />
               <Route path="/careers/:group/:id" element={<CareerPostingPage />} />
+              <Route path="/careers/:group/:id/apply" element={authed(<CareerApplyPage />)} />
               {/* 인트라넷: 헤더가 공지·게시판·일정·근태·결재 메뉴로 바뀐다 (data/navMenus.ts INTRANET_MENUS). 게시판은 기존 /board */}
               <Route path="/intranet" element={intranet(<IntranetHomePage />)} />
               {/* 인트라넷 안에서 연 마이페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
@@ -158,6 +159,8 @@ function App() {
               />
               {/* 인트라넷 안에서 연 관리 페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
               <Route path="/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
+              <Route path="/admin/careers" element={<RequireAdmin><CareerApplicationAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/careers" element={<RequireAdmin><CareerApplicationAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/users" element={<RequireAdmin><UserAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/inquiries" element={<RequireAdmin><InquiryAdminListPage /></RequireAdmin>} />

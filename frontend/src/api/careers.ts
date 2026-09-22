@@ -1,0 +1,62 @@
+import { apiJson } from "./client";
+
+// 채용 지원서 API. 접수는 로그인한 회원이(지원자 이름·이메일·연락처는 서버가 계정에서 채운다), 목록·상태·파일은 관리자만
+export type ApplicationStatus = "RECEIVED" | "REVIEWING" | "ACCEPTED" | "REJECTED";
+
+export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
+  RECEIVED: "접수",
+  REVIEWING: "검토 중",
+  ACCEPTED: "합격",
+  REJECTED: "불합격",
+};
+
+export const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
+  RECEIVED: "var(--color-text-muted)",
+  REVIEWING: "var(--color-primary)",
+  ACCEPTED: "#16a34a",
+  REJECTED: "var(--color-danger)",
+};
+
+export interface ApplicationFields {
+  postingGroup: string;
+  postingId: string;
+  postingTitle: string;
+  message: string;
+}
+
+export interface CareerApplication {
+  id: number;
+  postingGroup: string;
+  postingId: string;
+  postingTitle: string;
+  applicantName: string;
+  applicantEmail: string;
+  applicantPhone: string;
+  message: string | null;
+  originalFilename: string;
+  fileSize: number;
+  contentType: string | null;
+  downloadUrl: string;
+  status: ApplicationStatus;
+  createdAt: string;
+}
+
+// 이력서로 받는 파일 형식. 서버 CareerApplicationService.RESUME_EXTENSIONS 와 같다
+export const RESUME_ACCEPT = ".pdf,.doc,.docx,.hwp,.hwpx,.pptx,.zip";
+export const RESUME_MAX_BYTES = 20 * 1024 * 1024;
+
+// multipart: "request" 에 JSON, "file" 에 이력서
+export function submitApplication(fields: ApplicationFields, file: File): Promise<{ applicationId: number }> {
+  const formData = new FormData();
+  formData.append("request", new Blob([JSON.stringify(fields)], { type: "application/json" }));
+  formData.append("file", file);
+  return apiJson<{ applicationId: number }>("/careers/applications", { method: "POST", body: formData });
+}
+
+export function fetchApplications(status: ApplicationStatus | null): Promise<CareerApplication[]> {
+  return apiJson<CareerApplication[]>(`/admin/careers/applications${status ? `?status=${status}` : ""}`);
+}
+
+export function updateApplicationStatus(id: number, status: ApplicationStatus): Promise<CareerApplication> {
+  return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+}

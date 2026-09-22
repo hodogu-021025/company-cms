@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 
-import { CAREER_POSTINGS, careerPostingsByGroup, formatDeadline, isPostingClosed } from "../data/careerPostings";
+import { CAREER_POSTINGS, careerPostingsByGroup, employmentShort, experienceLevel, formatDeadline, formatPeriod, isPostingClosed } from "../data/careerPostings";
 import { CareerGroupPage } from "./CareerGroupPage";
 import { CareerPostingPage } from "./CareerPostingPage";
 
@@ -29,11 +29,20 @@ describe("CareerGroupPage", () => {
     expect(cards).toHaveLength(careerPostingsByGroup("develop").length);
     expect(cards[0]).toHaveAttribute("href", "/careers/develop/backend-engineer");
     expect(within(cards[0]).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
-    expect(within(cards[0]).getByText("정규직")).toBeInTheDocument();
-    expect(within(cards[0]).getByText("상시 채용")).toBeInTheDocument();
+    // 아래 한 줄: 직군 ┃ 팀 ┃ 경력 ┃ 정규 ┃ 게시일 ~ 마감(상시)
+    expect(within(cards[0]).getByText("Develop")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("플랫폼개발팀")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("경력")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("정규")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("2026.09.01 ~ 상시")).toBeInTheDocument();
+    expect(within(cards[0]).queryByText("정규직")).toBeNull();
+    // 오른쪽 장식: STAR 아래 직군 이름 대문자
+    expect(within(cards[0]).getByText("STAR")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("DEVELOP")).toBeInTheDocument();
     expect(screen.queryByText(/공고가 없습니다/)).toBeNull();
     expect(screen.getByRole("link", { name: "‹ 채용공고" })).toHaveAttribute("href", "/careers");
-    expect(screen.getByRole("link", { name: "채용지원 안내" })).toHaveAttribute("href", "/careers/apply");
+    // 지원은 공고 상세 안에서 하므로 목록에는 지원 링크가 없다
+    expect(screen.queryByRole("link", { name: /지원/ })).toBeNull();
   });
 
   it("세 직군 모두 공고가 하나 이상 있다", () => {
@@ -48,7 +57,6 @@ describe("CareerGroupPage", () => {
   it("없는 직군이면 안내만 보여준다", () => {
     renderAt("/careers/nope");
     expect(screen.getByText("없는 직군입니다.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "채용지원 안내" })).toBeNull();
   });
 });
 
@@ -65,7 +73,27 @@ describe("CareerPostingPage", () => {
     expect(screen.getByRole("img", { name: /서류 전형.*최종 합격/ })).toBeInTheDocument();
     expect(screen.getByText(/Flyway 마이그레이션/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "‹ Develop 공고" })).toHaveAttribute("href", "/careers/develop");
-    expect(screen.getByRole("link", { name: "이 공고에 지원하기" })).toHaveAttribute("href", "/careers/apply");
+    // 지원하기는 지원 페이지(로그인 필요)로 잇는다
+    expect(screen.getByRole("link", { name: "지원하기" })).toHaveAttribute("href", "/careers/develop/backend-engineer/apply");
+    // 지원 안내 상자에 공고 이름이 다시 나온다
+    const aside = screen.getByRole("complementary", { name: "지원 안내" });
+    expect(within(aside).getByText("백엔드 개발자 (Spring Boot) 포지션에 지원하기")).toBeInTheDocument();
+    // 접수 기간은 위의 정보 표에만 있고 지원 상자에는 없다
+    expect(within(aside).queryByText(/접수 기간/)).toBeNull();
+  });
+
+  it("마감된 공고는 지원 버튼 대신 마감 안내와 다른 공고 링크를 보여준다", () => {
+    // 2026-10-31 마감인 프론트엔드 공고를 2027년에 연다
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2027, 0, 1));
+    try {
+      renderAt("/careers/develop/frontend-engineer");
+      expect(screen.getByText("접수가 마감된 공고입니다")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "지원하기" })).toBeNull();
+      expect(screen.getByRole("link", { name: "다른 공고 보기" })).toHaveAttribute("href", "/careers/develop");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("없는 공고면 안내만 보여준다", () => {
@@ -83,5 +111,16 @@ describe("마감 판정", () => {
     expect(isPostingClosed({ ...base, deadline: null }, today)).toBe(false);
     expect(formatDeadline({ ...base, deadline: "2026-10-31" })).toBe("2026.10.31 마감");
     expect(formatDeadline({ ...base, deadline: null })).toBe("상시 채용");
+  });
+
+  it("목록 한 줄 표기: 신입/경력, 고용 형태 줄임, 접수 기간", () => {
+    expect(experienceLevel({ ...base, experience: "경력 3년 이상" })).toBe("경력");
+    expect(experienceLevel({ ...base, experience: "신입 (6개월, 정규직 전환 검토)" })).toBe("신입");
+    expect(experienceLevel({ ...base, experience: "신입·경력" })).toBe("신입·경력");
+    expect(employmentShort({ ...base, employmentType: "정규직" })).toBe("정규");
+    expect(employmentShort({ ...base, employmentType: "계약직" })).toBe("계약");
+    expect(employmentShort({ ...base, employmentType: "인턴" })).toBe("인턴");
+    expect(formatPeriod({ ...base, postedOn: "2026-09-03", deadline: "2026-09-27" })).toBe("2026.09.03 ~ 2026.09.27");
+    expect(formatPeriod({ ...base, postedOn: "2026-09-03", deadline: null })).toBe("2026.09.03 ~ 상시");
   });
 });

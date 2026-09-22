@@ -1,8 +1,8 @@
 import { Link, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { careerGroupBySlug } from "../data/careerGroups";
-import { CareerBadge } from "../components/CareerBadge";
-import { careerPostingsByGroup, formatDeadline, isPostingClosed } from "../data/careerPostings";
+import { CareerPostingCard } from "../components/CareerPostingCard";
+import { careerPostingsByGroup } from "../data/careerPostings";
 
 // 직군별 공고 목록(/careers/develop 등). 공고 카드를 누르면 상세(/careers/:group/:id)로 간다
 export function CareerGroupPage() {
@@ -32,61 +32,13 @@ export function CareerGroupPage() {
               </p>
             ) : (
               <ul aria-label={`${group.name} 공고`} style={{ listStyle: "none", margin: "28px 0 0", padding: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-                {postings.map((posting) => {
-                  const closed = isPostingClosed(posting);
-                  return (
-                    <li key={posting.id}>
-                      <Link
-                        to={`/careers/${group.slug}/${posting.id}`}
-                        className="career-posting-card"
-                        style={{
-                          display: "flex",
-                          flexDirection: "column",
-                          gap: 8,
-                          padding: "20px 22px",
-                          borderRadius: 12,
-                          border: "1px solid var(--color-border)",
-                          backgroundColor: "var(--color-surface)",
-                          color: "var(--color-text)",
-                          textDecoration: "none",
-                          opacity: closed ? 0.6 : 1,
-                        }}
-                      >
-                        <span style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                          <span style={{ fontSize: 18, fontWeight: 700 }}>{posting.title}</span>
-                          <CareerBadge>{posting.employmentType}</CareerBadge>
-                          {closed && <CareerBadge tone="muted">마감</CareerBadge>}
-                        </span>
-                        <span style={{ fontSize: 14, lineHeight: 1.6, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>{posting.summary}</span>
-                        <span style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, color: "var(--color-text-muted)" }}>
-                          <span>{posting.team}</span>
-                          <span>{posting.experience}</span>
-                          <span>{posting.location}</span>
-                          <span style={{ color: closed ? "var(--color-danger)" : "var(--color-text-muted)" }}>{formatDeadline(posting)}</span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
+                {postings.map((posting) => (
+                  <li key={posting.id}>
+                    <CareerPostingCard posting={posting} />
+                  </li>
+                ))}
               </ul>
             )}
-
-            <Link
-              to="/careers/apply"
-              style={{
-                display: "inline-block",
-                marginTop: 28,
-                padding: "10px 18px",
-                borderRadius: 8,
-                backgroundColor: "var(--color-primary)",
-                color: "var(--color-primary-text)",
-                fontSize: 14,
-                fontWeight: 600,
-                textDecoration: "none",
-              }}
-            >
-              채용지원 안내
-            </Link>
           </>
         )}
       </div>

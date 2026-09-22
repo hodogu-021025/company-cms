@@ -1,0 +1,189 @@
+package com.company.cms;
+
+import com.company.cms.domain.career.repository.CareerApplicationRepository;
+import com.company.cms.domain.career.service.CareerApplicationService;
+import com.company.cms.domain.user.dto.LoginRequest;
+import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.User;
+import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.repository.RoleRepository;
+import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// 채용 지원서: 로그인한 회원이 이력서와 함께 접수하고(지원자 정보는 계정에서), 관리자만 목록·상태·파일을 다룬다
+@SpringBootTest
+@AutoConfigureMockMvc
+class CareerApplicationTest {
+
+    private static final String RAW_PASSWORD = "test1234!";
+    // 지원자 계정의 이메일. createUser 가 username@example.com 으로 만든다
+    private static final String EMAIL = "career_test_employee@example.com";
+
+    @Autowired
+    private MockMvc mockMvc;
+    @Autowired
+    private ObjectMapper objectMapper;
+    @Autowired
+    private CareerApplicationRepository repository;
+    @Autowired
+    private CareerApplicationService service;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRoleRepository userRoleRepository;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private User employee;
+    private User admin;
+
+    @BeforeEach
+    void setUp() {
+        employee = createUser("career_test_employee", findOrCreateRole("ROLE_EMPLOYEE", "사원"), "01012345678");
+        admin = createUser("career_test_admin", findOrCreateRole("ROLE_ADMIN", "관리자"), null);
+    }
+
+    @AfterEach
+    void tearDown() {
+        // 이 테스트가 만든 지원서와 파일을 지운다
+        repository.findAll().stream()
+                .filter(a -> EMAIL.equals(a.getApplicantEmail()))
+                .forEach(a -> service.delete(a.getId()));
+        deleteUser(employee);
+        deleteUser(admin);
+    }
+
+    @Test
+    void 로그인한_회원이_이력서와_함께_접수하면_계정_정보가_들어가고_관리자만_목록에서_보고_상태를_바꾸고_파일을_받는다() throws Exception {
+        byte[] resume = "%PDF-1.4 test resume".getBytes(StandardCharsets.UTF_8);
+        String request = "{\"postingGroup\": \"develop\", \"postingId\": \"backend-engineer\", \"postingTitle\": \"백엔드 개발자 (Spring Boot)\", \"message\": \"잘 부탁드립니다.\"}";
+        // 로그인 없이는 접수할 수 없다
+        mockMvc.perform(multipart("/api/careers/applications").file(requestPart(request))
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", resume)))
+                .andExpect(status().isUnauthorized());
+
+        String employeeToken = login(employee.getUsername());
+        MvcResult submitted = mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken)
+                        .file(requestPart(request))
+                        .file(new MockMultipartFile("file", "이력서 홍지원.pdf", "application/pdf", resume)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("applicationId").asLong();
+
+        // 직원은 볼 수 없고 관리자만 본다. 지원자 이름·이메일·연락처는 계정의 것
+        mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isForbidden());
+        String adminToken = login(admin.getUsername());
+        mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].applicantName".formatted(id)).value(employee.getFullName()))
+                .andExpect(jsonPath("$[?(@.id == %d)].applicantEmail".formatted(id)).value(EMAIL))
+                .andExpect(jsonPath("$[?(@.id == %d)].applicantPhone".formatted(id)).value("010-1234-5678"))
+                .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"));
+
+        // 상태를 바꾸면 목록의 필터에도 반영된다
+        mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REVIEWING\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REVIEWING"));
+        mockMvc.perform(get("/api/admin/careers/applications").param("status", "REVIEWING").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REVIEWING"));
+        mockMvc.perform(get("/api/admin/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+
+        // 이력서 파일은 관리자만 받는다. 이름은 한글 그대로
+        MvcResult downloaded = mockMvc.perform(get("/api/admin/careers/applications/" + id + "/download").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", containsString("filename*=UTF-8''")))
+                .andReturn();
+        assertArrayEquals(resume, downloaded.getResponse().getContentAsByteArray());
+        mockMvc.perform(get("/api/admin/careers/applications/" + id + "/download"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 파일이_없거나_이력서_형식이_아니거나_계정에_연락처가_없으면_받지_않는다() throws Exception {
+        String request = "{\"postingGroup\": \"develop\", \"postingId\": \"backend-engineer\", \"postingTitle\": \"백엔드 개발자\"}";
+        String employeeToken = login(employee.getUsername());
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken).file(requestPart(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.FILE_REQUIRED_MESSAGE));
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken).file(requestPart(request))
+                        .file(new MockMultipartFile("file", "photo.png", "image/png", new byte[] {1, 2, 3})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.FILE_TYPE_MESSAGE));
+        // 결과를 전화로 안내하므로 계정에 연락처가 없으면 400 (관리자 테스트 계정은 연락처 없이 만든다)
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + login(admin.getUsername())).file(requestPart(request))
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.PHONE_REQUIRED_MESSAGE));
+        assertTrue(repository.findAll().stream().noneMatch(a -> EMAIL.equals(a.getApplicantEmail())));
+    }
+
+    private static MockMultipartFile requestPart(String json) {
+        return new MockMultipartFile("request", "request", MediaType.APPLICATION_JSON_VALUE, json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String login(String username) throws Exception {
+        MvcResult result = mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(username, RAW_PASSWORD))))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+    }
+
+    private Role findOrCreateRole(String roleName, String description) {
+        return roleRepository.findByRoleName(roleName)
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName(roleName).description(description).build()));
+    }
+
+    private User createUser(String username, Role role, String phoneNumber) {
+        User user = User.builder()
+                .username(username)
+                .passwordHash(passwordEncoder.encode(RAW_PASSWORD))
+                .fullName(username + "_fullname")
+                .email(username + "@example.com")
+                .phoneNumber(phoneNumber)
+                .department("테스트부서")
+                .build();
+        userRepository.save(user);
+        userRoleRepository.save(new UserRole(user, role));
+        return user;
+    }
+
+    private void deleteUser(User user) {
+        userRepository.findByUsername(user.getUsername()).ifPresent(found -> {
+            userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
+                    .filter(ur -> ur.getUser().getId().equals(found.getId()))
+                    .toList());
+            userRepository.delete(found);
+        });
+    }
+}
