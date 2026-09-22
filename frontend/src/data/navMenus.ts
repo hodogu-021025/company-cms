@@ -59,6 +59,8 @@ export const NAV_MENUS: NavMenu[] = [
     panelAlt: "채용 안내",
     subLinks: [
       { label: "채용공고", to: "/careers" },
+      // 로그인한 회원이 자기 지원서의 진행 상태를 본다 (로그인 전이면 페이지가 안내한다)
+      { label: "지원현황", to: "/careers/applications" },
     ],
   },
 ];

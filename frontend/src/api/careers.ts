@@ -53,3 +53,26 @@ export function fetchApplications(status: ApplicationStatus | null): Promise<Car
 export function updateApplicationStatus(id: number, status: ApplicationStatus): Promise<CareerApplication> {
   return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
 }
+
+// 지원현황(내 지원서) 한 줄. 이력서 파일은 관리자만 받을 수 있어 이름만 온다
+export interface MyApplication {
+  id: number;
+  postingGroup: string;
+  postingId: string;
+  postingTitle: string;
+  originalFilename: string;
+  status: ApplicationStatus;
+  createdAt: string;
+}
+
+// 상태 색: 접수는 흐리게, 검토 중·합격은 파랑, 불합격은 빨강
+export const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
+  RECEIVED: "var(--color-text-muted)",
+  REVIEWING: "var(--color-primary)",
+  ACCEPTED: "var(--color-primary)",
+  REJECTED: "var(--color-danger)",
+};
+
+export function fetchMyApplications(): Promise<MyApplication[]> {
+  return apiJson<MyApplication[]>("/careers/applications/mine");
+}

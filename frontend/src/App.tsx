@@ -47,6 +47,7 @@ const MyPage = lazyPage(() => import("./pages/MyPage"), "MyPage");
 const UserAdminPage = lazyPage(() => import("./pages/admin/UserAdminPage"), "UserAdminPage");
 const CareersPage = lazyPage(() => import("./pages/CareersPage"), "CareersPage");
 const CareerGroupPage = lazyPage(() => import("./pages/CareerGroupPage"), "CareerGroupPage");
+const MyApplicationsPage = lazyPage(() => import("./pages/MyApplicationsPage"), "MyApplicationsPage");
 const CareerPostingPage = lazyPage(() => import("./pages/CareerPostingPage"), "CareerPostingPage");
 const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "CareerApplyPage");
 const CareerApplicationAdminPage = lazyPage(() => import("./pages/admin/CareerApplicationAdminPage"), "CareerApplicationAdminPage");
@@ -111,6 +112,8 @@ function App() {
               <Route path="/notices" element={<NoticesPage />} />
               <Route path="/notices/:id" element={<PostDetailPage />} />
               <Route path="/careers" element={<CareersPage />} />
+              {/* 지원현황(내 지원서). 정적 경로라 아래 /careers/:group 보다 먼저 잡힌다. 로그인 전에는 페이지가 안내한다 */}
+              <Route path="/careers/applications" element={<MyApplicationsPage />} />
               {/* 직군별 공고 목록과 공고 상세. 지원은 공고 상세의 "지원하기"로 들어가며 로그인이 필요하다 */}
               <Route path="/careers/:group" element={<CareerGroupPage />} />
               <Route path="/careers/:group/:id" element={<CareerPostingPage />} />

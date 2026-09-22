@@ -1,13 +1,17 @@
 package com.company.cms.domain.career.entity;
 
 import com.company.cms.common.entity.BaseTimeEntity;
+import com.company.cms.domain.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -43,6 +47,11 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "applicant_phone", length = 20, nullable = false)
     private String applicantPhone;
 
+    // 지원한 계정. 지원현황(내 지원서)은 이것으로 찾는다. 탈퇴하면 DB 가 NULL 로 만든다 (ON DELETE SET NULL)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "applicant_user_id")
+    private User applicantUser;
+
     @Column(name = "message", length = 2000)
     private String message;
 
@@ -62,12 +71,13 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "status", length = 20, nullable = false)
     private ApplicationStatus status;
 
-    public CareerApplication(String postingGroup, String postingId, String postingTitle,
+    public CareerApplication(String postingGroup, String postingId, String postingTitle, User applicantUser,
                              String applicantName, String applicantEmail, String applicantPhone, String message,
                              String originalFilename, String storedUrl, long fileSize, String contentType) {
         this.postingGroup = postingGroup;
         this.postingId = postingId;
         this.postingTitle = postingTitle;
+        this.applicantUser = applicantUser;
         this.applicantName = applicantName;
         this.applicantEmail = applicantEmail;
         this.applicantPhone = applicantPhone;

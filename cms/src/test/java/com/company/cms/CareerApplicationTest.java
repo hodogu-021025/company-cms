@@ -118,6 +118,17 @@ class CareerApplicationTest {
         mockMvc.perform(get("/api/admin/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
 
+        // 지원현황: 지원한 본인만 자기 지원서를 본다 (바뀐 상태 그대로). 다른 계정에는 없고, 로그인 없이는 못 본다
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)].postingTitle".formatted(id)).value("백엔드 개발자 (Spring Boot)"))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REVIEWING"))
+                .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"));
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+        mockMvc.perform(get("/api/careers/applications/mine")).andExpect(status().isUnauthorized());
+
         // 이력서 파일은 관리자만 받는다. 이름은 한글 그대로
         MvcResult downloaded = mockMvc.perform(get("/api/admin/careers/applications/" + id + "/download").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())

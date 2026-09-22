@@ -6,6 +6,7 @@ import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.career.dto.CareerApplicationRequest;
 import com.company.cms.domain.career.dto.CareerApplicationResponse;
+import com.company.cms.domain.career.dto.MyApplicationResponse;
 import com.company.cms.domain.career.entity.ApplicationStatus;
 import com.company.cms.domain.career.entity.CareerApplication;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
@@ -70,11 +71,19 @@ public class CareerApplicationService {
         String phone = PhoneNumberFormatter.normalize(applicant.getPhoneNumber());
         String storedUrl = fileStorageService.store(file);
         CareerApplication application = repository.save(new CareerApplication(
-                request.postingGroup(), request.postingId(), request.postingTitle().strip(),
+                request.postingGroup(), request.postingId(), request.postingTitle().strip(), applicant,
                 applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
                 request.message() == null || request.message().isBlank() ? null : request.message().strip(),
                 file.getOriginalFilename(), storedUrl, file.getSize(), file.getContentType()));
         return application.getId();
+    }
+
+    // 지원현황: 로그인한 회원 본인의 지원서 (최신순). 계정 연결이 없는 옛 지원서는 이메일로 찾는다
+    @Transactional(readOnly = true)
+    public List<MyApplicationResponse> listMine(Long userId) {
+        String email = userRepository.findEmailById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        return repository.findMine(userId, email.strip().toLowerCase()).stream().map(MyApplicationResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
