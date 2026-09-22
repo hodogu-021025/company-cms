@@ -37,12 +37,15 @@ export function CareerPostingPage() {
             {/* 전형 절차는 모든 공고가 같다. 단계를 글로 나열한다 (좁은 화면에서는 줄바꿈) */}
             <section style={{ marginTop: 28 }}>
               <h2 style={{ margin: "0 0 10px", fontSize: 18, color: "var(--color-text)" }}>전형 안내</h2>
-              <ol aria-label="전형 절차" style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: "8px 6px", fontSize: 15, color: "var(--color-text)" }}>
+              {/* 단계마다 "step N" 을 이름 위에 작게 얹는다. 화살표는 이름 줄 높이에 맞춘다 */}
+              <ol aria-label="전형 절차" style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: "10px 6px", fontSize: 15, color: "var(--color-text)" }}>
                 {HIRING_STEPS.map((step, index) => (
-                  <li key={step} style={{ display: "flex", alignItems: "center", gap: 6, wordBreak: "keep-all" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary)" }}>step {index + 1}</span>
-                    <span style={{ fontWeight: 600 }}>{step}</span>
-                    {index < HIRING_STEPS.length - 1 && <span aria-hidden="true" style={{ margin: "0 4px", color: "var(--color-text-muted)" }}>→</span>}
+                  <li key={step} style={{ display: "flex", alignItems: "flex-end", gap: 6, wordBreak: "keep-all" }}>
+                    <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1, color: "var(--color-primary)" }}>step {index + 1}</span>
+                      <span style={{ fontWeight: 600, lineHeight: 1.3 }}>{step}</span>
+                    </span>
+                    {index < HIRING_STEPS.length - 1 && <span aria-hidden="true" style={{ margin: "0 6px", lineHeight: 1.3, color: "var(--color-text-muted)" }}>→</span>}
                   </li>
                 ))}
               </ol>
