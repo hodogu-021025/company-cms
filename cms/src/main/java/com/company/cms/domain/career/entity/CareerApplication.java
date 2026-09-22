@@ -17,6 +17,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 // 채용 지원서 한 건. 이력서 파일은 FileStorageService 에 저장하고 여기에는 위치와 이름만 둔다
 @Entity
 @Table(name = "career_applications")
@@ -71,6 +73,10 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "status", length = 20, nullable = false)
     private ApplicationStatus status;
 
+    // 결과 안내 메일을 보낸 시각 (관리자가 합격/불합격을 확정하며 보냈을 때). 안 보냈으면 null
+    @Column(name = "notified_at")
+    private LocalDateTime notifiedAt;
+
     public CareerApplication(String postingGroup, String postingId, String postingTitle, User applicantUser,
                              String applicantName, String applicantEmail, String applicantPhone, String message,
                              String originalFilename, String storedUrl, long fileSize, String contentType) {
@@ -91,5 +97,9 @@ public class CareerApplication extends BaseTimeEntity {
 
     public void changeStatus(ApplicationStatus status) {
         this.status = status;
+    }
+
+    public void markNotified() {
+        this.notifiedAt = LocalDateTime.now();
     }
 }

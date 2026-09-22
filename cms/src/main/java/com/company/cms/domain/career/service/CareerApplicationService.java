@@ -9,6 +9,7 @@ import com.company.cms.domain.career.dto.CareerApplicationResponse;
 import com.company.cms.domain.career.dto.MyApplicationResponse;
 import com.company.cms.domain.career.entity.ApplicationStatus;
 import com.company.cms.domain.career.entity.CareerApplication;
+import com.company.cms.domain.career.mail.CareerMailer;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.user.entity.User;
@@ -39,12 +40,14 @@ public class CareerApplicationService {
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
     private final SendRateLimiter ipLimiter;
+    private final CareerMailer mailer;
 
     public CareerApplicationService(CareerApplicationRepository repository, UserRepository userRepository, FileStorageService fileStorageService,
-                                    @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
+                                    CareerMailer mailer, @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.fileStorageService = fileStorageService;
+        this.mailer = mailer;
         this.ipLimiter = new SendRateLimiter(maxPerIpPerHour, Duration.ofHours(1));
     }
 
@@ -75,6 +78,8 @@ public class CareerApplicationService {
                 applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
                 request.message() == null || request.message().isBlank() ? null : request.message().strip(),
                 file.getOriginalFilename(), storedUrl, file.getSize(), file.getContentType()));
+        // 접수 확인 메일 (비동기라 접수 응답을 기다리게 하지 않는다)
+        mailer.sendReceived(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle());
         return application.getId();
     }
 
@@ -94,10 +99,16 @@ public class CareerApplicationService {
         return rows.stream().map(CareerApplicationResponse::from).toList();
     }
 
+    // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보내고 보낸 시각을 남긴다
+    // (같은 상태로 다시 부르며 notify 만 켜면 "나중에 메일 보내기"가 된다)
     @Transactional
-    public CareerApplicationResponse changeStatus(Long id, ApplicationStatus status) {
+    public CareerApplicationResponse changeStatus(Long id, ApplicationStatus status, boolean notify) {
         CareerApplication application = find(id);
         application.changeStatus(status);
+        if (notify && (status == ApplicationStatus.ACCEPTED || status == ApplicationStatus.REJECTED)) {
+            mailer.sendResult(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), status);
+            application.markNotified();
+        }
         return CareerApplicationResponse.from(application);
     }
 

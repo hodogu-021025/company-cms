@@ -31,6 +31,8 @@ export interface CareerApplication {
   contentType: string | null;
   downloadUrl: string;
   status: ApplicationStatus;
+  // 결과 안내 메일을 보낸 시각 (안 보냈으면 null)
+  notifiedAt: string | null;
   createdAt: string;
 }
 
@@ -50,8 +52,9 @@ export function fetchApplications(status: ApplicationStatus | null): Promise<Car
   return apiJson<CareerApplication[]>(`/admin/careers/applications${status ? `?status=${status}` : ""}`);
 }
 
-export function updateApplicationStatus(id: number, status: ApplicationStatus): Promise<CareerApplication> {
-  return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+// sendMail: 합격/불합격을 지원자에게 메일로 알린다 (같은 상태로 다시 부르며 켜면 "나중에 보내기")
+export function updateApplicationStatus(id: number, status: ApplicationStatus, sendMail = false): Promise<CareerApplication> {
+  return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, sendMail }) });
 }
 
 // 지원현황(내 지원서) 한 줄. 이력서 파일은 관리자만 받을 수 있어 이름만 온다

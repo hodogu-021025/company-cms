@@ -1,5 +1,7 @@
 package com.company.cms.common.config;
 
+import com.company.cms.domain.career.mail.LoggingCareerMailer;
+import com.company.cms.domain.career.mail.SmtpCareerMailer;
 import com.company.cms.domain.user.mail.LoggingVerificationMailer;
 import com.company.cms.domain.user.mail.SmtpVerificationMailer;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,5 +26,18 @@ public class MailConfig {
     @ConditionalOnExpression("'${spring.mail.password:}'.isBlank()")
     public LoggingVerificationMailer loggingVerificationMailer() {
         return new LoggingVerificationMailer();
+    }
+
+    // 채용 지원자 메일(접수 확인·결과 안내)도 같은 기준으로 고른다
+    @Bean
+    @ConditionalOnExpression("!'${spring.mail.password:}'.isBlank()")
+    public SmtpCareerMailer smtpCareerMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from) {
+        return new SmtpCareerMailer(mailSender, from);
+    }
+
+    @Bean
+    @ConditionalOnExpression("'${spring.mail.password:}'.isBlank()")
+    public LoggingCareerMailer loggingCareerMailer() {
+        return new LoggingCareerMailer();
     }
 }

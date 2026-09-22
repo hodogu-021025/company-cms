@@ -30,7 +30,7 @@ export function MyApplicationsPage() {
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px", minHeight: "calc(100vh - 73px)" }}>
         <h1 style={{ margin: "0 0 8px", color: "var(--color-text)" }}>지원현황</h1>
         <p style={{ margin: "0 0 24px", fontSize: 14, color: "var(--color-text-muted)" }}>
-          로그인한 계정으로 접수한 채용 지원서와 진행 상태입니다. 결과는 계정의 연락처로도 안내드립니다.
+          로그인한 계정으로 접수한 채용 지원서와 진행 상태입니다. 결과는 이메일로도 안내드립니다.
         </p>
 
         {!authLoading && !user && (

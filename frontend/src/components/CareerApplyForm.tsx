@@ -120,7 +120,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
         <CareerPostingMeta posting={posting} fontSize={12} />
       </div>
       <p style={{ margin: "0 0 24px", fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-        접수된 정보는 채용 담당자만 열람하며, 결과는 연락처로 안내드립니다.
+        접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
       </p>
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>

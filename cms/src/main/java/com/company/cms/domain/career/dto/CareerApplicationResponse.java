@@ -20,6 +20,8 @@ public record CareerApplicationResponse(
         String contentType,
         String downloadUrl,
         ApplicationStatus status,
+        // 결과 안내 메일을 보낸 시각 (없으면 null)
+        LocalDateTime notifiedAt,
         LocalDateTime createdAt
 ) {
     public static CareerApplicationResponse from(CareerApplication a) {
@@ -28,6 +30,6 @@ public record CareerApplicationResponse(
                 a.getApplicantName(), a.getApplicantEmail(), a.getApplicantPhone(), a.getMessage(),
                 a.getOriginalFilename(), a.getFileSize(), a.getContentType(),
                 "/api/admin/careers/applications/" + a.getId() + "/download",
-                a.getStatus(), a.getCreatedAt());
+                a.getStatus(), a.getNotifiedAt(), a.getCreatedAt());
     }
 }

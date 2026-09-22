@@ -1,0 +1,13 @@
+package com.company.cms.domain.career.mail;
+
+import com.company.cms.domain.career.entity.ApplicationStatus;
+
+// 채용 지원자에게 보내는 메일 통로. 운영은 SMTP(SmtpCareerMailer), 메일 비밀번호가 없는 로컬·테스트는
+// 로그에 남기는 LoggingCareerMailer 가 쓰인다 (MailConfig 가 VerificationMailer 와 같은 기준으로 고른다)
+public interface CareerMailer {
+    // 접수 확인: 지원서가 들어왔고 지원현황에서 진행 상태를 볼 수 있다고 알린다
+    void sendReceived(String to, String applicantName, String postingTitle);
+
+    // 결과 안내: 관리자가 합격/불합격을 확정해 보내기로 했을 때
+    void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result);
+}

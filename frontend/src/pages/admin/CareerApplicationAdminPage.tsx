@@ -56,12 +56,25 @@ export function CareerApplicationAdminPage() {
     };
   }, [filter]);
 
+  // 합격/불합격으로 바꿀 때는 지원자에게 결과 메일을 보낼지 묻는다 (취소하면 메일 없이 상태만 저장. 메일은 나중에 "결과 메일 보내기"로)
   async function changeStatus(row: CareerApplication, status: ApplicationStatus) {
     if (status === row.status) return;
+    const isResult = status === "ACCEPTED" || status === "REJECTED";
+    const sendMail = isResult && window.confirm(`${row.applicantName}님에게 "${APPLICATION_STATUS_LABEL[status]}" 결과 안내 메일을 보낼까요?\n취소하면 메일 없이 상태만 저장합니다.`);
+    await save(row, status, sendMail);
+  }
+
+  // 결과가 정해졌는데 아직 메일을 안 보낸 지원서에 나중에 보낸다
+  async function sendResultMail(row: CareerApplication) {
+    if (!window.confirm(`${row.applicantName}님에게 "${APPLICATION_STATUS_LABEL[row.status]}" 결과 안내 메일을 보낼까요?`)) return;
+    await save(row, row.status, true);
+  }
+
+  async function save(row: CareerApplication, status: ApplicationStatus, sendMail: boolean) {
     setBusyId(row.id);
     setError(null);
     try {
-      const updated = await updateApplicationStatus(row.id, status);
+      const updated = await updateApplicationStatus(row.id, status, sendMail);
       setRows((current) => current?.map((r) => (r.id === updated.id ? updated : r)) ?? null);
     } catch (err) {
       setError(errorMessage(err, "상태를 바꾸지 못했습니다."));
@@ -123,7 +136,7 @@ export function CareerApplicationAdminPage() {
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <RowGroup key={row.id} row={row} busy={busyId === row.id} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} onDownload={() => void download(row)} onStatus={(s) => void changeStatus(row, s)} />
+                    <RowGroup key={row.id} row={row} busy={busyId === row.id} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} onDownload={() => void download(row)} onStatus={(s) => void changeStatus(row, s)} onNotify={() => void sendResultMail(row)} />
                   ))}
                 </tbody>
               </table>
@@ -136,7 +149,8 @@ export function CareerApplicationAdminPage() {
 }
 
 // 한 지원서: 요약 줄과, 펼치면 보이는 하고 싶은 말
-function RowGroup({ row, busy, open, onToggle, onDownload, onStatus }: { row: CareerApplication; busy: boolean; open: boolean; onToggle: () => void; onDownload: () => void; onStatus: (status: ApplicationStatus) => void }) {
+function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }: { row: CareerApplication; busy: boolean; open: boolean; onToggle: () => void; onDownload: () => void; onStatus: (status: ApplicationStatus) => void; onNotify: () => void }) {
+  const resultDecided = row.status === "ACCEPTED" || row.status === "REJECTED";
   // 줄 어디를 눌러도 펼치고 접는다. 이력서 받기·상태 드롭다운·이름 버튼은 제 역할이 있으니 그 클릭은 빼놓는다
   function onRowClick(e: MouseEvent<HTMLTableRowElement>) {
     if ((e.target as HTMLElement).closest("button, a, [role=listbox]")) return;
@@ -170,6 +184,15 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus }: { row: Ca
         </td>
         <td style={tdStyle}>
           <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] }))} />
+          {/* 결과 메일: 보냈으면 날짜, 결과는 정해졌는데 안 보냈으면 보내기 버튼 */}
+          {row.notifiedAt && (
+            <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>메일 발송 {formatDate(row.notifiedAt)}</span>
+          )}
+          {resultDecided && !row.notifiedAt && (
+            <button type="button" onClick={onNotify} disabled={busy} style={{ ...linkButtonStyle, display: "block", marginTop: 4, fontSize: 12 }}>
+              결과 메일 보내기
+            </button>
+          )}
         </td>
       </tr>
       {open && (

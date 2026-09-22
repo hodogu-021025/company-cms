@@ -33,6 +33,7 @@ const row: CareerApplication = {
   contentType: "application/pdf",
   downloadUrl: "/api/admin/careers/applications/7/download",
   status: "RECEIVED",
+  notifiedAt: null,
   createdAt: "2026-09-22T10:30:00",
 };
 
@@ -40,7 +41,7 @@ describe("CareerApplicationAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.fetchApplications.mockResolvedValue([row]);
-    api.updateApplicationStatus.mockImplementation((_id: number, status: string) => Promise.resolve({ ...row, status }));
+    api.updateApplicationStatus.mockImplementation((_id: number, status: string, sendMail?: boolean) => Promise.resolve({ ...row, status, notifiedAt: sendMail ? "2026-09-23T09:00:00" : null }));
     client.downloadFile.mockResolvedValue(undefined);
     render(
       <MemoryRouter>
@@ -79,8 +80,34 @@ describe("CareerApplicationAdminPage", () => {
 
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
     await userEvent.click(screen.getByRole("option", { name: "검토 중" }));
-    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REVIEWING");
+    // 검토 중은 결과가 아니라 묻지 않고 메일 없이 저장한다
+    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REVIEWING", false);
     await waitFor(() => expect(screen.getByRole("combobox", { name: "홍지원 상태" })).toHaveTextContent("검토 중"));
+  });
+
+  it("합격으로 바꾸면 결과 메일을 보낼지 묻고, 보내면 발송 날짜가 보인다", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await screen.findByText("백엔드 개발자 (Spring Boot)");
+    await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
+    await userEvent.click(screen.getByRole("option", { name: "합격" }));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("홍지원님에게 \"합격\" 결과 안내 메일"));
+    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "ACCEPTED", true);
+    await waitFor(() => expect(screen.getByText(/메일 발송/)).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "결과 메일 보내기" })).not.toBeInTheDocument();
+    confirmSpy.mockRestore();
+  });
+
+  it("확인창에서 취소하면 메일 없이 상태만 저장되고, 나중에 결과 메일 보내기로 보낼 수 있다", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    await screen.findByText("백엔드 개발자 (Spring Boot)");
+    await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
+    await userEvent.click(screen.getByRole("option", { name: "불합격" }));
+    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REJECTED", false);
+    const resend = await screen.findByRole("button", { name: "결과 메일 보내기" });
+    await userEvent.click(resend);
+    expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "REJECTED", true);
+    await waitFor(() => expect(screen.getByText(/메일 발송/)).toBeInTheDocument());
+    confirmSpy.mockRestore();
   });
 
   it("상태 필터를 고르면 그 상태만 다시 읽는다", async () => {

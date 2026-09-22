@@ -40,7 +40,7 @@ describe("CareerApplyPage", () => {
     // 요약 줄은 직군 카드와 같은 양식
     expect(within(form).getByText("플랫폼개발팀")).toBeInTheDocument();
     expect(within(form).getByText("2026.09.01 ~ 상시")).toBeInTheDocument();
-    expect(screen.getByText("접수된 정보는 채용 담당자만 열람하며, 결과는 연락처로 안내드립니다.")).toBeInTheDocument();
+    expect(screen.getByText("접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.")).toBeInTheDocument();
 
     const name = screen.getByLabelText("이름");
     const phone = screen.getByLabelText("연락처");

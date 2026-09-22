@@ -2,6 +2,8 @@ package com.company.cms;
 
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
 import com.company.cms.domain.career.service.CareerApplicationService;
+import com.company.cms.domain.career.mail.LoggingCareerMailer;
+import com.company.cms.domain.career.entity.ApplicationStatus;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
@@ -52,6 +54,8 @@ class CareerApplicationTest {
     @Autowired
     private CareerApplicationService service;
     @Autowired
+    private LoggingCareerMailer mailer;
+    @Autowired
     private UserRepository userRepository;
     @Autowired
     private RoleRepository roleRepository;
@@ -95,6 +99,8 @@ class CareerApplicationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("applicationId").asLong();
+        // 접수 확인 메일이 지원자 이메일로 나간다 (테스트 프로필은 로그 메일러)
+        assertTrue(mailer.receivedMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "백엔드 개발자 (Spring Boot)".equals(m.postingTitle())));
 
         // 직원은 볼 수 없고 관리자만 본다. 지원자 이름·이메일·연락처는 계정의 것
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + employeeToken))
@@ -113,6 +119,8 @@ class CareerApplicationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REVIEWING\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REVIEWING"));
+        // 검토 중으로 바꿀 때는 메일이 없고 notified_at 도 비어 있다
+        assertTrue(mailer.resultMails().stream().noneMatch(m -> EMAIL.equals(m.to())));
         mockMvc.perform(get("/api/admin/careers/applications").param("status", "REVIEWING").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REVIEWING"));
         mockMvc.perform(get("/api/admin/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
@@ -128,6 +136,16 @@ class CareerApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/careers/applications/mine")).andExpect(status().isUnauthorized());
+
+        // 합격으로 바꾸며 notify 를 켜면 결과 메일이 나가고 notifiedAt 이 찍힌다. 지원자의 지원현황에도 합격이 보인다
+        mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\", \"sendMail\": true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.notifiedAt").isNotEmpty());
+        assertTrue(mailer.resultMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && m.result() == ApplicationStatus.ACCEPTED));
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("ACCEPTED"));
 
         // 이력서 파일은 관리자만 받는다. 이름은 한글 그대로
         MvcResult downloaded = mockMvc.perform(get("/api/admin/careers/applications/" + id + "/download").header("Authorization", "Bearer " + adminToken))
