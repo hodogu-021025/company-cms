@@ -1,6 +1,6 @@
 import { apiJson } from "./client";
 
-// 부서: 목록·조직도·내 부서(직원 이상)와 관리(관리자). 사용자와 부서는 이름으로 이어진다.
+// 부서: 조직도·내 부서(직원 이상)와 관리(관리자). 사용자와 부서는 이름으로 이어진다.
 export interface Department {
   id: number;
   name: string;
@@ -29,10 +29,6 @@ export interface Organization {
   departments: DepartmentGroup[];
   // 아직 부서가 없는 직원
   unassigned: DepartmentMember[];
-}
-
-export function fetchDepartments(): Promise<Department[]> {
-  return apiJson<Department[]>("/intranet/departments");
 }
 
 export function fetchOrganization(): Promise<Organization> {

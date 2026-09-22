@@ -1,5 +1,5 @@
 import { apiJson } from "./client";
-import type { Category, PageResponse, PostSummary, PostTag } from "./types";
+import type { PageResponse, PostSummary, PostTag } from "./types";
 
 // 공지사항·게시판 목록 화면의 한 페이지 크기
 export const LIST_PAGE_SIZE = 10;
@@ -30,16 +30,6 @@ export function fetchMyPostsPage(page: number, size = LIST_PAGE_SIZE): Promise<P
 export const NOTICE_CATEGORY_SLUG = "notice";
 // 인트라넷 게시판 글이 들어가는 카테고리. 공지(notice)와 분리해 두 목록이 섞이지 않게 한다.
 export const BOARD_CATEGORY_SLUG = "employee-board";
-
-// 카테고리 ID는 DB마다 달라질 수 있어 slug로 찾는다. 글 상세에서 "이 글이 공지인지" 볼 때만 쓴다 (목록은 slug 로 바로 조회).
-export async function fetchCategoryIdBySlug(slug: string): Promise<number | null> {
-  const categories = await apiJson<Category[]>("/categories");
-  return categories.find((category) => category.slug === slug)?.id ?? null;
-}
-
-export async function fetchNoticeCategoryId(): Promise<number | null> {
-  return fetchCategoryIdBySlug(NOTICE_CATEGORY_SLUG);
-}
 
 // 게시판 미리보기(인트라넷 메인). 말머리별로 앞에서 size 개: 고정글 먼저, 그 다음 최신순.
 export async function fetchBoardPosts(size: number, tag?: PostTag): Promise<PostSummary[]> {
