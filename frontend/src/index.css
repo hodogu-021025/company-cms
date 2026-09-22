@@ -1467,7 +1467,10 @@ body {
   background-color: var(--color-surface);
   color: var(--color-text);
   transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-  transform-style: preserve-3d;
+  /* 기울인 채로 1px 테두리를 그리면 브라우저가 테두리를 다시 샘플링해 군데군데 끊겨 보인다 (preserve-3d 는 자식이 없어 필요 없고,
+     오히려 가장자리 안티앨리어싱을 끈다). 합성 레이어로 올려 평면으로 그린 뒤 GPU 가 기울이게 한다 */
+  will-change: transform;
+  backface-visibility: hidden;
   transition: border-color 0.12s ease, transform 0.18s ease;
 }
 /* 눌린 자국: 커서 자리에 테두리와 같은 파란색(--color-primary)으로 번지는 원. 글자 아래에 깔리고 마우스 이벤트를 가로채지 않는다 */
