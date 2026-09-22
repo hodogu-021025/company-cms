@@ -1458,40 +1458,13 @@ body {
   }
 }
 
-/* 채용공고의 직군 버튼: 테마의 카드 색. 커서가 닿은 자리가 눌린 것처럼 들어가 보인다.
-   커서 쪽 모서리가 뒤로 기울고(--tilt-x/y), 그 자리에 어두운 자국(--press-x/y)이 생긴다. 값은 CareersPage 가 넘긴다 */
+/* 채용공고의 직군 버튼: 테마의 카드 색. 직군 채용 목록의 공고 카드(.career-posting-card)와 같은 효과 —
+   커서를 올리면 테두리가 파랗게 되고 살짝 떠오르며 그림자가 생긴다 */
 .careers-job-button {
-  position: relative;
-  overflow: hidden;
   border: 1px solid #d4d4d8;
   background-color: var(--color-surface);
   color: var(--color-text);
-  transform: perspective(700px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
-  /* 기울인 채로 1px 테두리를 그리면 브라우저가 테두리를 다시 샘플링해 군데군데 끊겨 보인다 (preserve-3d 는 자식이 없어 필요 없고,
-     오히려 가장자리 안티앨리어싱을 끈다). 합성 레이어로 올려 평면으로 그린 뒤 GPU 가 기울이게 한다 */
-  will-change: transform;
-  backface-visibility: hidden;
-  transition: border-color 0.12s ease, transform 0.18s ease;
-}
-/* 눌린 자국: 커서 자리에 테두리와 같은 파란색(--color-primary)으로 번지는 원. 글자 아래에 깔리고 마우스 이벤트를 가로채지 않는다 */
-.careers-job-button::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease;
-  background: radial-gradient(
-    circle 90px at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, var(--color-primary) 26%, transparent),
-    color-mix(in srgb, var(--color-primary) 10%, transparent) 45%,
-    transparent 75%
-  );
-}
-.careers-job-button > * {
-  position: relative;
-  z-index: 1;
+  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
 }
 /* 어두운 테마에서는 카드 색이 페이지 배경과 같아 묻히므로 한 단계 밝은 버튼 색을 깐다 */
 :root[data-theme="dark"] .careers-job-button {
@@ -1501,27 +1474,13 @@ body {
 .careers-job-button:hover,
 .careers-job-button:focus-visible {
   border-color: var(--color-primary);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
 }
-/* 커서를 따라 기울 때는 바로바로 따라오게 (떠날 때만 부드럽게 제자리로) */
-.careers-job-button:hover {
-  transition: border-color 0.12s ease, transform 0.06s ease;
-}
-.careers-job-button:hover::after,
-.careers-job-button:focus-visible::after {
-  opacity: 1;
-}
-/* 실제로 누르면 자국이 조금 더 진해진다 */
-.careers-job-button:active::after {
-  background: radial-gradient(
-    circle 90px at var(--press-x, 50%) var(--press-y, 50%),
-    color-mix(in srgb, var(--color-primary) 38%, transparent),
-    color-mix(in srgb, var(--color-primary) 16%, transparent) 45%,
-    transparent 75%
-  );
-}
-/* 움직임을 줄여 달라는 설정에서는 기울이지 않고 자국만 남긴다 */
+/* 움직임을 줄여 달라는 설정에서는 떠오르지 않고 색만 바뀐다 */
 @media (prefers-reduced-motion: reduce) {
-  .careers-job-button {
+  .careers-job-button:hover,
+  .careers-job-button:focus-visible {
     transform: none;
   }
 }

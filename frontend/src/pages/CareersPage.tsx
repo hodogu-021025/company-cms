@@ -98,24 +98,6 @@ export function CareersPage() {
             key={group.slug}
             to={`/careers/${group.slug}`}
             className="careers-job-button"
-            // 커서 자리에 눌린 자국을 그리고, 그 방향으로 카드를 기울인다 (모양은 index.css)
-            onMouseMove={(e) => {
-              const box = e.currentTarget.getBoundingClientRect();
-              const x = e.clientX - box.left;
-              const y = e.clientY - box.top;
-              e.currentTarget.style.setProperty("--press-x", `${x}px`);
-              e.currentTarget.style.setProperty("--press-y", `${y}px`);
-              // 커서 쪽 모서리가 뒤로 기울도록 가운데에서 떨어진 만큼(-1~1) 각도를 준다
-              const tiltY = ((x - box.width / 2) / (box.width / 2)) * TILT_DEGREES;
-              const tiltX = -((y - box.height / 2) / (box.height / 2)) * TILT_DEGREES;
-              e.currentTarget.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
-              e.currentTarget.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
-            }}
-            // 커서가 벗어나면 제자리로 (자국은 hover 가 풀리며 저절로 사라진다)
-            onMouseLeave={(e) => {
-              e.currentTarget.style.setProperty("--tilt-x", "0deg");
-              e.currentTarget.style.setProperty("--tilt-y", "0deg");
-            }}
             style={jobButtonStyle}
           >
             <span>{group.name}</span>
@@ -164,9 +146,6 @@ export function CareersPage() {
     </div>
   );
 }
-
-// 직군 버튼이 커서 쪽으로 기우는 최대 각도
-const TILT_DEGREES = 4;
 
 const jobButtonStyle: CSSProperties = {
   display: "flex",
