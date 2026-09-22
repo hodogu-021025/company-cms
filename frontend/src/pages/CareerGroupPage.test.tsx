@@ -68,7 +68,9 @@ describe("CareerPostingPage", () => {
     expect(screen.getByRole("heading", { name: "자격 요건" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "우대 사항" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "전형 안내" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /서류 전형.*최종 합격/ })).toBeInTheDocument();
+    // 전형 절차는 그림이 아니라 글로: 다섯 단계가 순서대로
+    const steps = within(screen.getByRole("list", { name: "전형 절차" })).getAllByRole("listitem").map((li) => li.textContent);
+    expect(steps).toEqual(["step 1서류 전형→", "step 2AI 적성검사→", "step 3비대면 면접→", "step 4대면 면접→", "step 5최종 합격"]);
     expect(screen.getByText(/Flyway 마이그레이션/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "‹ Develop 공고" })).toHaveAttribute("href", "/careers/develop");
     // 지원하기는 지원 페이지(로그인 필요)로 잇는다

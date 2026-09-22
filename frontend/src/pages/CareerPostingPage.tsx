@@ -4,7 +4,9 @@ import { Header } from "../components/Header";
 import { careerGroupBySlug } from "../data/careerGroups";
 import { careerPostingById, isPostingClosed } from "../data/careerPostings";
 import { CareerPostingHeader } from "../components/CareerPostingHeader";
-import careerStepImage from "../image/career_step.webp";
+
+// 전형 절차 (모든 공고 공통)
+const HIRING_STEPS = ["서류 전형", "AI 적성검사", "비대면 면접", "대면 면접", "최종 합격"];
 
 // 공고 상세(/careers/:group/:id). 주요 업무·자격 요건·우대 사항·전형 안내를 보여주고, 지원하기는 지원 페이지(로그인 필요)로 잇는다
 export function CareerPostingPage() {
@@ -32,14 +34,18 @@ export function CareerPostingPage() {
             <Section title="자격 요건" items={posting.requirements} />
             <Section title="우대 사항" items={posting.preferred} />
 
-            {/* 전형 절차는 모든 공고가 같아 그림 한 장으로 보여준다. 그림 속 글자는 alt 로도 읽힌다 */}
+            {/* 전형 절차는 모든 공고가 같다. 단계를 글로 나열한다 (좁은 화면에서는 줄바꿈) */}
             <section style={{ marginTop: 28 }}>
               <h2 style={{ margin: "0 0 10px", fontSize: 18, color: "var(--color-text)" }}>전형 안내</h2>
-              <img
-                src={careerStepImage}
-                alt="전형 절차: 1단계 서류 전형, 2단계 AI 적성검사, 3단계 비대면 면접, 4단계 대면 면접, 5단계 최종 합격"
-                style={{ display: "block", width: "100%", height: "auto", borderRadius: 10 }}
-              />
+              <ol aria-label="전형 절차" style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexWrap: "wrap", gap: "8px 6px", fontSize: 15, color: "var(--color-text)" }}>
+                {HIRING_STEPS.map((step, index) => (
+                  <li key={step} style={{ display: "flex", alignItems: "center", gap: 6, wordBreak: "keep-all" }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-primary)" }}>step {index + 1}</span>
+                    <span style={{ fontWeight: 600 }}>{step}</span>
+                    {index < HIRING_STEPS.length - 1 && <span aria-hidden="true" style={{ margin: "0 4px", color: "var(--color-text-muted)" }}>→</span>}
+                  </li>
+                ))}
+              </ol>
             </section>
 
             {/* 지원 안내 상자: 공고 이름을 다시 보여주고 큰 버튼으로 지원 페이지에 잇는다. 마감된 공고는 버튼 대신 안내 */}
