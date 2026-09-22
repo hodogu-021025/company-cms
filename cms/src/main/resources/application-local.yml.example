@@ -23,3 +23,15 @@ admin:
 app:
   # refreshToken 쿠키의 Secure 플래그. 휴대폰 등에서 사설 IP(http://192.168.x.x)로 붙는 로컬 테스트는 false.
   cookie-secure: false
+
+# 첨부파일 저장소. 운영 서버와 같은 오브젝트 스토리지(S3 호환) 버킷을 써야 다른 PC·서버에서 올린 파일이 보인다.
+# 값은 손으로 적지 말고 `wsl bash deploy/scripts/sync-local-storage.sh` 로 서버 .env 에서 가져온다.
+# 로컬 디스크만 쓰려면 이 블록을 지운다 (기본값 local, ./uploads).
+file:
+  storage: s3
+  s3:
+    endpoint: "https://REPLACE_NAMESPACE.compat.objectstorage.ap-osaka-1.oraclecloud.com"
+    region: "ap-osaka-1"
+    bucket: "company-cms-uploads"
+    access-key: "REPLACE_WITH_CUSTOMER_SECRET_KEY_ACCESS_KEY"
+    secret-key: "REPLACE_WITH_CUSTOMER_SECRET_KEY_SECRET"

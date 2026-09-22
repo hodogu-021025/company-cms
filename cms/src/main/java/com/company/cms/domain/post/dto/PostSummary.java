@@ -6,7 +6,7 @@ import com.company.cms.domain.post.entity.PostTag;
 import java.time.LocalDateTime;
 
 // 목록용 글 요약. 익명게시판 글의 authorName 은 "익명"으로 내려간다 (repository 의 CASE 식).
-// unread 는 "로그인한 사용자가 아직 열어 보지 않은 최근 글"(목록의 N 표시). 조회 뒤 PostService 가 채운다.
+// unread 는 "로그인한 사용자가 아직 열어 보지 않은, 게시 3일 안의 글"(목록의 N 표시). 조회 뒤 PostService 가 채운다.
 public record PostSummary(
         Long id,
         String title,

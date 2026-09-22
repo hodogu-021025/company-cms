@@ -40,6 +40,8 @@ admin:
     password: ${ADMIN_BOOTSTRAP_PASSWORD:TestAdmin123!}
 
 file:
+  # 테스트는 항상 로컬 디스크. local 프로필(application-local.yml)이 s3 를 써도 테스트 파일이 실제 버킷에 가지 않게 덮어쓴다
+  storage: local
   upload-dir: ./build/test-uploads
 
 logging:

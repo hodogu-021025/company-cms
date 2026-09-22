@@ -1449,13 +1449,6 @@ body {
   }
 }
 
-/* 공고 카드 오른쪽의 STAR / 직군 표시: 좁은 화면에서는 제목·요약 자리를 뺏으므로 숨긴다 */
-@media (max-width: 559px) {
-  .career-posting-mark {
-    display: none !important;
-  }
-}
-
 /* 헤더 메뉴 아래 파란 밑줄: 가운데에서 양옆으로 자란다 (모양·상태는 Header.tsx 의 인라인 스타일).
    움직임을 줄여 달라는 설정에서는 자라는 동작 없이 바로 나타난다 */
 @media (prefers-reduced-motion: reduce) {
@@ -1564,4 +1557,18 @@ body {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* 채용 관리 표의 줄: 어디를 눌러도 펼쳐지므로 커서를 올리면 카드가 골라지는 것처럼 밝아지고, 펼친 줄과 그 아래 세부 내용은 옅은 파란 기운으로 묶인다 */
+.career-app-row {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.career-app-row:hover {
+  background-color: var(--color-button-bg);
+}
+.career-app-row[data-open="true"],
+.career-app-row[data-open="true"]:hover,
+.career-app-detail {
+  background-color: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
 }

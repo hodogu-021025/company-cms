@@ -2,8 +2,8 @@ import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { careerGroupBySlug } from "../data/careerGroups";
-import { careerPostingById, formatPeriod, isPostingClosed } from "../data/careerPostings";
-import { CareerBadge } from "../components/CareerBadge";
+import { careerPostingById, isPostingClosed } from "../data/careerPostings";
+import { CareerPostingHeader } from "../components/CareerPostingHeader";
 import careerStepImage from "../image/career_step.webp";
 
 // 공고 상세(/careers/:group/:id). 주요 업무·자격 요건·우대 사항·전형 안내를 보여주고, 지원하기는 지원 페이지(로그인 필요)로 잇는다
@@ -24,41 +24,9 @@ export function CareerPostingPage() {
           <p style={{ margin: "16px 0 0", fontSize: 15, color: "var(--color-text-muted)" }}>없는 공고입니다.</p>
         ) : (
           <>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "12px 0 8px" }}>
-              <h1 style={{ margin: 0, fontSize: 28, color: "var(--color-text)" }}>{posting.title}</h1>
-              <CareerBadge>{posting.employmentType}</CareerBadge>
-              {isPostingClosed(posting) && <CareerBadge tone="muted">마감</CareerBadge>}
+            <div style={{ marginTop: 12 }}>
+              <CareerPostingHeader posting={posting} />
             </div>
-            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>{posting.summary}</p>
-
-            <dl
-              style={{
-                display: "grid",
-                gridTemplateColumns: "96px 1fr",
-                rowGap: 8,
-                columnGap: 16,
-                margin: "24px 0 0",
-                padding: "16px 20px",
-                borderRadius: 12,
-                border: "1px solid var(--color-border)",
-                backgroundColor: "var(--color-surface)",
-                fontSize: 14,
-              }}
-            >
-              {(
-                [
-                  ["소속", posting.team],
-                  ["경력", posting.experience],
-                  ["근무지", posting.location],
-                  ["접수 기간", formatPeriod(posting)],
-                ] as [string, string][]
-              ).map(([label, value]) => (
-                <div key={label} style={{ display: "contents" }}>
-                  <dt style={{ color: "var(--color-text-muted)" }}>{label}</dt>
-                  <dd style={{ margin: 0, color: "var(--color-text)" }}>{value}</dd>
-                </div>
-              ))}
-            </dl>
 
             <Section title="주요 업무" items={posting.responsibilities} />
             <Section title="자격 요건" items={posting.requirements} />

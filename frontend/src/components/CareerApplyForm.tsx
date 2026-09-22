@@ -4,7 +4,7 @@ import { ApiError } from "../api/client";
 import { RESUME_ACCEPT, RESUME_MAX_BYTES, submitApplication } from "../api/careers";
 import type { CareerPosting } from "../data/careerPostings";
 import { inputStyle, labelStyle, panelCardStyle } from "../styles/shared";
-import { CareerPostingCard } from "./CareerPostingCard";
+import { CareerPostingHeader } from "./CareerPostingHeader";
 import { CareerPostingMeta } from "./CareerPostingMeta";
 
 // 지원자 정보. 로그인 계정에서 가져와 폼에 잠근 채로 보여준다
@@ -96,9 +96,9 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
               </div>
             ))}
           </dl>
-          {/* 지원한 공고 카드. 누르면 공고 상세로 돌아간다 */}
-          <div style={{ marginTop: 16 }}>
-            <CareerPostingCard posting={posting} />
+          {/* 지원한 공고 정보: 공고 상세 상단과 같은 제목·배지·정보 표 (요약과 접수 기간은 뺀다) */}
+          <div style={{ marginTop: 28 }}>
+            <CareerPostingHeader posting={posting} titleAs="h3" titleSize={22} compact />
           </div>
           <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", marginTop: 24 }}>
             <Link to={`/careers/${posting.group}`} style={{ ...primaryButtonStyle, display: "inline-block", padding: "12px 24px", textDecoration: "none" }}>

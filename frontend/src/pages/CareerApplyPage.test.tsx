@@ -75,11 +75,13 @@ describe("CareerApplyPage", () => {
     expect(within(done).getByText("010-1234-5678")).toBeInTheDocument();
     expect(done).not.toHaveTextContent("42");
     expect(done).not.toHaveTextContent("전화");
-    // 아래에 지원한 공고 카드가 있고, 누르면 공고 상세로 간다
-    const card = within(done).getByRole("link", { name: /백엔드 개발자 \(Spring Boot\)/ });
-    expect(card).toHaveAttribute("href", "/careers/develop/backend-engineer");
-    expect(within(card).getByText("플랫폼개발팀")).toBeInTheDocument();
-    expect(within(card).getByText("DEVELOP")).toBeInTheDocument();
+    // 아래에 지원한 공고 정보: 공고 상세 상단과 같은 제목·정보 표(고용 형태는 경력 줄에). 접수 기간은 없다
+    expect(within(done).getByRole("heading", { name: "백엔드 개발자 (Spring Boot)" })).toBeInTheDocument();
+    expect(within(done).queryByText("접수 기간")).toBeNull();
+    expect(within(done).getByText("소속")).toBeInTheDocument();
+    expect(within(done).getByText("플랫폼개발팀")).toBeInTheDocument();
+    expect(within(done).getByText("정규직 | 경력 3년 이상")).toBeInTheDocument();
+    expect(within(done).getByText("근무지")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "다른 공고 보기" })).toHaveAttribute("href", "/careers/develop");
     expect(screen.getByRole("link", { name: "홈으로" })).toHaveAttribute("href", "/");
   });

@@ -33,13 +33,13 @@ export function PostTagBadge({ tag, size = 13 }: { tag: PostTag; size?: number }
   );
 }
 
-// 아직 열어 보지 않은 새 글 표시. 열어 보면 서버가 읽음으로 기록해 다음 목록부터 사라진다.
+// 아직 열어 보지 않은 새 글 표시(게시 후 3일까지). 열어 보면 서버가 읽음으로 기록해 다음 목록부터 사라지고, 3일이 지나면 저절로 사라진다.
 export function NewBadge() {
   return (
     <span
       className="new-badge"
       aria-label="새 글"
-      title="아직 읽지 않은 새 글"
+      title="아직 읽지 않은 새 글 (게시 후 3일까지 표시)"
       style={{
         display: "inline-block",
         flexShrink: 0,

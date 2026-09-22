@@ -10,13 +10,6 @@ export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
   REJECTED: "불합격",
 };
 
-export const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
-  RECEIVED: "var(--color-text-muted)",
-  REVIEWING: "var(--color-primary)",
-  ACCEPTED: "#16a34a",
-  REJECTED: "var(--color-danger)",
-};
-
 export interface ApplicationFields {
   postingGroup: string;
   postingId: string;

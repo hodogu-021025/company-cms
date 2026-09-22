@@ -6,6 +6,7 @@ import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { formatDateTime } from "../../lib/format";
 import { STREAM_FALLBACK_NOTIFICATION_REFRESH_MS, useStreamConnected } from "../../lib/useIntranetStream";
+import { EmptyStateCard } from "../EmptyStateCard";
 import { LogoLoader } from "../LogoLoader";
 
 const MAX_ITEMS = 5;
@@ -144,7 +145,7 @@ export function NotificationCard() {
 
       {loading && <LogoLoader size={20} label="알림 불러오는 중" style={{ padding: "6px 0" }} />}
       {error && <p style={emptyStyle}>알림을 불러오지 못했습니다.</p>}
-      {!loading && !error && rows.length === 0 && <p style={emptyStyle}>현재 알림이 없습니다.</p>}
+      {!loading && !error && rows.length === 0 && <EmptyStateCard compact>현재 알림이 없습니다.</EmptyStateCard>}
 
       {!error && shown.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>

@@ -15,6 +15,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -58,6 +60,10 @@ class PostControllerTest {
     private CategoryRepository categoryRepository;
     @Autowired
     private PostRepository postRepository;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
     @Autowired
     private PasswordEncoder passwordEncoder;
 
@@ -528,6 +534,24 @@ class PostControllerTest {
         // 작성자는 아직 열어 보지 않았으니 새 글로 보인다
         mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + authorToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(postId)).value(true));
+    }
+
+    @Test
+    void 게시된_지_3일이_지난_글은_읽지_않았어도_N_이_사라진다() throws Exception {
+        String authorToken = login(employee.getUsername());
+        String readerToken = login(otherEmployee.getUsername());
+        Long recent = createPublished(authorToken, "이틀 전 글");
+        Long old = createPublished(authorToken, "나흘 전 글");
+        // 게시 시각은 API 로 못 바꾸니 DB 에서 직접 되돌린다 (경계: 3일 안이면 N, 지나면 없음).
+        // 풀 커넥션이 autocommit=false 라 트랜잭션 없이 UPDATE 하면 반납될 때 롤백되므로 명시적으로 커밋한다
+        transactionTemplate.executeWithoutResult(tx -> {
+            jdbcTemplate.update("UPDATE posts SET published_at = DATE_SUB(NOW(), INTERVAL 2 DAY) WHERE post_id = ?", recent);
+            jdbcTemplate.update("UPDATE posts SET published_at = DATE_SUB(NOW(), INTERVAL 4 DAY) WHERE post_id = ?", old);
+        });
+
+        mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + readerToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(recent)).value(true))
+                .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(old)).value(false));
     }
 
     private String login(String username) throws Exception {

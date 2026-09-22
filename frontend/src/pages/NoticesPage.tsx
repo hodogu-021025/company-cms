@@ -6,6 +6,7 @@ import { isEmployee, type PageResponse, type PostSummary, type PostTag } from ".
 import { POST_TAGS } from "../data/postTags";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { ChatIcon } from "../components/intranet/ChatIcon";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { NewBadge, PostTagBadge } from "../components/PostTagBadge";
@@ -124,7 +125,7 @@ export function NoticesPage() {
               <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
                 <Link to={`${detailBase}/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
                   <strong>
-                    {post.pinned ? "📌 " : ""}
+                    {post.pinned && <ChatIcon name="pin" size={14} label="고정" style={{ verticalAlign: "-2px", marginRight: 5 }} />}
                     <PostTagBadge tag={post.tag} /> {post.title}
                     {post.unread && <NewBadge />}
                   </strong>

@@ -53,14 +53,28 @@ describe("CareerApplicationAdminPage", () => {
     expect(api.fetchApplications).toHaveBeenCalledWith(null);
     const table = await screen.findByRole("table");
     expect(within(table).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
-    expect(within(table).getByText("me@star.com")).toBeInTheDocument();
+    // 접수일은 날짜 아래 시간, 지원자는 이름 아래 연락처
+    expect(within(table).getByText("2026.09.22")).toBeInTheDocument();
+    expect(within(table).getByText("10:30")).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: "연락처" })).toBeNull();
     expect(within(table).getByText("010-1234-5678")).toBeInTheDocument();
+    // 이메일은 펼치기 전에는 보이지 않는다 (펼친 내용에만)
+    expect(within(table).queryByText("me@star.com")).toBeNull();
 
+    // 첨부 표시는 이모티콘이 아니라 클립 그림
+    expect(screen.queryByText(/📎/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "이력서 받기: 이력서.pdf" }));
     expect(client.downloadFile).toHaveBeenCalledWith("/api/admin/careers/applications/7/download", "이력서.pdf");
 
-    // 이름을 누르면 남긴 말이 펼쳐진다
+    // 줄(카드) 어디를 눌러도 펼쳐지고, 다시 누르면 접힌다. 이름 버튼으로도 된다
+    await userEvent.click(within(table).getByText("백엔드 개발자 (Spring Boot)"));
+    expect(screen.getByText("잘 부탁드립니다")).toBeInTheDocument();
+    await userEvent.click(within(table).getByText("백엔드 개발자 (Spring Boot)"));
+    expect(screen.queryByText("잘 부탁드립니다")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "홍지원 지원서 펼치기" }));
+    expect(screen.getByText("이메일")).toBeInTheDocument();
+    expect(screen.getByText("me@star.com")).toBeInTheDocument();
+    expect(screen.getByText("추가 코멘트")).toBeInTheDocument();
     expect(screen.getByText("잘 부탁드립니다")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));

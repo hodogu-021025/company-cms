@@ -1,13 +1,13 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { ApiError, downloadFile } from "../../api/client";
 import {
-  APPLICATION_STATUS_COLOR,
   APPLICATION_STATUS_LABEL,
   fetchApplications,
   updateApplicationStatus,
   type ApplicationStatus,
   type CareerApplication,
 } from "../../api/careers";
+import { ChatIcon } from "../../components/intranet/ChatIcon";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
@@ -19,9 +19,15 @@ function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
 }
 
+// 접수일은 날짜와 시간을 두 줄로 보여준다
 function formatDate(iso: string): string {
   const d = new Date(iso);
-  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
 function formatBytes(bytes: number): string {
@@ -30,7 +36,7 @@ function formatBytes(bytes: number): string {
   return `${bytes}B`;
 }
 
-// 관리자 전용 채용 관리: 접수된 지원서 목록, 이력서 다운로드, 진행 상태 변경
+// 관리자 전용 채용 관리: 접수된 지원서 목록(접수일·공고·지원자·이력서·상태), 이력서 다운로드, 진행 상태 변경
 export function CareerApplicationAdminPage() {
   const [filter, setFilter] = useState<ApplicationStatus | "">("");
   const [rows, setRows] = useState<CareerApplication[] | null>(null);
@@ -95,22 +101,23 @@ export function CareerApplicationAdminPage() {
 
         {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
 
-        <section style={{ ...panelCardStyle, padding: 0, overflow: "hidden" }} aria-label="지원서 목록">
+        {/* 상태 드롭다운이 카드 밖으로 펼쳐질 수 있게 카드는 넘침을 자르지 않는다 (자르면 마지막 줄에서 스크롤이 생긴다).
+            표는 좁은 화면에서만 가로 스크롤 (responsive.css .table-scroll-mobile) */}
+        <section style={{ ...panelCardStyle, padding: 0 }} aria-label="지원서 목록">
           {rows === null ? (
             <LogoLoader size={28} style={{ padding: "28px 0" }} />
           ) : rows.length === 0 ? (
             <p style={{ margin: 0, padding: 28, textAlign: "center", fontSize: 14, color: "var(--color-text-muted)" }}>접수된 지원서가 없습니다.</p>
           ) : (
-            <div style={{ overflowX: "auto" }}>
+            <div className="table-scroll-mobile">
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                 <thead>
                   <tr style={{ color: "var(--color-text-muted)", fontSize: 12 }}>
-                    <th style={thStyle}>접수일</th>
+                    <th style={{ ...thStyle, borderTopLeftRadius: 12 }}>접수일</th>
                     <th style={thStyle}>공고</th>
                     <th style={thStyle}>지원자</th>
-                    <th style={thStyle}>연락처</th>
                     <th style={thStyle}>이력서</th>
-                    <th style={thStyle}>상태</th>
+                    <th style={{ ...thStyle, borderTopRightRadius: 12 }}>상태</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -129,38 +136,57 @@ export function CareerApplicationAdminPage() {
 
 // 한 지원서: 요약 줄과, 펼치면 보이는 하고 싶은 말
 function RowGroup({ row, busy, open, onToggle, onDownload, onStatus }: { row: CareerApplication; busy: boolean; open: boolean; onToggle: () => void; onDownload: () => void; onStatus: (status: ApplicationStatus) => void }) {
+  // 줄 어디를 눌러도 펼치고 접는다. 이력서 받기·상태 드롭다운·이름 버튼은 제 역할이 있으니 그 클릭은 빼놓는다
+  function onRowClick(e: MouseEvent<HTMLTableRowElement>) {
+    if ((e.target as HTMLElement).closest("button, a, [role=listbox]")) return;
+    onToggle();
+  }
   return (
     <>
-      <tr style={{ borderTop: "1px solid var(--color-border)" }}>
-        <td style={{ ...tdStyle, whiteSpace: "nowrap", color: "var(--color-text-muted)" }}>{formatDate(row.createdAt)}</td>
+      <tr className="career-app-row" data-open={open} onClick={onRowClick} style={{ borderTop: "1px solid var(--color-border)" }}>
+        <td style={{ ...tdStyle, whiteSpace: "nowrap", color: "var(--color-text-muted)" }}>
+          {formatDate(row.createdAt)}
+          <span style={{ display: "block", fontSize: 12 }}>{formatTime(row.createdAt)}</span>
+        </td>
         <td style={tdStyle}>
           <span style={{ fontWeight: 600 }}>{row.postingTitle}</span>
           <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{row.postingGroup}</span>
         </td>
         <td style={tdStyle}>
           <button type="button" onClick={onToggle} aria-expanded={open} aria-label={`${row.applicantName} 지원서 ${open ? "접기" : "펼치기"}`} style={{ padding: 0, border: "none", background: "transparent", color: "var(--color-text)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
-            {row.applicantName} {open ? "▴" : "▾"}
+            {row.applicantName}
           </button>
-          <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{row.applicantEmail}</span>
+          {/* 이름 아래에 연락처. 이메일은 펼친 내용에서 보여준다 */}
+          <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{row.applicantPhone}</span>
         </td>
-        <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{row.applicantPhone}</td>
         <td style={tdStyle}>
-          <button type="button" onClick={onDownload} disabled={busy} aria-label={`이력서 받기: ${row.originalFilename}`} style={linkButtonStyle}>
-            📎 {row.originalFilename}
+          {/* 첨부 아이콘은 이모티콘 대신 채팅과 같은 클립 그림(image/attach_icon.png) */}
+          <button type="button" onClick={onDownload} disabled={busy} aria-label={`이력서 받기: ${row.originalFilename}`} style={{ ...linkButtonStyle, display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <ChatIcon name="attach" size={13} />
+            {row.originalFilename}
           </button>
           <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{formatBytes(row.fileSize)}</span>
         </td>
         <td style={tdStyle}>
           <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s] }))} />
-          <span style={{ display: "block", marginTop: 4, fontSize: 12, fontWeight: 600, color: APPLICATION_STATUS_COLOR[row.status] }}>{APPLICATION_STATUS_LABEL[row.status]}</span>
         </td>
       </tr>
       {open && (
-        <tr>
-          <td colSpan={6} style={{ ...tdStyle, paddingTop: 0, backgroundColor: "var(--color-bg)" }}>
-            <div style={{ padding: "10px 12px", borderRadius: 8, fontSize: 13, lineHeight: 1.6, color: "var(--color-text)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
-              {row.message ? row.message : <span style={{ color: "var(--color-text-muted)" }}>남긴 말이 없습니다.</span>}
-            </div>
+        <tr className="career-app-detail">
+          <td colSpan={5} style={{ ...tdStyle, paddingTop: 0, paddingBottom: 14 }}>
+            {/* 펼친 내용: 이메일과 추가 코멘트를 카드 안에 항목별로. 넓으면 두 칸, 좁으면 한 줄씩 */}
+            <dl style={{ margin: 0, padding: "14px 16px", borderRadius: 10, border: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px 24px", fontSize: 13, lineHeight: 1.6 }}>
+              <div>
+                <dt style={detailLabelStyle}>이메일</dt>
+                <dd style={{ ...detailValueStyle, wordBreak: "break-all" }}>{row.applicantEmail}</dd>
+              </div>
+              <div style={{ gridColumn: "1 / -1" }}>
+                <dt style={detailLabelStyle}>추가 코멘트</dt>
+                <dd style={{ ...detailValueStyle, whiteSpace: "pre-wrap", wordBreak: "break-word", padding: "10px 12px", borderRadius: 8, backgroundColor: "var(--color-surface)", border: "1px solid var(--color-border)" }}>
+                  {row.message ? row.message : <span style={{ color: "var(--color-text-muted)" }}>남긴 말이 없습니다.</span>}
+                </dd>
+              </div>
+            </dl>
           </td>
         </tr>
       )}
@@ -170,4 +196,7 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus }: { row: Ca
 
 const thStyle: CSSProperties = { textAlign: "left", fontWeight: 600, padding: "10px 14px", whiteSpace: "nowrap", backgroundColor: "var(--color-button-bg)" };
 const tdStyle: CSSProperties = { padding: "10px 14px", color: "var(--color-text)", verticalAlign: "top" };
+// 펼친 카드의 항목 이름(작은 회색 대문자 느낌)과 값
+const detailLabelStyle: CSSProperties = { margin: "0 0 4px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-muted)" };
+const detailValueStyle: CSSProperties = { margin: 0, color: "var(--color-text)" };
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", color: "var(--color-primary)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textAlign: "left" };

@@ -8,6 +8,7 @@ import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../ap
 import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
+import { ChatIcon } from "../components/intranet/ChatIcon";
 import { formatBytes, formatDate } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { PostTagBadge } from "../components/PostTagBadge";
@@ -132,7 +133,7 @@ export function PostDetailPage() {
           {post.status === "DRAFT" && <> · 임시저장</>}
         </div>
         <h1 style={{ margin: "0 0 12px" }}>
-          {post.pinned ? "📌 " : ""}
+          {post.pinned && <ChatIcon name="pin" size={20} label="고정" style={{ verticalAlign: "-3px", marginRight: 6 }} />}
           <PostTagBadge tag={post.tag} size={18} /> {post.title}
         </h1>
         <div

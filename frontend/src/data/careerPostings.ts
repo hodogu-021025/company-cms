@@ -12,13 +12,12 @@ export interface CareerPosting {
   employmentType: EmploymentType;
   // "신입", "경력 3년 이상" 같은 문구
   experience: string;
+  // "서울 강남" 또는 "서울 강남 | 주 2회 재택" 처럼 장소 뒤에 비고를 세로선으로 잇는다
   location: string;
   // 게시일 YYYY-MM-DD. 목록의 접수 기간(게시일 ~ 마감일)에 쓴다
   postedOn: string;
   // YYYY-MM-DD. null 이면 상시 채용
   deadline: string | null;
-  // 목록 카드와 상세 맨 위에 보이는 한 줄 소개
-  summary: string;
   responsibilities: string[];
   requirements: string[];
   preferred: string[];
@@ -32,10 +31,9 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     team: "플랫폼개발팀",
     employmentType: "정규직",
     experience: "경력 3년 이상",
-    location: "서울 강남 (주 2회 재택)",
+    location: "서울 강남 | 주 2회 재택",
     postedOn: "2026-09-01",
     deadline: null,
-    summary: "고객사 데이터를 받아 분석·리포트로 돌려주는 STAR 의 API 서버를 설계하고 운영합니다.",
     responsibilities: [
       "Spring Boot 기반 데이터 수집·질의 API 와 구독·결제·권한 서비스 설계·개발·운영",
       "MySQL 스키마 설계와 Flyway 마이그레이션, 대량 조회 쿼리 튜닝",
@@ -61,10 +59,9 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     team: "플랫폼개발팀",
     employmentType: "정규직",
     experience: "경력 2년 이상",
-    location: "서울 강남 (주 2회 재택)",
+    location: "서울 강남 | 주 2회 재택",
     postedOn: "2026-09-08",
     deadline: "2026-10-31",
-    summary: "고객이 데이터에게 질문하고 답을 받는 대시보드와 리포트 화면을 React 와 TypeScript 로 만듭니다.",
     responsibilities: [
       "React 19 + TypeScript + Vite 기반 대시보드·자연어 질의응답·리포트 화면 개발",
       "실시간으로 갱신되는 차트와 이상치 알림 UI, 다크 모드·반응형 공통 컴포넌트 설계",
@@ -92,7 +89,6 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     location: "서울 강남",
     postedOn: "2026-09-15",
     deadline: "2026-10-15",
-    summary: "고객사의 DB·스프레드시트·SaaS 데이터를 STAR 로 안전하게 가져오는 파이프라인을 배우고 만듭니다.",
     responsibilities: [
       "데이터 소스 연결(DB·스프레드시트·SaaS API) 커넥터 개발 보조",
       "수집 파이프라인 모니터링과 데이터 품질 점검, 이상치 감지 규칙 검증",
@@ -115,7 +111,6 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     location: "서울 강남",
     postedOn: "2026-09-03",
     deadline: null,
-    summary: "1,200여 고객사가 매일 쓰는 STAR 가 멈추지 않도록 운영 지표를 관리하고, 문제가 생기면 먼저 해결합니다.",
     responsibilities: [
       "가동률·응답 속도·리포트 발송 성공률 등 운영 지표 관리와 SLA(99.9%) 준수",
       "장애·지연 대응 절차 운영과 고객사 공지, 사후 리포트 작성",
@@ -139,7 +134,6 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     location: "서울 강남",
     postedOn: "2026-09-10",
     deadline: "2026-11-15",
-    summary: "STAR 를 도입한 고객사의 문의에 가장 먼저 답하고, 반복되는 문의를 줄이는 방법을 찾습니다.",
     responsibilities: [
       "문의 게시판·이메일·전화로 오는 데이터 연결·리포트·요금제 문의 응대",
       "FAQ 와 STAR ChatBot 답변 규칙 관리",
@@ -159,10 +153,9 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     team: "사업개발팀",
     employmentType: "정규직",
     experience: "경력 3년 이상",
-    location: "서울 강남 (외근 있음)",
+    location: "서울 강남 | 외근 있음",
     postedOn: "2026-09-05",
     deadline: null,
-    summary: "데이터 분석에 시간을 쓰는 기업을 찾아 STAR 를 제안하고, 도입부터 확장(PRO·SUPER 플랜)까지 이끕니다.",
     responsibilities: [
       "기업 고객 발굴과 데모·제안서 작성, 도입 효과(업무 시간 절감) 산정",
       "PRO·SUPER 플랜 견적·계약 협의와 갱신·확장 관리",
@@ -186,7 +179,6 @@ export const CAREER_POSTINGS: CareerPosting[] = [
     location: "서울 강남",
     postedOn: "2026-09-12",
     deadline: "2026-10-20",
-    summary: "데이터 도구·클라우드 파트너와 제휴를 맺고, 데이터 업무에 지친 팀에게 STAR 가 닿는 캠페인을 만듭니다.",
     responsibilities: [
       "클라우드·데이터 도구·SaaS 마켓플레이스 파트너 제휴 발굴과 협약 관리",
       "온라인 캠페인·웨비나 기획·집행·성과 분석",

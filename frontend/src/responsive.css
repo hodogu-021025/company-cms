@@ -35,3 +35,11 @@
     display: revert !important;
   }
 }
+
+/* 넓은 표(채용 관리 등): 좁은 화면에서만 가로로 스크롤한다. 넓은 화면에서는 넘침을 두어
+   표 안의 드롭다운이 카드 밖으로 자연스럽게 펼쳐진다 (overflow-x: auto 는 세로 스크롤도 만든다) */
+@media (max-width: 767px) {
+  .table-scroll-mobile {
+    overflow-x: auto;
+  }
+}

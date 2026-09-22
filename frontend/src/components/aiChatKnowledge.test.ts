@@ -76,7 +76,28 @@ describe("matchTopic", () => {
   });
 
   it("모르는 질문은 null", () => {
-    expect(matchTopic("점심 메뉴 추천해줘", anonymous)).toBeNull();
+    expect(matchTopic("원심분리기가 뭐야?", anonymous)).toBeNull();
+  });
+
+  it("실제로 쌓였던 미응답 질문들에 준비된 주제가 있다", () => {
+    const cases: [string, Topic][] = [
+      ["너가 답할 수 있는 질문이 도대체 뭐야?", "help"],
+      ["저녁 메뉴 추천해줘", "offTopic"],
+      ["원심분리기 영어로 번역해줘", "offTopic"],
+      ["왜 만족도 2%로는 부족해?", "stats"],
+      ["너 바보야?", "banter"],
+      ["너 과학은 못하는구나", "banter"],
+      ["돈줘", "banter"],
+      ["나가라는데", "banter"],
+      ["너는 누가 만들어준거야?", "identity"],
+      ["니 뭔데", "identity"],
+      ["오늘 몇일이야", "today"],
+      ["오늘 날씨 어때?", "weather"],
+    ];
+    for (const [question, topic] of cases) expect(matchTopic(question, anonymous), question).toBe(topic);
+    // 사이트 관련 질문은 새 규칙에 빼앗기지 않는다
+    expect(matchTopic("요금제 추천해줘", anonymous)).toBe("pricing");
+    expect(matchTopic("이 사이트는 뭘로 만든 거야?", anonymous)).toBe("tech");
   });
 
   it("직전 주제가 있으면 이어지는 질문을 그 주제 안에서 찾는다", () => {
@@ -106,7 +127,7 @@ describe("findReply", () => {
   beforeEach(() => vi.mocked(apiJson).mockReset());
 
   it("모르는 질문은 unanswered 로 표시한다", async () => {
-    const reply = await findReply("점심 메뉴 추천해줘", anonymous);
+    const reply = await findReply("원심분리기가 뭐야?", anonymous);
     expect(reply.unanswered).toBe(true);
     expect(reply.topic).toBeUndefined();
   });

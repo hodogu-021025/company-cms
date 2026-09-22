@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 // 첨부파일을 S3 호환 오브젝트 스토리지(Oracle Cloud Object Storage)에 저장한다. file.storage=s3 일 때만 켜진다.
@@ -105,6 +107,30 @@ public class S3FileStorageService implements FileStorageService {
     @Override
     public void delete(String storedUrl) {
         s3.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(keyOf(storedUrl)).build());
+    }
+
+    // 로컬 디스크의 파일을 같은 이름의 키로 올린다. 이미 있으면 건너뛰고 false. (UploadsToS3Migration 이 쓴다)
+    public boolean uploadIfAbsent(Path file) throws IOException {
+        String key = file.getFileName().toString();
+        // 존재 확인은 HEAD 가 아니라 첫 바이트만 받는 GET 으로 한다. OCI 의 S3 호환 API 는 HEAD 를 403 으로 거절하는 경우가 있고,
+        // GET 은 load() 와 같은 경로라 권한이 확실하다.
+        try (ResponseInputStream<GetObjectResponse> probe =
+                     s3.getObject(GetObjectRequest.builder().bucket(bucket).key(key).range("bytes=0-0").build())) {
+            probe.abort();
+            return false;
+        } catch (NoSuchKeyException e) {
+            // 없으니 올린다
+        }
+        String contentType = Files.probeContentType(file);
+        s3.putObject(
+                PutObjectRequest.builder()
+                        .bucket(bucket)
+                        .key(key)
+                        .contentType(contentType == null ? "application/octet-stream" : contentType)
+                        .contentLength(Files.size(file))
+                        .build(),
+                RequestBody.fromFile(file));
+        return true;
     }
 
     private static String keyOf(String storedUrl) {

@@ -6,6 +6,7 @@ import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRan
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import { stackFits, stackTopFor, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
+import { EmptyStateCard } from "../EmptyStateCard";
 import { LogoLoader } from "../LogoLoader";
 import { NotificationCard } from "./NotificationCard";
 import { WorkStatusCard } from "./WorkStatusCard";
@@ -109,15 +110,23 @@ export function TodayScheduleCard() {
     <WorkStatusCard />
     <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
-        <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 할 일</strong>
-        {todayHoliday && <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>{todayHoliday}</span>}
-        <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>{label}</span>
+      {/* 머리: 왼쪽에 제목과 그 아래 오늘 날짜(공휴일이면 이름도), 오른쪽에 일정표 링크 */}
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+        <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 할 일</strong>
+          <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
+            {label}
+            {todayHoliday && <span style={{ marginLeft: 6, fontWeight: 700, color: "var(--color-danger)" }}>{todayHoliday}</span>}
+          </span>
+        </span>
+        <Link to="/intranet/schedule" style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
+          일정표 열기 ›
+        </Link>
       </div>
 
       {error && <p style={emptyStyle}>일정을 불러오지 못했습니다.</p>}
       {!error && schedules === null && <LogoLoader size={20} label="일정 불러오는 중" style={{ padding: "6px 0" }} />}
-      {!error && schedules !== null && items.length === 0 && <p style={emptyStyle}>오늘 등록된 일정이 없습니다.</p>}
+      {!error && schedules !== null && items.length === 0 && <EmptyStateCard compact>오늘 등록된 일정이 없습니다.</EmptyStateCard>}
 
       {items.length > 0 && (
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -169,10 +178,6 @@ export function TodayScheduleCard() {
           })}
         </ul>
       )}
-
-      <Link to="/intranet/schedule" style={{ display: "inline-block", marginTop: 12, fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
-        일정표 열기 ›
-      </Link>
     </aside>
     </div>
   );

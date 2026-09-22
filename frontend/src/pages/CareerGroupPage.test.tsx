@@ -36,9 +36,6 @@ describe("CareerGroupPage", () => {
     expect(within(cards[0]).getByText("정규")).toBeInTheDocument();
     expect(within(cards[0]).getByText("2026.09.01 ~ 상시")).toBeInTheDocument();
     expect(within(cards[0]).queryByText("정규직")).toBeNull();
-    // 오른쪽 장식: STAR 아래 직군 이름 대문자
-    expect(within(cards[0]).getByText("STAR")).toBeInTheDocument();
-    expect(within(cards[0]).getByText("DEVELOP")).toBeInTheDocument();
     expect(screen.queryByText(/공고가 없습니다/)).toBeNull();
     expect(screen.getByRole("link", { name: "‹ 채용공고" })).toHaveAttribute("href", "/careers");
     // 지원은 공고 상세 안에서 하므로 목록에는 지원 링크가 없다
@@ -65,7 +62,8 @@ describe("CareerPostingPage", () => {
     renderAt("/careers/develop/backend-engineer");
     expect(screen.getByRole("heading", { name: "백엔드 개발자 (Spring Boot)" })).toBeInTheDocument();
     expect(screen.getByText("플랫폼개발팀")).toBeInTheDocument();
-    expect(screen.getByText("경력 3년 이상")).toBeInTheDocument();
+    // 경력 줄에 고용 형태를 함께 "정규직 | 경력 3년 이상" 꼴로
+    expect(screen.getByText("정규직 | 경력 3년 이상")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "주요 업무" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "자격 요건" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "우대 사항" })).toBeInTheDocument();

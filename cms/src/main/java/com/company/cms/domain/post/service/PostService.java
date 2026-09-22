@@ -41,7 +41,8 @@ public class PostService {
     private static final int MAX_PAGE_SIZE = 50;
     private static final int PINNED_LIMIT = 5;
     // 목록의 N 표시: 게시된 지 이 기간 안이고 아직 열어 보지 않은 글
-    private static final java.time.Duration NEW_WINDOW = java.time.Duration.ofDays(7);
+    // 목록의 N 표시는 게시 후 이 기간 안의 안 읽은 글에만 붙는다. 지나면 안 읽었어도 사라진다
+    static final java.time.Duration NEW_WINDOW = java.time.Duration.ofDays(3);
 
     // 공지사항 카테고리(프론트 api/notices.ts 의 NOTICE_CATEGORY_SLUG 와 같은 값)
     public static final String NOTICE_CATEGORY_SLUG = "notice";
@@ -119,7 +120,7 @@ public class PostService {
         return post;
     }
 
-    // 로그인한 사용자에게는 "최근에 게시됐고 아직 열어 보지 않은 글"에 unread 를 켠다. 읽음 기록은 SQL 한 번으로 모아 본다.
+    // 로그인한 사용자에게는 "게시된 지 3일(NEW_WINDOW) 안이고 아직 열어 보지 않은 글"에 unread 를 켠다. 읽음 기록은 SQL 한 번으로 모아 본다.
     private List<PostSummary> markUnread(List<PostSummary> posts, Long viewerId) {
         if (viewerId == null || posts.isEmpty()) return posts;
         LocalDateTime since = LocalDateTime.now().minus(NEW_WINDOW);

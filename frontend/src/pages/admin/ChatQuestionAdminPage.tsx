@@ -12,6 +12,7 @@ import {
   type UnansweredQuestionSummary,
 } from "../../api/chat";
 import { ApiError } from "../../api/client";
+import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 
@@ -144,7 +145,7 @@ export function ChatQuestionAdminPage() {
                 {questions.length > 0 && ` 현재 ${questions.length}종류 · ${totalQuestions}건.`}
               </p>
               {questions.length === 0 ? (
-                <p style={{ fontSize: 14, color: "var(--color-text-muted)" }}>아직 답하지 못한 질문이 없습니다.</p>
+                <EmptyStateCard>아직 답하지 못한 질문이 없습니다.</EmptyStateCard>
               ) : (
                 <div style={tableWrap}>
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -195,9 +196,9 @@ export function ChatQuestionAdminPage() {
                   + 규칙 추가
                 </button>
               </div>
-              <p style={sectionHelp}>질문에 키워드 중 하나라도 들어 있으면 이 답변으로 응답합니다. 요금제·기능처럼 코드에 내장된 답변보다 먼저 검사됩니다.</p>
+              <p style={sectionHelp}>질문에 키워드 중 하나라도 들어 있으면 이 답변으로 응답합니다.</p>
               {rules.length === 0 ? (
-                <p style={{ fontSize: 14, color: "var(--color-text-muted)" }}>등록된 규칙이 없습니다.</p>
+                <EmptyStateCard>등록된 규칙이 없습니다.</EmptyStateCard>
               ) : (
                 <div style={tableWrap}>
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
