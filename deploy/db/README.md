@@ -34,8 +34,9 @@ bash deploy/scripts/migrate-db.sh 10.0.0.236      # Aiven 덤프 → 가져오�
 
 ## 3. 그 뒤
 
-- **개발 PC**: `powershell -File deploy/scripts/db-tunnel.ps1 -DbIp 10.0.0.236` 을 켜 두고, `application-local.yml` 의 url 을
-  `jdbc:mysql://localhost:3307/company_cms?characterEncoding=UTF-8&serverTimezone=Asia/Seoul`, username `cms_app`, password 는 DB VM 의 `MYSQL_PASSWORD` 로 바꾼다.
+- **개발 PC**: `deploy/scripts/db-tunnel.ps1` 이 로그온 시 자동으로 켜져(예약 작업 `company-cms-db-tunnel`) localhost:3307 을 DB VM 3306 에 잇는다.
+  `application-local.yml` 은 url `jdbc:mysql://localhost:3307/company_cms?characterEncoding=UTF-8&serverTimezone=Asia/Seoul`, username `cms_app`, password 는 DB VM 의 `MYSQL_PASSWORD`.
+  다른 PC 를 새로 쓰면 같은 예약 작업을 등록한다 (db-tunnel.ps1 머리 주석의 schtasks 명령).
 - **백업**: DB VM 이 매일 04:10 `backup.sh` 로 덤프해 버킷 `db-backups/` 에 올린다 (버킷 30일, 로컬 7일). 복구는 backup.sh 머리 주석.
 - **Aiven 삭제**: 며칠 지켜본 뒤 Aiven 콘솔에서 서비스 삭제 (무료 플랜이라 비용은 없지만 옛 비밀번호가 남아 있지 않게).
 - **DB VM 에 직접 들어가기**: `ssh -i ~/.ssh/company-cms-oracle -o ProxyCommand="ssh -i ~/.ssh/company-cms-oracle -W %h:%p ubuntu@168.138.43.184" ubuntu@10.0.0.236`
