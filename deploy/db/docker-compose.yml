@@ -1,0 +1,32 @@
+# DB 전용 VM(Oracle Cloud, 웹 VM 과 같은 서브넷)용 compose. deploy/scripts/setup-db-vm.sh 가 이 폴더를 ~/company-cms-db/ 로 올린다.
+#   - MySQL 8.4 (Aiven 과 같은 메이저 버전). 데이터는 mysql_data 볼륨에 남는다 — 컨테이너를 지워도 데이터는 그대로.
+#   - 사설망(10.0.0.0/24)의 웹 VM 백엔드만 붙는다. 공인 IP 가 없는 VM 이라 인터넷에는 열리지 않는다.
+#   - 설정은 my.cnf (1GB VM 에 맞춘 작은 버퍼, utf8mb4, ngram 전문검색).
+
+name: company-cms-db
+
+services:
+  mysql:
+    image: mysql:8.4
+    # .env 에 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD (deploy/db/.env.example 참고)
+    env_file: .env
+    environment:
+      MYSQL_DATABASE: company_cms
+      MYSQL_USER: cms_app
+      # 웹 VM(10.0.0.x)에서만 접속. '%' 로 두면 사설망 밖에서도 붙을 수 있으니 서브넷으로 묶는다
+      MYSQL_ROOT_HOST: "10.0.0.%"
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./my.cnf:/etc/mysql/conf.d/company-cms.cnf:ro
+      - mysql_data:/var/lib/mysql
+      - ./backups:/backups
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  mysql_data:
