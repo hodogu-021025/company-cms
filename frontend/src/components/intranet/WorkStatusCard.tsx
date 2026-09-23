@@ -52,20 +52,23 @@ export function WorkStatusCard() {
 
   return (
     <aside className="today-card" aria-label="오늘 근무">
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
         <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 근무</strong>
-        <Link to={ATTENDANCE_PATH} style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
+        <Link to={ATTENDANCE_PATH} style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
           근태 ›
         </Link>
       </div>
-      {today !== null ? (
-        // 새 응답마다 서버 시각에서 다시 센다
-        <WorkStatus key={today.now} today={today} />
-      ) : error ? (
-        <p style={mutedStyle}>근무 상태를 불러오지 못했습니다.</p>
-      ) : (
-        <LogoLoader size={20} label="근무 상태 불러오는 중" style={{ padding: "6px 0" }} />
-      )}
+      {/* 본문은 알림·오늘 할 일 카드의 빈 상태 상자와 같은 판(테두리·배경) 안에 둔다 */}
+      <div style={bodyPanelStyle}>
+        {today !== null ? (
+          // 새 응답마다 서버 시각에서 다시 센다
+          <WorkStatus key={today.now} today={today} />
+        ) : error ? (
+          <p style={mutedStyle}>근무 상태를 불러오지 못했습니다.</p>
+        ) : (
+          <LogoLoader size={20} label="근무 상태 불러오는 중" style={{ padding: "6px 0" }} />
+        )}
+      </div>
     </aside>
   );
 }
@@ -142,3 +145,5 @@ function WorkStatus({ today }: { today: TodayAttendance }) {
 }
 
 const mutedStyle = { margin: 0, fontSize: 13, color: "var(--color-text-muted)" } as const;
+// EmptyStateCard(compact) 와 같은 판: 다른 카드들의 본문 상자와 크기·색이 맞는다
+const bodyPanelStyle = { padding: 14, minHeight: 84, display: "flex", alignItems: "center", backgroundColor: "var(--color-bg)", border: "1px solid var(--color-border)", borderRadius: 12 } as const;

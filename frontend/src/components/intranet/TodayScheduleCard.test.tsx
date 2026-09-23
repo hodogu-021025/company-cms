@@ -62,7 +62,7 @@ describe("TodayScheduleCard", () => {
     expect(screen.queryByText("나")).toBeNull();
     const today = toDateKey(new Date());
     expect(api.fetchSchedules).toHaveBeenCalledWith(today, today);
-    expect(screen.getByRole("link", { name: "일정표 열기 ›" })).toHaveAttribute("href", "/intranet/schedule");
+    expect(screen.getByRole("link", { name: "일정표 ›" })).toHaveAttribute("href", "/intranet/schedule");
   });
 
   it("팀장·관리자에게 결정할 휴가 신청이 있으면 오늘 할 일 위의 알림 카드에 뜬다", async () => {

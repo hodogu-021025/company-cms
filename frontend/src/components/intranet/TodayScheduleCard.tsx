@@ -110,17 +110,14 @@ export function TodayScheduleCard() {
     <WorkStatusCard />
     <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
-      {/* 머리: 왼쪽에 제목과 그 아래 오늘 날짜(공휴일이면 이름도), 오른쪽에 일정표 링크 */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
-        <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <strong style={{ fontSize: 15, color: "var(--color-text)" }}>오늘 할 일</strong>
-          <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>
-            {label}
-            {todayHoliday && <span style={{ marginLeft: 6, fontWeight: 700, color: "var(--color-danger)" }}>{todayHoliday}</span>}
-          </span>
-        </span>
+      {/* 머리: 오늘 날짜가 곧 제목 (공휴일이면 이름도), 오른쪽에 일정표 링크. 카드 이름은 aria-label 로만 남긴다 */}
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
+        <strong style={{ fontSize: 15, color: "var(--color-text)" }}>
+          {label}
+          {todayHoliday && <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>{todayHoliday}</span>}
+        </strong>
         <Link to="/intranet/schedule" style={{ flexShrink: 0, fontSize: 12, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
-          일정표 열기 ›
+          일정표 ›
         </Link>
       </div>
 
