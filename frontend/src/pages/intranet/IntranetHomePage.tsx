@@ -7,6 +7,7 @@ import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
 import { NewBadge, PostTagBadge } from "../../components/PostTagBadge";
 import { displayAuthor } from "../../data/postTags";
+import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { panelCardStyle } from "../../styles/shared";
@@ -215,9 +216,10 @@ function WeekSchedule() {
           </ul>
         </div>
       ) : (
-        <p style={{ ...emptyStyle, marginTop: 12 }}>
+        // 왼쪽 카드들(알림·오늘 할 일)의 빈 상태와 같은 상자
+        <EmptyStateCard compact style={{ marginTop: 12 }}>
           {schedules.length === 0 ? "이번 주에 등록된 일정이 없습니다." : selectedKey === todayKey ? "오늘은 등록된 일정이 없습니다." : `${selectedLabel}에는 등록된 일정이 없습니다.`}
-        </p>
+        </EmptyStateCard>
       ))}
     </div>
   );
