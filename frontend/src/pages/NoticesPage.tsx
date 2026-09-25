@@ -12,6 +12,7 @@ import { usePageParam } from "../lib/paging";
 import { NewBadge, PostTagBadge, TeamBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
+import { EmptyStateCard } from "../components/EmptyStateCard";
 // 공지 탭. 전체가 기본이고 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다. URL 의 ?tab= 에 남는다.
 // 공지 범위 탭 (직원·관리자에게만). 전체 공지는 모두에게, 팀 공지는 본인 부서(관리자는 모든 부서) 것만. URL 의 ?scope= 에 남는다
 const SCOPE_TABS: { key: NoticeScope; label: string }[] = [
@@ -167,7 +168,7 @@ export function NoticesPage() {
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
         {posts === null && !error && <LogoLoader />}
 
-        {posts !== null && (
+        {posts !== null && posts.length > 0 && (
           <ul style={{ listStyle: "none", padding: 0 }}>
             {posts.map((post) => (
               <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
@@ -189,9 +190,10 @@ export function NoticesPage() {
                 </div>
               </li>
             ))}
-            {posts.length === 0 && <li>{scope === "team" ? "우리 팀 공지가 없습니다." : "등록된 공지사항이 없습니다."}</li>}
           </ul>
         )}
+        {/* 빈 목록은 다른 화면과 같은 빈 상태 카드 */}
+        {posts !== null && posts.length === 0 && <EmptyStateCard>{scope === "team" ? "우리 팀 공지가 없습니다." : "등록된 공지사항이 없습니다."}</EmptyStateCard>}
         {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
       </div>
     </div>

@@ -10,6 +10,7 @@ import { hoverLinkCardStyle } from "../styles/shared";
 import { PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
+import { EmptyStateCard } from "../components/EmptyStateCard";
 const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
@@ -55,17 +56,7 @@ export function MyPostsPage() {
         {posts === null && !error && <LogoLoader />}
 
         {posts !== null && posts.length === 0 && (
-          <div
-            style={{
-              padding: "64px 0",
-              textAlign: "center",
-              color: "var(--color-text-muted)",
-              border: "1px dashed var(--color-border)",
-              borderRadius: 12,
-            }}
-          >
-            작성한 글이 없습니다.
-          </div>
+          <EmptyStateCard>작성한 글이 없습니다.</EmptyStateCard>
         )}
 
         {posts !== null && posts.length > 0 && (

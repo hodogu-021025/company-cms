@@ -11,6 +11,7 @@ import { PostTagBadge } from "../components/PostTagBadge";
 import { POST_TAGS, displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
+import { EmptyStateCard } from "../components/EmptyStateCard";
 const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
@@ -146,17 +147,7 @@ export function PostListPage() {
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 
         {!loading && !error && posts.length === 0 && (
-          <div
-            style={{
-              padding: "64px 0",
-              textAlign: "center",
-              color: "var(--color-text-muted)",
-              border: "1px dashed var(--color-border)",
-              borderRadius: 12,
-            }}
-          >
-            등록된 게시글이 없습니다.
-          </div>
+          <EmptyStateCard>등록된 게시글이 없습니다.</EmptyStateCard>
         )}
 
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>

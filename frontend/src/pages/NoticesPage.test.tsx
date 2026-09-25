@@ -205,3 +205,24 @@ describe("NoticesPage 공지 범위", () => {
     expect(within(tabs).getByRole("tab", { name: "팀 공지" })).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("NoticesPage 빈 목록", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchNoticePage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+  });
+
+  it("팀 공지가 없으면 다른 화면과 같은 빈 상태 카드로 알린다", async () => {
+    auth.user = { userId: 7, roles: ["ROLE_EMPLOYEE"] };
+    render(
+      <MemoryRouter initialEntries={["/intranet/notices?scope=team"]}>
+        <NoticesPage />
+      </MemoryRouter>,
+    );
+    const empty = await screen.findByRole("status");
+    expect(empty).toHaveTextContent("우리 팀 공지가 없습니다.");
+    expect(screen.queryByRole("list")).toBeNull();
+  });
+});
