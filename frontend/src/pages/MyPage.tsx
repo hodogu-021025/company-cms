@@ -5,7 +5,8 @@ import { ApiError, apiJson } from "../api/client";
 import { isAdmin, isEmployee, isMember, type CurrentUser } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
-import { inputStyle as sharedInputStyle, panelCardStyle } from "../styles/shared";
+import { inputStyle as sharedInputStyle, panelCardStyle, verifyButtonStyle } from "../styles/shared";
+import { formatCountdown, useEmailVerification } from "../auth/useEmailVerification";
 import { LogoLoader } from "../components/LogoLoader";
 import { PasswordInput } from "../components/PasswordInput";
 
@@ -111,9 +112,13 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  // 이메일을 다른 주소로 바꾸면 가입 때와 같은 인증(코드 발송 → 확인)을 거쳐 토큰을 함께 보낸다. 그대로면 인증이 없다
+  const verification = useEmailVerification(form.email);
+  const emailChanged = form.email.trim().toLowerCase() !== user.email.toLowerCase();
 
   function startEditing() {
     setForm({ fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber ?? "" });
+    verification.reset();
     setError(null);
     setSaved(false);
     setEditing(true);
@@ -121,10 +126,14 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (emailChanged && !verification.emailVerified) {
+      setError("이메일 인증을 완료해주세요.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await apiJson<void>("/users/me", { method: "PUT", body: JSON.stringify(form) });
+      await apiJson<void>("/users/me", { method: "PUT", body: JSON.stringify({ ...form, emailVerificationToken: emailChanged ? verification.verifiedToken : null }) });
       await onSaved();
       setEditing(false);
       setSaved(true);
@@ -219,8 +228,81 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
           <span style={{ color: "var(--color-text-muted)" }}>아이디</span>
           <span style={{ color: "var(--color-text-muted)" }}>{user.username} (변경 불가)</span>
 
-          <label htmlFor="profile-email" style={{ color: "var(--color-text-muted)" }}>이메일</label>
-          <input id="profile-email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required maxLength={100} style={inputStyle} />
+          <label htmlFor="profile-email" style={{ color: "var(--color-text-muted)", alignSelf: "start", paddingTop: 10 }}>이메일</label>
+          <div>
+            {/* 다른 주소로 바꾸면 칸 옆에 인증코드 발송 버튼이 생기고(회원가입과 같은 흐름), 인증이 끝나면 버튼 자리에 확인 표시 */}
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                id="profile-email"
+                type="email"
+                value={form.email}
+                onChange={(e) => {
+                  setForm({ ...form, email: e.target.value });
+                  verification.onEmailChange(e.target.value);
+                }}
+                required
+                maxLength={100}
+                style={{ ...inputStyle, flex: 1, minWidth: 0 }}
+              />
+              {emailChanged &&
+                (verification.emailVerified ? (
+                  <span role="status" aria-label="이메일 인증 완료" style={{ ...verifyButtonStyle, backgroundColor: "transparent", color: "var(--color-success)", border: "1px solid currentColor", cursor: "default" }}>
+                    인증 완료
+                  </span>
+                ) : (
+                  <button type="button" onClick={() => void verification.sendCode()} disabled={!verification.canSend} style={{ ...verifyButtonStyle, opacity: verification.canSend ? 1 : 0.5 }}>
+                    {verification.sendingCode ? <LogoLoader inline label="발송 중" /> : verification.codeSent ? (verification.resendSecondsLeft > 0 ? `재발송 ${verification.resendSecondsLeft}초` : "재발송") : "인증코드 발송"}
+                  </button>
+                ))}
+            </div>
+            {emailChanged && !verification.codeSent && !verification.emailVerified && (
+              <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-text-muted)" }}>바뀐 이메일은 인증을 거쳐야 저장됩니다.</p>
+            )}
+            {emailChanged && verification.emailNotice && !verification.emailVerified && (
+              <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-text-muted)", whiteSpace: "pre-line" }}>{verification.emailNotice}</p>
+            )}
+            {emailChanged && verification.codeSent && !verification.emailVerified && (
+              <div style={{ marginTop: 8 }}>
+                <label htmlFor="profile-emailCode" style={{ display: "block", marginBottom: 4, fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)" }}>
+                  인증코드{" "}
+                  {verification.codeExpired ? (
+                    <span style={{ color: "var(--color-danger)", fontWeight: 400 }}>· 만료됨, 다시 발송해주세요</span>
+                  ) : (
+                    <span style={{ fontWeight: 400 }}>· 남은 시간 {formatCountdown(verification.codeSecondsLeft)}</span>
+                  )}
+                </label>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <input
+                    id="profile-emailCode"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={verification.code}
+                    onChange={(e) => verification.setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    onKeyDown={(e) => {
+                      // 코드 칸에서 Enter 는 저장이 아니라 코드 확인
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void verification.verifyCode();
+                      }
+                    }}
+                    placeholder="6자리 숫자"
+                    maxLength={6}
+                    disabled={verification.codeExpired}
+                    style={{ ...inputStyle, flex: 1, minWidth: 0, letterSpacing: 4 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void verification.verifyCode()}
+                    disabled={verification.code.length !== 6 || verification.verifying || verification.codeExpired}
+                    style={{ ...verifyButtonStyle, opacity: verification.code.length !== 6 || verification.verifying || verification.codeExpired ? 0.5 : 1 }}
+                  >
+                    {verification.verifying ? <LogoLoader inline label="확인 중" /> : "확인"}
+                  </button>
+                </div>
+              </div>
+            )}
+            {emailChanged && verification.emailError && <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-danger)" }}>{verification.emailError}</p>}
+          </div>
 
           <label htmlFor="profile-phone" style={{ color: "var(--color-text-muted)" }}>연락처</label>
           <input id="profile-phone" type="tel" value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} required maxLength={20} placeholder="010-0000-0000" style={inputStyle} />

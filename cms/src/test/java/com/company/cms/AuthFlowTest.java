@@ -4,6 +4,7 @@ import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserRole;
+import com.company.cms.domain.user.mail.LoggingVerificationMailer;
 import com.company.cms.domain.user.repository.RoleRepository;
 import com.company.cms.domain.user.repository.UserRepository;
 import com.company.cms.domain.user.repository.UserRoleRepository;
@@ -61,6 +62,9 @@ class AuthFlowTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private LoggingVerificationMailer verificationMailer;
 
     private Long userId;
 
@@ -316,13 +320,34 @@ class AuthFlowTest {
     @Test
     void 내_정보를_수정하면_me_응답에_반영된다() throws Exception {
         String accessToken = login();
+        String newEmail = "auth_test_user_new@example.com";
 
+        // 이메일을 다른 주소로 바꾸려면 가입 때와 같은 이메일 인증이 필요하다
         mockMvc.perform(put("/api/users/me")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"fullName": "바뀐 이름", "email": "auth_test_user_new@example.com", "phoneNumber": "010-1234-5678"}
-                                """))
+                                {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678"}
+                                """.formatted(newEmail)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
+
+        // 새 주소로 코드를 받아 확인하면 토큰이 나오고, 그 토큰을 실으면 바뀐다
+        mockMvc.perform(post("/api/auth/email/send-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + newEmail + "\"}"))
+                .andExpect(status().isOk());
+        String code = verificationMailer.lastCodeFor(newEmail);
+        String verified = mockMvc.perform(post("/api/auth/email/verify").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + newEmail + "\", \"code\": \"" + code + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(verified).get("token").asText();
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678", "emailVerificationToken": "%s"}
+                                """.formatted(newEmail, token)))
                 .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))

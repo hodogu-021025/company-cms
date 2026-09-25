@@ -78,3 +78,19 @@ export const smallButtonStyle: CSSProperties = {
   cursor: "pointer",
   whiteSpace: "nowrap",
 };
+
+// 이메일 칸 옆 "인증코드 발송"·"확인" 버튼 (회원가입·마이페이지 이메일 변경)
+export const verifyButtonStyle = {
+  flexShrink: 0,
+  padding: "0 14px",
+  fontSize: 13,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+  color: "var(--color-primary-text)",
+  backgroundColor: "var(--color-primary)",
+  border: "none",
+  borderRadius: 8,
+  cursor: "pointer",
+  display: "inline-flex",
+  alignItems: "center",
+} as const;

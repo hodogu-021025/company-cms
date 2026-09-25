@@ -1,10 +1,11 @@
-import { useEffect, useState, type FocusEvent, type FormEvent } from "react";
+import { useState, type FocusEvent, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
-import { inputStyle, labelStyle } from "../styles/shared";
+import { inputStyle, labelStyle, verifyButtonStyle } from "../styles/shared";
+import { EMAIL_PATTERN, formatCountdown, useEmailVerification } from "../auth/useEmailVerification";
 import { PasswordInput } from "../components/PasswordInput";
 import { useTheme } from "../theme/ThemeContext";
 import logoIcon from "../image/company_logo.webp";
@@ -12,36 +13,8 @@ import logoIcon from "../image/company_logo.webp";
 // 가입 때는 하이픈 없이 010으로 시작하는 휴대폰 번호 11자리만 받는다 (서버 SignupRequest 와 같은 규칙)
 const PHONE_PATTERN = /^010\d{8}$/;
 const PHONE_ERROR = "전화번호는 010으로 시작하는 숫자 11자리로 입력해주세요. (예: 01012345678)";
-// 서버 EmailCodeRequest 의 @Email 과 비슷한 수준의 형식 검사 (발송 버튼을 켤지 정할 때만 쓴다)
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// 인증코드 유효 시간과 재발송 간격 (서버 EmailVerificationService 와 같다)
-const CODE_TTL_SECONDS = 10 * 60;
-const RESEND_SECONDS = 60;
-
-function formatCountdown(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, "0")}`;
-}
-
 // 확인 결과를 보여 주는 칸의 테두리. 상태로만 정한다(틀리면 빨강 > 입력 중이면 파랑 > 기본).
 // 다른 칸처럼 포커스 때 DOM 색을 직접 바꾸면 React 가 다시 그린 테두리와 섞여 빨강이 사라진다
-// 이메일 칸 옆 "인증코드 발송"·"확인" 버튼
-const verifyButtonStyle = {
-  flexShrink: 0,
-  padding: "0 14px",
-  fontSize: 13,
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-  color: "var(--color-primary-text)",
-  backgroundColor: "var(--color-primary)",
-  border: "none",
-  borderRadius: 8,
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-} as const;
-
 function fieldBorder(invalid: boolean, focused: boolean): string {
   const color = invalid ? "var(--color-danger)" : focused ? "var(--color-primary)" : "var(--color-border)";
   return `1px solid ${color}`;
@@ -57,19 +30,9 @@ export function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [email, setEmail] = useState("");
-  // 이메일 인증: 코드 발송 → 코드 입력 → 확인하면 서버가 준 토큰을 가입 요청에 싣는다.
-  // verifiedEmail 은 토큰을 받은 이메일. 그 뒤에 이메일을 고치면 인증이 풀린다
-  const [codeSent, setCodeSent] = useState(false);
-  const [sendingCode, setSendingCode] = useState(false);
-  const [code, setCode] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [verifiedToken, setVerifiedToken] = useState<string | null>(null);
-  const [verifiedEmail, setVerifiedEmail] = useState("");
-  const [emailNotice, setEmailNotice] = useState<string | null>(null);
-  const [emailError, setEmailError] = useState<string | null>(null);
-  // 코드 남은 시간과 재발송까지 남은 시간 (초). 발송 시각을 기준으로 1초마다 다시 센다
-  const [sentAt, setSentAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  // 이메일 인증은 마이페이지 이메일 변경과 같은 훅으로 한다 (auth/useEmailVerification)
+  const verification = useEmailVerification(email);
+  const { emailVerified, verifiedToken, codeSent, sendingCode, code, setCode, verifying, emailNotice, emailError, codeSecondsLeft, resendSecondsLeft, codeExpired, sendCode, verifyCode } = verification;
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // 확인 칸에 뭔가 적었는데 비밀번호와 다르면 칸 아래에 바로 알려 준다 (비어 있을 때는 아직 입력 전이라 조용히 둔다)
@@ -80,65 +43,9 @@ export function SignupPage() {
   const [phoneTouched, setPhoneTouched] = useState(false);
   const phoneInvalid = phoneTouched && !PHONE_PATTERN.test(phoneNumber);
 
-  const emailVerified = verifiedToken !== null && verifiedEmail === email.trim().toLowerCase();
-  const elapsed = sentAt === null ? 0 : Math.floor((now - sentAt) / 1000);
-  const codeSecondsLeft = sentAt === null ? 0 : Math.max(0, CODE_TTL_SECONDS - elapsed);
-  const resendSecondsLeft = sentAt === null ? 0 : Math.max(0, RESEND_SECONDS - elapsed);
-  const codeExpired = codeSent && codeSecondsLeft === 0;
-
-  useEffect(() => {
-    if (sentAt === null || emailVerified) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [sentAt, emailVerified]);
-
-  async function sendCode() {
-    const target = email.trim();
-    if (!EMAIL_PATTERN.test(target) || sendingCode) return;
-    setSendingCode(true);
-    setEmailError(null);
-    setEmailNotice(null);
-    try {
-      const result = await apiJson<{ message: string }>("/auth/email/send-code", { method: "POST", body: JSON.stringify({ email: target }) });
-      setCodeSent(true);
-      setCode("");
-      setSentAt(Date.now());
-      setNow(Date.now());
-      setEmailNotice(result.message);
-    } catch (err) {
-      setEmailError(err instanceof ApiError ? err.message : "인증코드를 보내지 못했습니다.");
-    } finally {
-      setSendingCode(false);
-    }
-  }
-
-  async function verifyCode() {
-    if (code.trim().length !== 6 || verifying) return;
-    setVerifying(true);
-    setEmailError(null);
-    try {
-      const result = await apiJson<{ token: string }>("/auth/email/verify", { method: "POST", body: JSON.stringify({ email: email.trim(), code: code.trim() }) });
-      setVerifiedToken(result.token);
-      setVerifiedEmail(email.trim().toLowerCase());
-      setEmailNotice(null);
-    } catch (err) {
-      setEmailError(err instanceof ApiError ? err.message : "인증코드를 확인하지 못했습니다.");
-    } finally {
-      setVerifying(false);
-    }
-  }
-
   function changeEmail(value: string) {
     setEmail(value);
-    // 인증 뒤에 이메일을 고치면 처음부터 다시 (토큰은 그 이메일에만 맞는다)
-    if (verifiedToken !== null && value.trim().toLowerCase() !== verifiedEmail) {
-      setVerifiedToken(null);
-      setVerifiedEmail("");
-      setCodeSent(false);
-      setSentAt(null);
-      setCode("");
-      setEmailNotice(null);
-    }
+    verification.onEmailChange(value);
   }
 
   async function handleSubmit(e: FormEvent) {

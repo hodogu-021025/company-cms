@@ -77,3 +77,61 @@ describe("MyPage 계정 탈퇴", () => {
     expect(screen.queryByRole("button", { name: "계정 탈퇴" })).toBeNull();
   });
 });
+
+// 이메일을 다른 주소로 바꾸면 회원가입과 같은 인증(코드 발송 → 확인)을 거쳐야 저장된다
+describe("MyPage 이메일 변경", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.user = member;
+    auth.refreshUser.mockResolvedValue(undefined);
+    client.apiJson.mockImplementation((path: string) => {
+      if (path === "/auth/email/send-code") return Promise.resolve({ message: "인증코드를 보냈습니다.\n메일함을 확인해주세요." });
+      if (path === "/auth/email/verify") return Promise.resolve({ token: "verified-token" });
+      return Promise.resolve(undefined);
+    });
+  });
+
+  it("이메일을 그대로 두면 인증 버튼 없이 저장한다", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "정보 수정" }));
+    expect(screen.queryByRole("button", { name: "인증코드 발송" })).toBeNull();
+    await userEvent.clear(screen.getByLabelText("이름"));
+    await userEvent.type(screen.getByLabelText("이름"), "새 이름");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(client.apiJson).toHaveBeenCalledWith("/users/me", {
+        method: "PUT",
+        body: JSON.stringify({ fullName: "새 이름", email: "member@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: null }),
+      }),
+    );
+  });
+
+  it("이메일을 바꾸면 인증코드를 받아 확인해야 저장되고, 요청에 토큰이 실린다", async () => {
+    renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "정보 수정" }));
+    const emailBox = screen.getByLabelText("이메일");
+    await userEvent.clear(emailBox);
+    await userEvent.type(emailBox, "new@star.com");
+    expect(screen.getByText("바뀐 이메일은 인증을 거쳐야 저장됩니다.")).toBeInTheDocument();
+
+    // 인증 전에 저장하면 안내만 하고 보내지 않는다
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(screen.getByText("이메일 인증을 완료해주세요.")).toBeInTheDocument();
+    expect(client.apiJson).not.toHaveBeenCalledWith("/users/me", expect.anything());
+
+    await userEvent.click(screen.getByRole("button", { name: "인증코드 발송" }));
+    expect(client.apiJson).toHaveBeenCalledWith("/auth/email/send-code", { method: "POST", body: JSON.stringify({ email: "new@star.com" }) });
+    await userEvent.type(await screen.findByLabelText(/인증코드/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "확인" }));
+    expect(client.apiJson).toHaveBeenCalledWith("/auth/email/verify", { method: "POST", body: JSON.stringify({ email: "new@star.com", code: "123456" }) });
+    await screen.findByRole("status", { name: "이메일 인증 완료" });
+
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() =>
+      expect(client.apiJson).toHaveBeenCalledWith("/users/me", {
+        method: "PUT",
+        body: JSON.stringify({ fullName: "김회원", email: "new@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: "verified-token" }),
+      }),
+    );
+  });
+});

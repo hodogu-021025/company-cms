@@ -49,7 +49,7 @@ public class UserController {
     @PutMapping("/me")
     public ResponseEntity<Void> updateProfile(
             @Valid @RequestBody ProfileUpdateRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.updateProfile(currentUser.userId(), request.fullName(), request.email(), request.phoneNumber());
+        userService.updateProfile(currentUser.userId(), request.fullName(), request.email(), request.phoneNumber(), request.emailVerificationToken());
         return ResponseEntity.noContent().build();
     }
 

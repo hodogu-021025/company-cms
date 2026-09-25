@@ -98,12 +98,16 @@ public class UserService {
 
     // 본인 정보 수정. 이메일은 unique 컬럼이라, 다른 사람이 쓰는 주소로 바꾸려 하면 DB 제약 오류(500) 대신
     // 가입 때와 같은 문구의 400 으로 돌려준다. 자기 이메일 그대로 저장하는 경우는 중복으로 보지 않는다.
+    // 다른 주소로 바꿀 때는 가입과 같은 이메일 인증을 거쳐야 한다 (새 주소로 받은 코드 → 토큰). 토큰은 한 번만 쓰인다
     @Transactional
-    public void updateProfile(Long userId, String fullName, String email, String phoneNumber) {
+    public void updateProfile(Long userId, String fullName, String email, String phoneNumber, String emailVerificationToken) {
         User user = findUser(userId);
         String normalizedEmail = email.trim();
-        if (!normalizedEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(normalizedEmail)) {
-            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
+        if (!normalizedEmail.equalsIgnoreCase(user.getEmail())) {
+            if (userRepository.existsByEmail(normalizedEmail)) {
+                throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
+            }
+            emailVerificationService.consume(normalizedEmail, emailVerificationToken);
         }
         // 전화번호는 입력 방식과 상관없이 "010-1234-5678" 형태로 저장한다 (PhoneNumberFormatter 참고)
         user.updateProfile(fullName.trim(), normalizedEmail, PhoneNumberFormatter.normalize(phoneNumber));
