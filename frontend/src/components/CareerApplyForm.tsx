@@ -27,6 +27,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
   const [message, setMessage] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [doneId, setDoneId] = useState<number | null>(null);
@@ -160,14 +161,45 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
           <label htmlFor="apply-file" style={labelStyle}>
             이력서 파일
           </label>
-          <input id="apply-file" type="file" accept={RESUME_ACCEPT} onChange={(e) => pickFile(e.target.files)} style={{ display: "none" }} />
-          {/* 파일 상자: 고른 파일 이름을 보여주고 다시 고를 수 있다 */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", borderRadius: 10, border: `1px dashed ${fileError ? "var(--color-danger)" : "var(--color-border)"}`, backgroundColor: "var(--color-bg)" }}>
+          <input
+            id="apply-file"
+            type="file"
+            accept={RESUME_ACCEPT}
+            onChange={(e) => {
+              pickFile(e.target.files);
+              // 값을 비워 두어야 같은 파일을 다시 골라도(지운 뒤, 거절된 뒤) change 가 다시 온다
+              e.target.value = "";
+            }}
+            style={{ display: "none" }}
+          />
+          {/* 파일 상자: 고른 파일 이름을 보여주고 다시 고를 수 있다. 점선 상자라 끌어다 놓는 것도 받는다 */}
+          <div
+            data-testid="resume-dropzone"
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              pickFile(e.dataTransfer.files);
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              padding: "12px 14px",
+              borderRadius: 10,
+              border: `1px dashed ${fileError ? "var(--color-danger)" : dragging ? "var(--color-primary)" : "var(--color-border)"}`,
+              backgroundColor: dragging ? "color-mix(in srgb, var(--color-primary) 8%, var(--color-bg))" : "var(--color-bg)",
+            }}
+          >
             <label htmlFor="apply-file" style={{ ...secondaryButtonStyle, cursor: "pointer" }}>
               {file ? "다른 파일 고르기" : "파일 고르기"}
             </label>
             <span style={{ flex: 1, minWidth: 0, fontSize: 13, color: file ? "var(--color-text)" : "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {file ? `${file.name} (${formatBytes(file.size)})` : "pdf, doc, docx, hwp, hwpx, pptx, zip · 20MB 이하"}
+              {file ? `${file.name} (${formatBytes(file.size)})` : "끌어다 놓거나 고르세요 · pdf, doc, docx, hwp, hwpx, pptx, zip · 20MB 이하"}
             </span>
             {file && (
               <button type="button" onClick={() => setFile(null)} aria-label="파일 제거" style={{ border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", lineHeight: 1 }}>

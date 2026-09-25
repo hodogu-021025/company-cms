@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,5 +124,20 @@ describe("CareerApplyPage", () => {
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
     await userEvent.click(screen.getByRole("button", { name: "지원서 제출" }));
     expect(await screen.findByText("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.")).toBeInTheDocument();
+  });
+
+  it("고른 뒤 입력값을 비워 같은 파일을 다시 고를 수 있고, 점선 상자에 끌어다 놓아도 붙는다", async () => {
+    renderAt();
+    const input = screen.getByLabelText<HTMLInputElement>("이력서 파일");
+    // 브라우저는 값이 같으면 change 를 다시 보내지 않으므로, 지운 뒤 같은 파일을 고르려면 값이 비어 있어야 한다
+    await userEvent.upload(input, new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
+    expect(screen.getByText(/resume\.pdf/)).toBeInTheDocument();
+    expect(input.value).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "파일 제거" }));
+    expect(screen.queryByText(/resume\.pdf/)).toBeNull();
+
+    fireEvent.drop(screen.getByTestId("resume-dropzone"), { dataTransfer: { files: [new File(["hwp"], "이력서.hwp")] } });
+    expect(screen.getByText(/이력서\.hwp/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "지원서 제출" })).toBeEnabled();
   });
 });
