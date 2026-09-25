@@ -18,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -26,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -55,6 +58,10 @@ class PostCommentControllerTest {
     private PostRepository postRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     private User writer;
     private User first;
@@ -127,7 +134,21 @@ class PostCommentControllerTest {
         String path = "/api/posts/" + postId + "/comments";
 
         long top = comment(firstToken, postId, "원 댓글", null);
+        // 내 글에 댓글이 달리면 글쓴이에게 알림 (댓글 쓴 본인에게는 없다)
+        String notifications = "/api/intranet/notifications";
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + writerToken))
+                .andExpect(jsonPath("$[?(@.type == 'COMMENT')].title").value("내 글에 댓글 · 댓글 테스트"))
+                .andExpect(jsonPath("$[?(@.type == 'COMMENT')].body").value(first.getFullName() + ": 원 댓글"))
+                .andExpect(jsonPath("$[?(@.type == 'COMMENT')].link").value("/board/" + postId));
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + firstToken))
+                .andExpect(jsonPath("$[?(@.type == 'COMMENT')]").isEmpty());
         long reply = comment(secondToken, postId, "답글", top);
+        // 내 댓글에 답글이 달리면 원 댓글 작성자에게 답글 알림, 글쓴이에게는 댓글 알림
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + firstToken))
+                .andExpect(jsonPath("$[?(@.type == 'REPLY')].title").value("내 댓글에 답글 · 댓글 테스트"))
+                .andExpect(jsonPath("$[?(@.type == 'REPLY')].body").value(second.getFullName() + ": 답글"));
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + writerToken))
+                .andExpect(jsonPath("$[?(@.type == 'COMMENT')]", hasSize(2)));
         // 답글에 답하면 같은 원 댓글 아래에 붙는다
         long replyToReply = comment(firstToken, postId, "답글의 답글", reply);
         // 목록에는 답글까지 센 댓글 수가 실린다
@@ -154,6 +175,15 @@ class PostCommentControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").value("고친 댓글"))
                 .andExpect(jsonPath("$.editedAt").isNotEmpty());
+        // 쓴 지 5분이 지나면 고칠 수 없다 (풀이 autocommit=false 라 트랜잭션 안에서 바꿔야 저장된다)
+        transactionTemplate.executeWithoutResult(s -> jdbcTemplate.update("UPDATE post_comments SET created_at = ? WHERE comment_id = ?",
+                java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(6)), top));
+        mockMvc.perform(patch(path + "/" + top).header("Authorization", "Bearer " + firstToken).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\": \"너무 늦음\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + firstToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].editable".formatted(top)).value(false))
+                .andExpect(jsonPath("$[?(@.id == %d)].deletable".formatted(top)).value(true));
 
         // 지우기: 남의 것은 못 지우고, 답글이 남아 있는 원 댓글은 "삭제된 댓글입니다"로 자리를 지킨다
         mockMvc.perform(delete(path + "/" + top).header("Authorization", "Bearer " + secondToken)).andExpect(status().isForbidden());

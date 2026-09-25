@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../api/client";
-import { COMMENT_MAX_LENGTH, commentAuthor, createComment, deleteComment, fetchComments, updateComment, type PostComment } from "../api/comments";
+import { COMMENT_MAX_LENGTH, canEditComment, commentAuthor, createComment, deleteComment, fetchComments, updateComment, type PostComment } from "../api/comments";
 import { formatDateTime } from "../lib/format";
 import { inputStyle, smallButtonStyle } from "../styles/shared";
 import { EmptyStateCard } from "./EmptyStateCard";
@@ -114,7 +114,7 @@ export function PostComments({ postId }: { postId: number }) {
                     답글
                   </button>
                 )}
-                {comment.editable && (
+                {canEditComment(comment) && (
                   <button type="button" onClick={() => setEditingId(comment.id)} style={linkButtonStyle}>
                     수정
                   </button>

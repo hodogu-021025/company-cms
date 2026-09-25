@@ -4,10 +4,12 @@ import com.company.cms.domain.post.dto.PostCommentResponse;
 import com.company.cms.domain.post.entity.Post;
 import com.company.cms.domain.post.entity.PostComment;
 import com.company.cms.domain.post.entity.PostStatus;
+import com.company.cms.domain.post.event.CommentPostedEvent;
 import com.company.cms.domain.post.repository.PostCommentRepository;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +34,10 @@ public class PostCommentService {
     private final PostCommentRepository commentRepository;
     private final PostService postService;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    // 알림 본문에 싣는 댓글 앞부분 길이
+    private static final int EXCERPT_LENGTH = 80;
 
     // 쿼리: 글(1) + 댓글·작성자(1)
     public List<PostCommentResponse> list(Long postId, Set<String> viewerRoles, Long viewerId) {
@@ -57,6 +63,10 @@ public class PostCommentService {
             if (parent.getParent() != null) parent = parent.getParent();
         }
         PostComment saved = commentRepository.save(new PostComment(post, userRepository.getReferenceById(userId), parent, content.strip()));
+        // 글쓴이·원 댓글 작성자에게 알림 (CommentNotifier). 익명게시판 글이면 실명 대신 "익명"으로
+        String commenterLabel = post.isAnonymous() ? "익명" : userRepository.findById(userId).map(u -> u.getFullName()).orElse("직원");
+        eventPublisher.publishEvent(new CommentPostedEvent(post.getId(), post.getTitle(), userId, commenterLabel, excerpt(saved.getContent()),
+                post.getAuthor().getId(), parent == null ? null : parent.getAuthor().getId()));
         return responseFor(post, saved.getId(), userId, roles);
     }
 
@@ -71,7 +81,11 @@ public class PostCommentService {
         if (comment.isDeleted()) {
             throw new IllegalArgumentException("삭제된 댓글입니다.");
         }
-        comment.edit(content.strip(), LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        if (!comment.isEditableAt(now)) {
+            throw new IllegalArgumentException("댓글은 쓴 지 " + PostComment.EDIT_WINDOW.toMinutes() + "분 안에만 고칠 수 있습니다.");
+        }
+        comment.edit(content.strip(), now);
         return responseFor(post, commentId, userId, roles);
     }
 
@@ -99,8 +113,14 @@ public class PostCommentService {
                 .orElseThrow();
     }
 
+    private static String excerpt(String content) {
+        String oneLine = content.replaceAll("\s+", " ").strip();
+        return oneLine.length() > EXCERPT_LENGTH ? oneLine.substring(0, EXCERPT_LENGTH) + "…" : oneLine;
+    }
+
     private List<PostCommentResponse> toResponses(Post post, List<PostComment> comments, Long viewerId, boolean viewerIsAdmin) {
         boolean anonymous = post.isAnonymous();
+        LocalDateTime now = LocalDateTime.now();
         Long postAuthorId = post.getAuthor().getId();
         // 익명 번호: 글쓴이를 뺀 사람마다 처음 댓글을 쓴 순서로 1, 2, … (지운 댓글도 번호는 그대로 둔다)
         Map<Long, Integer> anonymousNumbers = new HashMap<>();
@@ -133,7 +153,7 @@ public class PostCommentService {
                             showRealName ? c.getAuthor().getFullName() : null,
                             label,
                             mine,
-                            mine && !deleted,
+                            mine && c.isEditableAt(now),
                             (mine || viewerIsAdmin) && !deleted);
                 })
                 .toList();

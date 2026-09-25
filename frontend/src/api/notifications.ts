@@ -3,7 +3,7 @@ import { apiJson } from "./client";
 // 인트라넷 왼쪽 "알림" 카드 (/api/intranet/notifications, 직원 이상).
 // 휴가 결정 결과(1차 승인·최종 승인·반려)가 신청자에게 쌓이고, 아직 열어 보지 않은 최근 공지(목록의 N 표시와 같은 기준)가
 // 새 공지 / 팀 공지로 보인다. 누르거나 "모두 읽음"을 하면 카드에서 빠진다.
-export type NotificationType = "LEAVE_TEAM_APPROVED" | "LEAVE_APPROVED" | "LEAVE_REJECTED" | "NOTICE";
+export type NotificationType = "LEAVE_TEAM_APPROVED" | "LEAVE_APPROVED" | "LEAVE_REJECTED" | "NOTICE" | "COMMENT" | "REPLY";
 
 export interface AppNotification {
   // 저장된 알림의 번호. 공지 알림은 저장하지 않고 글에서 계산하므로 null 이고 postId 가 있다
@@ -23,6 +23,9 @@ export const NOTIFICATION_COLOR: Record<NotificationType, string> = {
   LEAVE_APPROVED: "#16a34a",
   LEAVE_REJECTED: "var(--color-danger)",
   NOTICE: "var(--color-primary)",
+  // 내 글에 댓글 / 내 댓글에 답글
+  COMMENT: "#7c3aed",
+  REPLY: "#7c3aed",
 };
 
 // 카드가 알림을 구분하는 키 (공지 알림은 id 가 없다)

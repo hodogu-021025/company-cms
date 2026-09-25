@@ -88,10 +88,17 @@ describe("PostComments", () => {
 
   it("내 댓글은 고치고 지울 수 있고, 지운 댓글은 안내 문구만 남는다", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    api.fetchComments.mockResolvedValue([comment({ id: 7, content: "고칠 댓글", mine: true, editable: true, deletable: true })]);
-    api.updateComment.mockResolvedValue(comment({ id: 7, content: "고친 댓글", editedAt: "2026-09-26T09:05:00", mine: true, editable: true, deletable: true }));
+    // 고치기는 쓴 지 5분 안에만: 방금 쓴 댓글은 수정 버튼이 있고, 오래된 댓글은 서버가 editable 이어도 감춘다
+    api.fetchComments.mockResolvedValue([
+      comment({ id: 7, content: "고칠 댓글", createdAt: new Date().toISOString(), mine: true, editable: true, deletable: true }),
+      comment({ id: 9, content: "오래된 내 댓글", createdAt: new Date(Date.now() - 6 * 60 * 1000).toISOString(), mine: true, editable: true, deletable: true }),
+    ]);
+    api.updateComment.mockResolvedValue(comment({ id: 7, content: "고친 댓글", createdAt: new Date().toISOString(), editedAt: new Date().toISOString(), mine: true, editable: true, deletable: true }));
     render(<PostComments postId={5} />);
-    await userEvent.click(await screen.findByRole("button", { name: "수정" }));
+    await screen.findByText("오래된 내 댓글");
+    expect(screen.getAllByRole("button", { name: "수정" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "삭제" })).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "수정" }));
     const box = screen.getByRole("textbox", { name: "저장" });
     await userEvent.clear(box);
     await userEvent.type(box, "고친 댓글");
@@ -104,7 +111,7 @@ describe("PostComments", () => {
       comment({ id: 7, deleted: true, content: "삭제된 댓글입니다", authorName: null }),
       comment({ id: 8, parentId: 7, content: "남은 답글" }),
     ]);
-    await userEvent.click(screen.getByRole("button", { name: "삭제" }));
+    await userEvent.click(screen.getAllByRole("button", { name: "삭제" })[0]);
     expect(api.deleteComment).toHaveBeenCalledWith(5, 7);
     expect(await screen.findByText("삭제된 댓글입니다")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("heading", { name: "댓글 1" })).toBeInTheDocument());

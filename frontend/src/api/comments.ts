@@ -24,6 +24,12 @@ export interface PostComment {
 
 // 댓글 최대 글자 수 (서버 PostComment.MAX_LENGTH 와 같다)
 export const COMMENT_MAX_LENGTH = 1000;
+// 댓글 고치기는 쓴 지 5분 안에만 (서버 PostComment.EDIT_WINDOW 와 같다). 목록을 받은 뒤 시간이 지나도 화면이 맞게 버튼을 감춘다
+export const COMMENT_EDIT_WINDOW_MS = 5 * 60 * 1000;
+
+export function canEditComment(comment: Pick<PostComment, "editable" | "createdAt">, now = Date.now()): boolean {
+  return comment.editable && now - new Date(comment.createdAt).getTime() < COMMENT_EDIT_WINDOW_MS;
+}
 
 export function fetchComments(postId: number): Promise<PostComment[]> {
   return apiJson<PostComment[]>(`/posts/${postId}/comments`);

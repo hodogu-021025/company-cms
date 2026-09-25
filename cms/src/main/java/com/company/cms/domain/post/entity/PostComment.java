@@ -26,6 +26,12 @@ public class PostComment extends BaseTimeEntity {
 
     public static final int MAX_LENGTH = 1000;
     public static final String DELETED_TEXT = "삭제된 댓글입니다";
+    // 고치기는 쓴 지 이 시간 안에만 (채팅 메시지와 같은 기준). 삭제는 제한 없음
+    public static final java.time.Duration EDIT_WINDOW = java.time.Duration.ofMinutes(5);
+
+    public boolean isEditableAt(java.time.LocalDateTime now) {
+        return !isDeleted() && getCreatedAt() != null && getCreatedAt().plus(EDIT_WINDOW).isAfter(now);
+    }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
