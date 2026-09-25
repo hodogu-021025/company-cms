@@ -33,23 +33,12 @@ public class LoggingCareerMailer implements CareerMailer {
     public record TestMail(String to, String postingTitle, long applicationId, String failReason) {
     }
 
-    private final List<TestMail> invites = new CopyOnWriteArrayList<>();
     private final List<TestMail> testFailures = new CopyOnWriteArrayList<>();
-
-    @Override
-    public void sendTestInvite(String to, String applicantName, String postingTitle, java.time.LocalDate deadline, long applicationId) {
-        invites.add(new TestMail(to, postingTitle, applicationId, null));
-        log.info("[메일 대신 로그] {} 에게 적성검사 안내 ({}, 기한 {}, /careers/applications/{}/test)", to, postingTitle, deadline, applicationId);
-    }
 
     @Override
     public void sendTestFailed(String to, String applicantName, String postingTitle, String reason) {
         testFailures.add(new TestMail(to, postingTitle, 0, reason));
         log.info("[메일 대신 로그] {} 에게 적성검사 불합격 안내 ({}: {})", to, postingTitle, reason);
-    }
-
-    public List<TestMail> testInvites() {
-        return List.copyOf(invites);
     }
 
     public List<TestMail> testFailureMails() {

@@ -54,6 +54,8 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file || !canSubmit) return;
+    // 제출과 동시에 서버에서 30분 타이머가 시작되므로 한 번 확인한다
+    if (!window.confirm("제출하면 적성검사(객관식, 30분)가 바로 시작되고 멈추지 않습니다.\n한 번만 응시할 수 있습니다. 지금 제출할까요?")) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -74,7 +76,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
         <CareerPostingMeta posting={posting} fontSize={12} />
       </div>
       <p style={{ margin: "0 0 24px", fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-        이력서를 올리면 바로 적성검사(객관식, 30분)로 넘어가며, 검사를 통과해야 지원서가 최종 제출됩니다. 접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
+        제출 버튼을 누르는 순간 적성검사(객관식, 30분)가 시작되며, 필수 문항을 모두 맞혀야 지원서가 최종 제출됩니다. 검사는 한 번만 응시할 수 있으니 시간을 내어 진행해 주세요. 접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
       </p>
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -175,7 +177,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
             ‹ 공고로 돌아가기
           </Link>
           <button type="submit" disabled={!canSubmit} style={{ ...primaryButtonStyle, opacity: canSubmit ? 1 : 0.5, cursor: canSubmit ? "pointer" : "default" }}>
-            {submitting ? "올리는 중..." : "다음: 적성검사"}
+            {submitting ? "올리는 중..." : "제출하고 적성검사 시작"}
           </button>
         </div>
       </form>

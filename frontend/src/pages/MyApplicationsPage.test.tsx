@@ -36,21 +36,21 @@ describe("MyApplicationsPage", () => {
   it("내 지원서를 받은 순서 그대로 상태와 함께 보여주고 공고로 이어진다", async () => {
     auth.user = { userId: 7 };
     api.fetchMyApplications.mockResolvedValue([
-      { id: 3, postingGroup: "business", postingId: "partnership-marketing", postingTitle: "제휴·마케팅 담당자", postingDeadline: "2026-10-20", originalFilename: "cv.pdf", status: "TEST_PENDING", createdAt: "2026-09-24T09:00:00" },
-      { id: 2, postingGroup: "develop", postingId: "backend-engineer", postingTitle: "백엔드 개발자 (Spring Boot)", postingDeadline: null, originalFilename: "이력서.pdf", status: "REVIEWING", createdAt: "2026-09-20T10:00:00" },
+      { id: 3, postingGroup: "business", postingId: "partnership-marketing", postingTitle: "제휴·마케팅 담당자", postingDeadline: "2026-10-20", originalFilename: "cv.pdf", status: "TEST_IN_PROGRESS", createdAt: "2026-09-24T09:00:00" },
+      { id: 2, postingGroup: "develop", postingId: "backend-engineer", postingTitle: "백엔드 개발자 (Spring Boot)", postingDeadline: null, originalFilename: "이력서.pdf", status: "RECEIVED", createdAt: "2026-09-20T10:00:00" },
       { id: 1, postingGroup: "operate", postingId: "cs-manager", postingTitle: "고객지원 매니저", postingDeadline: null, originalFilename: "resume.docx", status: "REJECTED", createdAt: "2026-09-10T09:00:00" },
     ]);
     renderPage();
     const list = await screen.findByRole("list", { name: "내 지원서" });
     const items = within(list).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    // 적성검사 전이면 검사 화면으로 이어지고 기한을 알려 준다
-    expect(within(items[0]).getByText("검사 대기")).toBeInTheDocument();
+    // 검사 중이면 검사 화면으로 이어진다
+    expect(within(items[0]).getByText("검사 중")).toBeInTheDocument();
     expect(within(items[0]).getByRole("link")).toHaveAttribute("href", "/careers/applications/3/test");
-    expect(within(items[0]).getByText(/적성검사를 통과해야 최종 제출됩니다 \(기한 2026\.10\.20\)/)).toBeInTheDocument();
+    expect(within(items[0]).getByText(/적성검사 진행 중 · 이어서 풀기/)).toBeInTheDocument();
     items.shift();
     expect(within(items[0]).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
-    expect(within(items[0]).getByText("검토 중")).toBeInTheDocument();
+    expect(within(items[0]).getByText("접수")).toBeInTheDocument();
     expect(within(items[0]).getByRole("link")).toHaveAttribute("href", "/careers/develop/backend-engineer");
     expect(within(items[0]).getByText(/이력서: 이력서\.pdf/)).toBeInTheDocument();
     expect(within(items[1]).getByText("불합격")).toBeInTheDocument();

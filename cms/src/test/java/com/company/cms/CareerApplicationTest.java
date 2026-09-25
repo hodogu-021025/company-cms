@@ -115,33 +115,32 @@ class CareerApplicationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("applicationId").asLong();
-        // 이력서만 낸 상태: 적성검사 안내 메일이 가고, 접수 확인 메일은 아직 없다
-        assertTrue(mailer.testInvites().stream().anyMatch(m -> EMAIL.equals(m.to()) && m.applicationId() == id));
+        // 이력서를 낸 순간 적성검사가 시작된다 (검사 중). 접수 확인 메일은 아직 없다
+        assertTrue(repository.findById(id).orElseThrow().getStatus() == ApplicationStatus.TEST_IN_PROGRESS);
         assertTrue(mailer.receivedMails().stream().noneMatch(m -> EMAIL.equals(m.to())));
 
-        // 직원은 볼 수 없고 관리자만 본다. 검사 전 지원서는 기본 목록에 없고 "검사 대기" 필터에서만 보이며, 상태를 바꿀 수 없다
+        // 직원은 볼 수 없고 관리자만 본다. 검사 중 지원서는 기본 목록에 없고 "검사 중" 필터에서만 보이며, 상태를 바꿀 수 없다
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isForbidden());
         String adminToken = login(admin.getUsername());
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
-        mockMvc.perform(get("/api/admin/careers/applications").param("status", "TEST_PENDING").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("TEST_PENDING"));
+        mockMvc.perform(get("/api/admin/careers/applications").param("status", "TEST_IN_PROGRESS").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("TEST_IN_PROGRESS"));
         mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REVIEWING\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(CareerApplicationService.TEST_STAGE_MESSAGE));
 
-        // 적성검사: 본인만 볼 수 있고, 문항에는 정답이 실리지 않는다. 필수를 모두 맞히면 통과 → 접수, 접수 확인 메일
+        // 적성검사: 본인만 볼 수 있고, 바로 문항이 나오며(이미 시작됨) 정답은 실리지 않는다. 필수를 모두 맞히면 통과 → 접수, 접수 확인 메일
         mockMvc.perform(get("/api/careers/applications/" + id + "/test").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/api/careers/applications/" + id + "/test").header("Authorization", "Bearer " + employeeToken))
-                .andExpect(jsonPath("$.state").value("NOT_STARTED"))
-                .andExpect(jsonPath("$.timeLimitMinutes").value(30));
-        String started = mockMvc.perform(post("/api/careers/applications/" + id + "/test/start").header("Authorization", "Bearer " + employeeToken))
+        String started = mockMvc.perform(get("/api/careers/applications/" + id + "/test").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.timeLimitMinutes").value(30))
                 .andExpect(jsonPath("$.questions").isNotEmpty())
+                .andExpect(jsonPath("$.expiresAt").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
         assertFalse(started.contains("answerIndex"));
         mockMvc.perform(post("/api/careers/applications/" + id + "/test/submit").header("Authorization", "Bearer " + employeeToken)
@@ -174,15 +173,14 @@ class CareerApplicationTest {
                 .andExpect(jsonPath("$[?(@.id == %d)].test.requiredTotal".formatted(id)).value(3))
                 .andExpect(jsonPath("$[?(@.id == %d)].test.bonusScore".formatted(id)).value(5));
 
-        // 상태를 바꾸면 목록의 필터에도 반영된다
+        // 상태를 바꾸면 목록의 필터에도 반영된다. sendMail 을 켜지 않으면 결과 메일은 나가지 않는다
         mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REVIEWING\"}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REJECTED\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("REVIEWING"));
-        // 검토 중으로 바꿀 때는 메일이 없고 notified_at 도 비어 있다
+                .andExpect(jsonPath("$.status").value("REJECTED"));
         assertTrue(mailer.resultMails().stream().noneMatch(m -> EMAIL.equals(m.to())));
-        mockMvc.perform(get("/api/admin/careers/applications").param("status", "REVIEWING").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REVIEWING"));
+        mockMvc.perform(get("/api/admin/careers/applications").param("status", "REJECTED").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REJECTED"));
         mockMvc.perform(get("/api/admin/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
 
@@ -190,7 +188,7 @@ class CareerApplicationTest {
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)].postingTitle".formatted(id)).value("백엔드 개발자 (Spring Boot)"))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REVIEWING"))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REJECTED"))
                 .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"));
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
@@ -225,9 +223,7 @@ class CareerApplicationTest {
         // 제목은 서버의 공고 사본에서 온다
         assertTrue(repository.findById(id).orElseThrow().getPostingTitle().equals("백엔드 개발자 (Spring Boot)"));
 
-        mockMvc.perform(post("/api/careers/applications/" + id + "/test/start").header("Authorization", "Bearer " + employeeToken))
-                .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
-        // 필수 하나를 틀리고 선택은 모두 맞혀도 불합격
+        // 필수 하나를 틀리고 선택은 모두 맞혀도 불합격 (검사는 제출과 함께 이미 시작돼 있다)
         Map<Long, Integer> answers = new HashMap<>(allCorrect("develop"));
         AptitudeQuestion required = questionRepository.findActiveForGroup("develop").stream().filter(AptitudeQuestion::isRequired).findFirst().orElseThrow();
         answers.put(required.getId(), (required.getAnswerIndex() + 1) % required.choiceList().size());
@@ -247,10 +243,8 @@ class CareerApplicationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(CareerApplicationService.ALREADY_APPLIED_MESSAGE));
 
-        // 다른 공고: 시작한 뒤 30분이 지나도록 제출하지 않으면 시간 초과 불합격 (늦게 온 제출도 채점하지 않는다)
+        // 다른 공고: 30분이 지나도록 제출하지 않으면 시간 초과 불합격 (늦게 온 제출도 채점하지 않는다)
         long second = submit(employeeToken, "{\"postingGroup\": \"operate\", \"postingId\": \"service-operations-manager\", \"postingTitle\": \"x\"}");
-        mockMvc.perform(post("/api/careers/applications/" + second + "/test/start").header("Authorization", "Bearer " + employeeToken))
-                .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
         // 풀이 autocommit=false 라 트랜잭션 안에서 바꿔야 실제로 저장된다. 서비스 시계(한국 시간)보다 확실히 과거로
         new TransactionTemplate(transactionManager).executeWithoutResult(s -> jdbcTemplate.update(
                 "UPDATE aptitude_attempts SET expires_at = ? WHERE application_id = ?",

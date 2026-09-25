@@ -47,7 +47,7 @@ public class CareerApplicationService {
     public static final String ALREADY_APPLIED_MESSAGE = "이번 채용 기간에 이미 지원한 공고입니다. 다음 채용 기간에 다시 지원해주세요.";
     public static final String TEST_STAGE_MESSAGE = "적성검사 단계의 지원서는 상태를 바꿀 수 없습니다.";
     // 관리자 기본 목록에서 빼는 상태 (적성검사를 통과하지 않은 지원서)
-    private static final List<ApplicationStatus> TEST_STAGE = List.of(ApplicationStatus.TEST_PENDING, ApplicationStatus.TEST_FAILED);
+    private static final List<ApplicationStatus> TEST_STAGE = List.of(ApplicationStatus.TEST_IN_PROGRESS, ApplicationStatus.TEST_FAILED);
 
     private final CareerApplicationRepository repository;
     private final UserRepository userRepository;
@@ -56,10 +56,12 @@ public class CareerApplicationService {
     private final CareerMailer mailer;
     private final CareerPostingCatalog catalog;
     private final AptitudeAttemptRepository attemptRepository;
+    private final AptitudeTestService testService;
     private final Clock clock;
 
     public CareerApplicationService(CareerApplicationRepository repository, UserRepository userRepository, FileStorageService fileStorageService,
-                                    CareerMailer mailer, CareerPostingCatalog catalog, AptitudeAttemptRepository attemptRepository, Clock clock,
+                                    CareerMailer mailer, CareerPostingCatalog catalog, AptitudeAttemptRepository attemptRepository,
+                                    AptitudeTestService testService, Clock clock,
                                     @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
         this.repository = repository;
         this.userRepository = userRepository;
@@ -67,6 +69,7 @@ public class CareerApplicationService {
         this.mailer = mailer;
         this.catalog = catalog;
         this.attemptRepository = attemptRepository;
+        this.testService = testService;
         this.clock = clock;
         this.ipLimiter = new SendRateLimiter(maxPerIpPerHour, Duration.ofHours(1));
     }
@@ -109,9 +112,8 @@ public class CareerApplicationService {
                 applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
                 request.message() == null || request.message().isBlank() ? null : request.message().strip(),
                 file.getOriginalFilename(), storedUrl, file.getSize(), file.getContentType()));
-        // 적성검사 안내 메일 (비동기). 접수 확인 메일은 검사를 통과했을 때 AptitudeTestService 가 보낸다
-        mailer.sendTestInvite(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(),
-                posting.deadline(), application.getId());
+        // 적성검사는 지금 바로 시작된다 (30분). 메일은 검사 결과가 나올 때 AptitudeTestService 가 보낸다
+        testService.beginForNewApplication(application);
         return application.getId();
     }
 

@@ -21,7 +21,7 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
     boolean existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(Long userId, String postingGroup, String postingId, java.time.LocalDate postedOn);
 
     // 공고 마감이 지났는데 적성검사를 시작하지도 않은 지원서 (정리 작업)
-    @Query("SELECT a FROM CareerApplication a WHERE a.status = com.company.cms.domain.career.entity.ApplicationStatus.TEST_PENDING AND a.postingDeadline < :today "
+    @Query("SELECT a FROM CareerApplication a WHERE a.status = com.company.cms.domain.career.entity.ApplicationStatus.TEST_IN_PROGRESS AND a.postingDeadline < :today "
             + "AND NOT EXISTS (SELECT 1 FROM AptitudeAttempt t WHERE t.application = a)")
     List<CareerApplication> findUntakenPastDeadline(@Param("today") java.time.LocalDate today);
 

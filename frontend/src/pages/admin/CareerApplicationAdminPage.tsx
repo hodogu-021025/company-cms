@@ -19,9 +19,9 @@ import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
 import { panelCardStyle, smallButtonStyle as smallButton } from "../../styles/shared";
 
-const STATUSES: ApplicationStatus[] = ["RECEIVED", "REVIEWING", "ACCEPTED", "REJECTED"];
+const STATUSES: ApplicationStatus[] = ["RECEIVED", "ACCEPTED", "REJECTED"];
 // 적성검사 단계: 필터로만 보고, 상태는 검사 결과로 정해져 바꾸지 않는다
-const TEST_STATUSES: ApplicationStatus[] = ["TEST_PENDING", "TEST_FAILED"];
+const TEST_STATUSES: ApplicationStatus[] = ["TEST_FAILED"];
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
@@ -118,7 +118,7 @@ export function CareerApplicationAdminPage() {
           />
         </div>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
-          적성검사를 통과해 접수된 지원서입니다. 이력서와 검사 결과를 보고 진행 상태를 바꿔 주세요. 검사 대기·불합격은 필터에서 볼 수 있습니다.
+          적성검사를 통과해 접수된 지원서입니다. 이력서와 검사 결과를 보고 진행 상태를 바꿔 주세요. 검사 불합격은 필터에서 볼 수 있습니다.
         </p>
 
         {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
@@ -333,7 +333,7 @@ const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background:
 function testSummary(row: CareerApplication): string {
   const t = row.test;
   if (!t) {
-    if (row.status === "TEST_PENDING") return row.postingDeadline ? `응시 전 (기한 ${formatDate(row.postingDeadline)})` : "응시 전";
+    if (row.status === "TEST_IN_PROGRESS") return "검사 진행 중";
     if (row.status === "TEST_FAILED") return TEST_FAIL_REASON_LABEL.NOT_TAKEN;
     return "기록 없음 (적성검사 도입 전 지원서)";
   }

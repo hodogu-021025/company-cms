@@ -62,7 +62,7 @@ export function MyApplicationsPage() {
                   <li key={application.id}>
                     {/* 적성검사 전이면 검사 화면으로, 그 밖에는 공고 상세로 이어진다 (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
                     <Link
-                      to={application.status === "TEST_PENDING" ? `/careers/applications/${application.id}/test` : `/careers/${application.postingGroup}/${application.postingId}`}
+                      to={application.status === "TEST_IN_PROGRESS" ? `/careers/applications/${application.id}/test` : `/careers/${application.postingGroup}/${application.postingId}`}
                       style={linkCardStyle}
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--color-surface)")}
@@ -76,9 +76,9 @@ export function MyApplicationsPage() {
                       <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 }}>
                         {formatDate(application.createdAt)} 제출 · 이력서: {application.originalFilename}
                       </div>
-                      {application.status === "TEST_PENDING" && (
+                      {application.status === "TEST_IN_PROGRESS" && (
                         <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--color-primary)" }}>
-                          적성검사를 통과해야 최종 제출됩니다{application.postingDeadline ? ` (기한 ${application.postingDeadline.replaceAll("-", ".")})` : ""} · 응시하기 ›
+                          적성검사 진행 중 · 이어서 풀기 ›
                         </div>
                       )}
                     </Link>

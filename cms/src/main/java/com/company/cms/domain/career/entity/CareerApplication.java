@@ -86,7 +86,7 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "notified_at")
     private LocalDateTime notifiedAt;
 
-    // 새 지원서는 적성검사 대기(TEST_PENDING)로 시작한다. 검사를 통과해야 접수(RECEIVED)가 된다
+    // 새 지원서는 적성검사 진행 중(TEST_IN_PROGRESS)으로 시작한다 (검사는 제출과 동시에 시작). 통과해야 접수(RECEIVED)가 된다
     public CareerApplication(String postingGroup, String postingId, String postingTitle, LocalDate postingPostedOn, LocalDate postingDeadline,
                              User applicantUser, String applicantName, String applicantEmail, String applicantPhone, String message,
                              String originalFilename, String storedUrl, long fileSize, String contentType) {
@@ -104,7 +104,7 @@ public class CareerApplication extends BaseTimeEntity {
         this.storedUrl = storedUrl;
         this.fileSize = fileSize;
         this.contentType = contentType;
-        this.status = ApplicationStatus.TEST_PENDING;
+        this.status = ApplicationStatus.TEST_IN_PROGRESS;
     }
 
     public boolean isOwnedBy(Long userId) {

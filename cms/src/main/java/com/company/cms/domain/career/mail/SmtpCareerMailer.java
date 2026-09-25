@@ -64,22 +64,6 @@ public class SmtpCareerMailer implements CareerMailer {
 
     @Async
     @Override
-    public void sendTestInvite(String to, String applicantName, String postingTitle, java.time.LocalDate deadline, long applicationId) {
-        String until = deadline == null ? "" : "<br>응시 기한은 공고 마감일인 <strong>" + deadline + "</strong>까지입니다.";
-        String html = """
-                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
-                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">적성검사를 통과해야 최종 제출됩니다</p>
-                  <p style="font-size:14px;line-height:1.7;margin:0 0 20px">%s님, <strong>%s</strong> 포지션 이력서가 저장되었습니다.<br>
-                  적성검사(30분, 객관식)를 통과하면 지원서가 최종 제출됩니다. 검사는 한 번만 응시할 수 있습니다.%s</p>
-                  <p style="margin:0 0 24px"><a href="%s/%d/test" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">적성검사 응시하기</a></p>
-                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 지원한 적이 없다면 이 메일은 무시하셔도 됩니다.</p>
-                </div>
-                """.formatted(escape(applicantName), escape(postingTitle), until, STATUS_URL, applicationId);
-        send(to, "[STAR 채용] 적성검사 안내 - " + postingTitle, html);
-    }
-
-    @Async
-    @Override
     public void sendTestFailed(String to, String applicantName, String postingTitle, String reason) {
         String why = switch (reason) {
             case "TIME_OVER" -> "제한 시간 안에 답안을 제출하지 않아";

@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// 채용 적성검사. 이력서를 낸 지원자(TEST_PENDING)가 한 번 응시하고, 서버가 채점한다.
+// 채용 적성검사. 이력서를 내는 순간 시작되어(TEST_IN_PROGRESS) 한 번 응시하고, 서버가 채점한다.
 //  - 필수 문항을 하나라도 틀리면 불합격, 선택 문항은 맞힌 만큼 가산점(관리자 목록에서 비교용)
 //  - 제한 시간 30분. 시작 시각과 만료 시각을 서버가 기록하므로 새로고침해도 시간이 다시 차지 않는다
 //  - 응시 기한은 공고 마감일(그날 23:59:59까지). 마감이 30분 안이면 만료도 그만큼 당겨진다. 상시 공고는 기한이 없다
@@ -50,17 +50,22 @@ public class AptitudeTestService {
     private final CareerMailer mailer;
     private final Clock clock;
 
-    // 화면 상태. 시간이 지났는데 제출되지 않은 응시는 여기서도 불합격으로 마무리한다 (정리 작업을 기다리지 않게)
+    // 화면 상태. 시간이 지났는데 제출되지 않은 응시는 여기서도 불합격으로 마무리한다 (정리 작업을 기다리지 않게).
+    // 응시 기록이 없는 검사 중 지원서(검사가 제출과 함께 시작되기 전에 낸 옛 지원서)는 여기서 시작한다
     @Transactional
     public AptitudeTestView view(Long applicationId, Long userId) {
         CareerApplication application = ownApplication(applicationId, userId);
         LocalDateTime now = LocalDateTime.now(clock);
         AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId).orElse(null);
         if (attempt == null) {
-            if (application.getStatus() == ApplicationStatus.TEST_PENDING && pastDeadline(application, now)) {
-                failUntaken(application);
+            if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) {
+                return notTaken(application, now);
             }
-            return notStarted(application, now);
+            if (pastDeadline(application, now)) {
+                failUntaken(application);
+                return notTaken(application, now);
+            }
+            attempt = begin(application, now);
         }
         if (!attempt.isFinished() && now.isAfter(attempt.getExpiresAt().plus(SUBMIT_GRACE))) {
             finish(attempt, Map.of(), now, AptitudeAttempt.TIME_OVER);
@@ -68,23 +73,14 @@ public class AptitudeTestService {
         return attempt.isFinished() ? result(application, attempt, now) : inProgress(application, attempt, now);
     }
 
-    // 응시 시작: 문항을 섞어 출제하고 만료 시각을 정한다. 이미 시작했으면 같은 문항·같은 만료 시각을 돌려준다
+    // 이력서를 낸 순간 검사를 시작한다 (CareerApplicationService.submit 이 같은 트랜잭션에서 부른다)
     @Transactional
-    public AptitudeTestView start(Long applicationId, Long userId) {
-        CareerApplication application = ownApplication(applicationId, userId);
-        LocalDateTime now = LocalDateTime.now(clock);
-        AptitudeAttempt existing = attemptRepository.findByApplicationId(applicationId).orElse(null);
-        if (existing != null) {
-            return view(applicationId, userId);
-        }
-        if (application.getStatus() != ApplicationStatus.TEST_PENDING) {
-            throw new IllegalArgumentException("적성검사를 응시할 수 있는 지원서가 아닙니다.");
-        }
-        if (pastDeadline(application, now)) {
-            // 예외로 끝내면 불합격 처리까지 롤백되므로 결과 화면(미응시)을 돌려준다
-            failUntaken(application);
-            return notStarted(application, now);
-        }
+    public void beginForNewApplication(CareerApplication application) {
+        begin(application, LocalDateTime.now(clock));
+    }
+
+    // 응시 시작: 문항을 섞어 출제하고 만료 시각을 정한다 (30분, 공고 마감이 더 이르면 그때까지)
+    private AptitudeAttempt begin(CareerApplication application, LocalDateTime now) {
         List<AptitudeQuestion> questions = new ArrayList<>(questionRepository.findActiveForGroup(application.getPostingGroup()));
         if (questions.isEmpty()) {
             throw new IllegalArgumentException("출제할 적성검사 문항이 없습니다. 채용 담당자에게 문의해주세요.");
@@ -95,9 +91,8 @@ public class AptitudeTestService {
         if (deadlineEnd != null && deadlineEnd.isBefore(expiresAt)) {
             expiresAt = deadlineEnd;
         }
-        AptitudeAttempt attempt = attemptRepository.save(
+        return attemptRepository.save(
                 new AptitudeAttempt(application, questions.stream().map(AptitudeQuestion::getId).toList(), now, expiresAt));
-        return inProgress(application, attempt, now);
     }
 
     // 답안 제출·채점. 통과하면 지원서가 접수(RECEIVED)되고 접수 확인 메일, 아니면 TEST_FAILED 와 결과 메일
@@ -174,7 +169,7 @@ public class AptitudeTestService {
     }
 
     private void failUntaken(CareerApplication application) {
-        if (application.getStatus() != ApplicationStatus.TEST_PENDING) return;
+        if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) return;
         application.changeStatus(ApplicationStatus.TEST_FAILED);
         mailer.sendTestFailed(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), NOT_TAKEN);
     }
@@ -198,12 +193,13 @@ public class AptitudeTestService {
         return end != null && now.isAfter(end);
     }
 
-    private AptitudeTestView notStarted(CareerApplication application, LocalDateTime now) {
+    // 응시 기록 없이 끝난 지원서: 기한 내 미응시로 불합격했거나, 적성검사 도입 전에 접수된 옛 지원서(검사 없이 통과한 것으로 본다)
+    private AptitudeTestView notTaken(CareerApplication application, LocalDateTime now) {
         List<AptitudeQuestion> questions = questionRepository.findActiveForGroup(application.getPostingGroup());
         int required = (int) questions.stream().filter(AptitudeQuestion::isRequired).count();
-        String state = application.getStatus() == ApplicationStatus.TEST_PENDING ? "NOT_STARTED" : "FAILED";
-        return new AptitudeTestView(state, application.getPostingTitle(), application.getPostingDeadline(), TIME_LIMIT_MINUTES,
-                required, questions.size() - required, null, null, now, "FAILED".equals(state) ? NOT_TAKEN : null);
+        boolean failed = application.getStatus() == ApplicationStatus.TEST_FAILED;
+        return new AptitudeTestView(failed ? "FAILED" : "PASSED", application.getPostingTitle(), application.getPostingDeadline(), TIME_LIMIT_MINUTES,
+                required, questions.size() - required, null, null, now, failed ? NOT_TAKEN : null);
     }
 
     private AptitudeTestView inProgress(CareerApplication application, AptitudeAttempt attempt, LocalDateTime now) {

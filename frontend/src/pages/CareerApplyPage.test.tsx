@@ -36,6 +36,8 @@ describe("CareerApplyPage", () => {
     vi.clearAllMocks();
     auth.user = { fullName: "홍지원", email: "me@star.com", phoneNumber: "010-1234-5678" };
     api.submitApplication.mockResolvedValue({ applicationId: 42 });
+    // 제출은 30분 검사가 바로 시작된다는 확인창을 거친다
+    vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
   it("계정의 이름·연락처·이메일을 잠근 채 보여주고, 이력서를 붙여 올리면 곧장 적성검사로 넘어간다", async () => {
@@ -45,7 +47,7 @@ describe("CareerApplyPage", () => {
     // 요약 줄은 직군 카드와 같은 양식
     expect(within(form).getByText("플랫폼개발팀")).toBeInTheDocument();
     expect(within(form).getByText("2026.09.01 ~ 상시")).toBeInTheDocument();
-    expect(screen.getByText(/검사를 통과해야 지원서가 최종 제출됩니다/)).toBeInTheDocument();
+    expect(screen.getByText(/필수 문항을 모두 맞혀야 지원서가 최종 제출됩니다/)).toBeInTheDocument();
 
     const name = screen.getByLabelText("이름");
     const phone = screen.getByLabelText("연락처");
@@ -60,7 +62,7 @@ describe("CareerApplyPage", () => {
     expect(name).toHaveValue("홍지원");
 
     // 이력서 파일만 붙이면 제출할 수 있다
-    const submit = screen.getByRole("button", { name: "다음: 적성검사" });
+    const submit = screen.getByRole("button", { name: "제출하고 적성검사 시작" });
     expect(submit).toBeDisabled();
     const resume = new File(["pdf"], "이력서.pdf", { type: "application/pdf" });
     await userEvent.upload(screen.getByLabelText("이력서 파일"), resume);
@@ -82,7 +84,7 @@ describe("CareerApplyPage", () => {
     expect(screen.getByLabelText("연락처")).toHaveValue("");
     expect(screen.getByRole("link", { name: "마이페이지에서 연락처 등록" })).toHaveAttribute("href", "/mypage");
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
-    expect(screen.getByRole("button", { name: "다음: 적성검사" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "제출하고 적성검사 시작" })).toBeDisabled();
   });
 
   it("공고로 돌아가는 링크가 있고, 없는 공고와 마감된 공고는 안내만 보여준다", () => {
@@ -110,7 +112,7 @@ describe("CareerApplyPage", () => {
     expect(screen.queryByText(/photo\.png/)).toBeNull();
 
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
-    await userEvent.click(screen.getByRole("button", { name: "다음: 적성검사" }));
+    await userEvent.click(screen.getByRole("button", { name: "제출하고 적성검사 시작" }));
     expect(await screen.findByText("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.")).toBeInTheDocument();
   });
 
@@ -126,6 +128,16 @@ describe("CareerApplyPage", () => {
 
     fireEvent.drop(screen.getByTestId("resume-dropzone"), { dataTransfer: { files: [new File(["hwp"], "이력서.hwp")] } });
     expect(screen.getByText(/이력서\.hwp/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "다음: 적성검사" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "제출하고 적성검사 시작" })).toBeEnabled();
+  });
+
+  it("확인창에서 취소하면 제출하지 않는다 (검사 타이머가 바로 시작되므로)", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderAt();
+    await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "제출하고 적성검사 시작" }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("30분"));
+    expect(api.submitApplication).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "지원서 작성" })).toBeInTheDocument();
   });
 });

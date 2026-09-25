@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { TEST_FAIL_REASON_LABEL, fetchTest, startTest, submitTest, type AptitudeTest } from "../api/careers";
+import { TEST_FAIL_REASON_LABEL, fetchTest, submitTest, type AptitudeTest } from "../api/careers";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
 import { panelCardStyle } from "../styles/shared";
 
 // 적성검사 (/careers/applications/:id/test). 로그인 필요, 본인 지원서만.
-//  안내 → 시작(30분 타이머가 서버에서 시작) → 문항 풀이 → 제출 → 결과. 시간이 다 되면 저절로 제출한다.
+//  이력서를 내는 순간 서버에서 30분 타이머가 시작돼 있다. 문항 풀이 → 제출 → 결과. 시간이 다 되면 저절로 제출한다.
 //  고른 답은 새로고침에 대비해 이 탭(sessionStorage)에 잠시 둔다. 채점·시간 판정은 서버가 한다
 export function AptitudeTestPage() {
   const { id } = useParams();
@@ -34,19 +34,6 @@ export function AptitudeTestPage() {
       // 저장이 막힌 환경에서는 새로고침 때 답이 사라질 뿐이다
     }
   }, [applicationId, answers]);
-
-  async function begin() {
-    if (!window.confirm("검사를 시작하면 30분 타이머가 바로 시작되고 멈추지 않습니다.\n다시 응시할 수 없습니다. 시작할까요?")) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setTest(await startTest(applicationId));
-    } catch (err) {
-      setError(message(err, "검사를 시작하지 못했습니다."));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   // 시간이 다 됐을 때는 묻지 않고 바로 낸다
   const submit = useCallback(
@@ -85,53 +72,12 @@ export function AptitudeTestPage() {
 
         {error && <p role="alert" style={{ margin: "0 0 16px", color: "var(--color-danger)" }}>{error}</p>}
         {test === null && !error && <LogoLoader />}
-        {test?.state === "NOT_STARTED" && <Intro test={test} busy={busy} onStart={begin} />}
         {test?.state === "IN_PROGRESS" && (
           <InProgress test={test} answers={answers} busy={busy} onAnswer={(q, c) => setAnswers((prev) => ({ ...prev, [q]: c }))} onSubmit={submit} />
         )}
         {(test?.state === "PASSED" || test?.state === "FAILED") && <Result test={test} />}
       </div>
     </div>
-  );
-}
-
-function Intro({ test, busy, onStart }: { test: AptitudeTest; busy: boolean; onStart: () => void }) {
-  const rules = [
-    `문항 ${test.requiredCount + test.optionalCount}개 (필수 ${test.requiredCount} · 선택 ${test.optionalCount}), 모두 객관식입니다.`,
-    "필수 문항은 모두 맞혀야 통과합니다. 하나라도 틀리면 불합격입니다.",
-    "선택 문항은 맞힌 만큼 가산점이 붙어 서류 검토에 참고됩니다.",
-    `제한 시간은 ${test.timeLimitMinutes}분입니다. 시작하면 새로고침하거나 창을 닫아도 시간이 멈추지 않고, 시간이 다 되면 그때까지의 답으로 자동 제출됩니다.`,
-    "한 번만 응시할 수 있습니다. 같은 공고에는 다음 채용 기간에 다시 지원할 수 있습니다.",
-    test.deadline ? `응시 기한: 공고 마감일인 ${formatDate(test.deadline)}까지` : "응시 기한: 상시 채용 공고라 기한이 없습니다.",
-  ];
-  return (
-    <section aria-label="적성검사 안내" style={{ ...panelCardStyle }}>
-      {/* 이력서를 올리면 바로 이 화면으로 온다. 아직 제출이 끝난 게 아님을 먼저 알린다 */}
-      <p
-        style={{
-          margin: "0 0 20px",
-          padding: "12px 14px",
-          borderRadius: 10,
-          fontSize: 14,
-          lineHeight: 1.6,
-          fontWeight: 600,
-          color: "var(--color-primary)",
-          backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
-          wordBreak: "keep-all",
-        }}
-      >
-        이력서가 저장되었습니다. 적성검사를 통과해야 지원서가 최종 제출됩니다.
-      </p>
-      <h2 style={{ margin: "0 0 12px", fontSize: 18, color: "var(--color-text)" }}>응시 전에 확인해 주세요</h2>
-      <ul style={{ margin: "0 0 24px", paddingLeft: 20, display: "flex", flexDirection: "column", gap: 8, fontSize: 15, lineHeight: 1.7, color: "var(--color-text)", wordBreak: "keep-all" }}>
-        {rules.map((rule) => (
-          <li key={rule}>{rule}</li>
-        ))}
-      </ul>
-      <button type="button" onClick={onStart} disabled={busy} style={{ ...primaryButton, opacity: busy ? 0.6 : 1 }}>
-        {busy ? <LogoLoader inline label="시작하는 중" /> : "검사 시작"}
-      </button>
-    </section>
   );
 }
 
@@ -287,11 +233,6 @@ function useRemainingSeconds(expiresAt: string | null, serverNow: string): numbe
 
 function formatClock(seconds: number): string {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-function formatDate(iso: string): string {
-  const [y, m, d] = iso.split("-");
-  return `${y}.${m}.${d}`;
 }
 
 function storageKey(applicationId: number) {

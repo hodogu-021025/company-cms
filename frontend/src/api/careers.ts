@@ -1,21 +1,20 @@
 import { apiJson } from "./client";
 
 // 채용 지원서 API. 접수는 로그인한 회원이(지원자 이름·이메일·연락처는 서버가 계정에서 채운다), 목록·상태·파일은 관리자만.
-// 흐름: 이력서 제출(TEST_PENDING) → 적성검사 → 통과하면 접수(RECEIVED), 아니면 TEST_FAILED → 이후는 관리자가 바꾼다
-export type ApplicationStatus = "TEST_PENDING" | "TEST_FAILED" | "RECEIVED" | "REVIEWING" | "ACCEPTED" | "REJECTED";
+// 흐름: 이력서 제출과 동시에 적성검사 시작(TEST_IN_PROGRESS, 30분) → 통과하면 접수(RECEIVED), 아니면 TEST_FAILED → 이후는 관리자가 합격/불합격으로 바꾼다
+export type ApplicationStatus = "TEST_IN_PROGRESS" | "TEST_FAILED" | "RECEIVED" | "ACCEPTED" | "REJECTED";
 
 export const APPLICATION_STATUS_LABEL: Record<ApplicationStatus, string> = {
-  TEST_PENDING: "검사 대기",
+  TEST_IN_PROGRESS: "검사 중",
   TEST_FAILED: "검사 불합격",
   RECEIVED: "접수",
-  REVIEWING: "검토 중",
   ACCEPTED: "합격",
   REJECTED: "불합격",
 };
 
 // 적성검사 단계 (결과로만 정해져 관리자가 바꾸지 않는다)
 export function isTestStage(status: ApplicationStatus): boolean {
-  return status === "TEST_PENDING" || status === "TEST_FAILED";
+  return status === "TEST_IN_PROGRESS" || status === "TEST_FAILED";
 }
 
 export interface ApplicationFields {
@@ -131,12 +130,11 @@ export interface MyApplication {
   createdAt: string;
 }
 
-// 상태 색: 접수·검사 대기는 흐리게, 검토 중은 파랑, 합격은 초록, 불합격·검사 불합격은 빨강
+// 상태 색: 접수는 흐리게, 검사 중은 파랑, 합격은 초록, 불합격·검사 불합격은 빨강
 export const APPLICATION_STATUS_COLOR: Record<ApplicationStatus, string> = {
-  TEST_PENDING: "var(--color-text-muted)",
+  TEST_IN_PROGRESS: "var(--color-primary)",
   TEST_FAILED: "var(--color-danger)",
   RECEIVED: "var(--color-text-muted)",
-  REVIEWING: "var(--color-primary)",
   ACCEPTED: "var(--color-success)",
   REJECTED: "var(--color-danger)",
 };
@@ -145,8 +143,8 @@ export function fetchMyApplications(): Promise<MyApplication[]> {
   return apiJson<MyApplication[]>("/careers/applications/mine");
 }
 
-// 적성검사 화면 상태 (서버 AptitudeTestView). 정답은 오지 않는다
-export type TestState = "NOT_STARTED" | "IN_PROGRESS" | "PASSED" | "FAILED";
+// 적성검사 화면 상태 (서버 AptitudeTestView). 검사는 이력서 제출과 함께 이미 시작돼 있다. 정답은 오지 않는다
+export type TestState = "IN_PROGRESS" | "PASSED" | "FAILED";
 
 export interface TestQuestion {
   id: number;
@@ -175,10 +173,6 @@ export interface AptitudeTest {
 
 export function fetchTest(applicationId: number): Promise<AptitudeTest> {
   return apiJson<AptitudeTest>(`/careers/applications/${applicationId}/test`);
-}
-
-export function startTest(applicationId: number): Promise<AptitudeTest> {
-  return apiJson<AptitudeTest>(`/careers/applications/${applicationId}/test/start`, { method: "POST" });
 }
 
 // answers: 문항 id → 고른 보기 번호(0부터)

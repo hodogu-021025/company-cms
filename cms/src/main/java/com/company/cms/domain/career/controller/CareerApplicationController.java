@@ -40,11 +40,6 @@ public class CareerApplicationController {
         return ResponseEntity.ok(testService.view(id, currentUser.userId()));
     }
 
-    // 응시 시작 (30분 타이머가 이때 시작된다). 이미 시작했으면 같은 문항을 다시 준다
-    @PostMapping("/{id}/test/start")
-    public ResponseEntity<AptitudeTestView> startTest(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(testService.start(id, currentUser.userId()));
-    }
 
     // 답안 제출 → 채점 결과 (한 번만)
     @PostMapping("/{id}/test/submit")

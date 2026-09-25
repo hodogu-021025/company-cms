@@ -81,10 +81,10 @@ describe("CareerApplicationAdminPage", () => {
     expect(screen.getByText("잘 부탁드립니다")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
-    await userEvent.click(screen.getByRole("option", { name: "검토 중" }));
-    // 검토 중은 결과가 아니라 묻지 않고 메일 없이 저장한다
-    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REVIEWING", false);
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "홍지원 상태" })).toHaveTextContent("검토 중"));
+    await userEvent.click(screen.getByRole("option", { name: "불합격" }));
+    // 상태만 저장한다 (메일은 결과 메일 칸의 버튼으로 따로)
+    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REJECTED", false);
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "홍지원 상태" })).toHaveTextContent("불합격"));
   });
 
   it("합격으로 바꾸면 묻지 않고 상태만 저장하고, 결과 메일 칸에 보내기 버튼이 생긴다. 보내면 발송 완료로 바뀐다", async () => {
