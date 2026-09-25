@@ -35,7 +35,7 @@ export function PostDetailPage() {
   const [post, setPost] = useState<PostDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 돌아갈 목록("목록으로" 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 공지도 글 상세는 /board/:id 라서
+  // 돌아갈 목록(위쪽 카테고리 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 공지도 글 상세는 /board/:id 라서
   // URL만 보면 게시판으로 잘못 돌아가므로, 공지 카테고리 글이면 공지 목록으로 보낸다 (카테고리는 글 응답의 slug 로 안다)
   const isNotice = post !== null && post.categorySlug === NOTICE_CATEGORY_SLUG;
   const listPath = isNotice ? "/intranet/notices" : "/board";
@@ -125,8 +125,11 @@ export function PostDetailPage() {
       <Header />
       {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
       <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
+        {/* 위쪽 카테고리 이름("공지사항"·"게시판")을 누르면 그 목록으로 돌아간다 (따로 "목록으로" 링크를 두지 않는다) */}
         <div style={{ marginBottom: 8, fontSize: 13, color: "var(--color-text-muted)" }}>
-          {post.categoryName}
+          <Link to={listPath} className="post-category-link" style={{ color: "var(--color-primary)", fontWeight: 600, textDecoration: "none" }}>
+            {post.categoryName}
+          </Link>
           {post.status === "DRAFT" && <> · 임시저장</>}
         </div>
         <h1 style={{ margin: "0 0 12px" }}>
@@ -215,12 +218,6 @@ export function PostDetailPage() {
 
         {/* 게시된 글에만 댓글 (임시저장 글은 작성자만 보므로 두지 않는다) */}
         {post.status === "PUBLISHED" && <PostComments postId={post.id} />}
-
-        <div style={{ marginTop: 32 }}>
-          <Link to={listPath} style={{ color: "var(--color-text-muted)", fontSize: 14 }}>
-            목록으로
-          </Link>
-        </div>
       </div>
     </div>
   );

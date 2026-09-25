@@ -1535,3 +1535,8 @@ body {
 .empty-state-button:focus-visible {
   border-color: var(--color-primary) !important;
 }
+
+/* 글 상세 위쪽의 카테고리 이름: 누르면 그 목록으로 (올리면 밑줄) */
+.post-category-link:hover {
+  text-decoration: underline !important;
+}

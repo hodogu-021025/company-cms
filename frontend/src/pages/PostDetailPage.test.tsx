@@ -54,18 +54,19 @@ function renderAt(path: string, categoryId: number) {
 describe("PostDetailPage 돌아갈 목록", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("인트라넷(/board/:id)에서 연 공지는 인트라넷 공지 목록으로 돌아간다", async () => {
+  it("위쪽 '공지사항'을 누르면 인트라넷 공지 목록으로 가고, 아래 '목록으로' 링크는 없다", async () => {
     renderAt("/board/5", NOTICE_CATEGORY);
     await screen.findByText("글 제목");
-    await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/intranet/notices"));
+    await vi.waitFor(() => expect(screen.getByRole("link", { name: "공지사항" })).toHaveAttribute("href", "/intranet/notices"));
+    expect(screen.queryByRole("link", { name: "목록으로" })).toBeNull();
     // 수정 화면도 공지로 열리도록 카테고리를 넘긴다
     expect(screen.getByRole("link", { name: "수정" })).toHaveAttribute("href", "/board/5/edit?category=notice");
   });
 
-  it("인트라넷 게시판 글은 게시판 목록으로 돌아간다", async () => {
+  it("게시판 글은 위쪽 '게시판'이 게시판 목록으로 이어진다", async () => {
     renderAt("/board/5", BOARD_CATEGORY);
     await screen.findByText("글 제목");
-    expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/board");
+    expect(screen.getByRole("link", { name: "게시판" })).toHaveAttribute("href", "/board");
     // 공지 여부는 글 응답의 categorySlug 로 알므로 카테고리 목록은 부르지 않는다
     expect(api.apiJson).not.toHaveBeenCalledWith("/categories");
   });
