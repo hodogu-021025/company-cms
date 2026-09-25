@@ -72,7 +72,7 @@ export function CareerPostingPage() {
                   {isPostingClosed(posting) ? "접수가 마감된 공고입니다" : `${posting.title} 포지션에 지원하기`}
                 </strong>
                 <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                  로그인 후 이력서를 내고 적성검사(30분)를 통과하면 접수됩니다
+                  로그인 후 이력서를 내고 적성검사(30분)를 통과하면 최종 제출됩니다
                 </span>
               </span>
               {isPostingClosed(posting) ? (

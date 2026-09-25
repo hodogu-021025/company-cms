@@ -87,10 +87,6 @@ public class CareerApplicationService {
         if (!RESUME_EXTENSIONS.contains(AttachmentPolicy.extensionOf(file.getOriginalFilename()))) {
             throw new IllegalArgumentException(FILE_TYPE_MESSAGE);
         }
-        // 같은 곳에서 파일을 계속 올려 저장소를 채우는 것을 막는다
-        if (!ipLimiter.tryAcquire(clientIp)) {
-            throw new TooManyRequestsException("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.");
-        }
         // 공고와 모집 기간은 서버 사본(CareerPostingCatalog)에서 가져온다 (화면이 보낸 제목·기간을 믿지 않는다)
         CareerPostingCatalog.Posting posting = catalog.find(request.postingGroup(), request.postingId())
                 .orElseThrow(() -> new IllegalArgumentException(POSTING_NOT_FOUND_MESSAGE));
@@ -100,6 +96,11 @@ public class CareerApplicationService {
         // 재응시가 없으므로 같은 공고·같은 채용 기간에는 한 번만 지원한다 (다음 채용 기간 = 다음 게시일)
         if (repository.existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(userId, posting.group(), posting.id(), posting.postedOn())) {
             throw new IllegalArgumentException(ALREADY_APPLIED_MESSAGE);
+        }
+        // 같은 곳에서 파일을 계속 올려 저장소를 채우는 것을 막는다. 실제로 저장하는 요청만 세도록 검사들 뒤에 둔다
+        // (마감·중복 같은 안내를 몇 번 받았다고 한 시간 막히지 않게)
+        if (!ipLimiter.tryAcquire(clientIp)) {
+            throw new TooManyRequestsException("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.");
         }
         String phone = PhoneNumberFormatter.normalize(applicant.getPhoneNumber());
         String storedUrl = fileStorageService.store(file);

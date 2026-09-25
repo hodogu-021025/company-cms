@@ -1,5 +1,5 @@
 import { useState, type FocusEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
@@ -14,6 +14,9 @@ export function LoginPage() {
   const { login } = useAuth();
   const { theme } = useTheme();
   const navigate = useNavigate();
+  // 로그인이 필요한 화면(RequireAuth 등)에서 보내졌으면 로그인 뒤 그 화면으로 돌아간다. 이 사이트 안 주소만 받는다
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const returnTo = typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "/";
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [autoLogin, setAutoLogin] = useState(false);
@@ -26,7 +29,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login(username, password, autoLogin);
-      navigate("/");
+      navigate(returnTo, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "로그인에 실패했습니다.");
     } finally {
