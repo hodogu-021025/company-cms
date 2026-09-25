@@ -104,7 +104,23 @@ export function NoticesPage() {
 
         {/* 전체 공지 / 팀 공지 (직원·관리자에게만) */}
         {scope !== undefined && (
-          <div role="tablist" aria-label="공지 범위" style={{ display: "inline-flex", gap: 4, padding: 4, marginBottom: 12, borderRadius: 10, backgroundColor: "var(--color-button-bg)" }}>
+          <div role="tablist" aria-label="공지 범위" className="notice-scope" style={{ display: "inline-grid", gridTemplateColumns: `repeat(${SCOPE_TABS.length}, 1fr)`, position: "relative", padding: 4, marginBottom: 12, borderRadius: 10, backgroundColor: "var(--color-button-bg)" }}>
+            {/* 골라진 칸 뒤의 흰 판. 탭을 바꾸면 이 판이 옆 칸으로 미끄러진다 (칸 폭이 같아 translateX 로 옮긴다) */}
+            <span
+              aria-hidden="true"
+              className="notice-scope-thumb"
+              style={{
+                position: "absolute",
+                top: 4,
+                bottom: 4,
+                left: 4,
+                width: `calc((100% - 8px) / ${SCOPE_TABS.length})`,
+                borderRadius: 8,
+                backgroundColor: "var(--color-surface)",
+                boxShadow: "0 1px 3px rgba(0, 0, 0, 0.08)",
+                transform: `translateX(${SCOPE_TABS.findIndex((tab) => tab.key === scope) * 100}%)`,
+              }}
+            />
             {SCOPE_TABS.map((tab) => {
               const selected = tab.key === scope;
               return (
@@ -114,17 +130,19 @@ export function NoticesPage() {
                   role="tab"
                   aria-selected={selected}
                   onClick={() => switchScope(tab.key)}
+                  className="notice-scope-tab"
                   style={{
+                    position: "relative",
                     padding: "7px 16px",
                     fontSize: 13,
                     fontWeight: 600,
                     fontFamily: "inherit",
                     color: selected ? "var(--color-text)" : "var(--color-text-muted)",
-                    backgroundColor: selected ? "var(--color-surface)" : "transparent",
+                    background: "transparent",
                     border: "none",
                     borderRadius: 8,
-                    boxShadow: selected ? "0 1px 3px rgba(0, 0, 0, 0.08)" : "none",
                     cursor: "pointer",
+                    whiteSpace: "nowrap",
                   }}
                 >
                   {tab.label}

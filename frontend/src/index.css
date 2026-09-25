@@ -1512,3 +1512,17 @@ body {
 .career-app-detail {
   background-color: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
 }
+
+/* 공지사항의 전체 공지 / 팀 공지 토글: 골라진 칸 뒤의 흰 판이 옆 칸으로 미끄러지고 글자색이 따라 바뀐다 */
+.notice-scope-thumb {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.notice-scope-tab {
+  transition: color 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notice-scope-thumb,
+  .notice-scope-tab {
+    transition: none;
+  }
+}
