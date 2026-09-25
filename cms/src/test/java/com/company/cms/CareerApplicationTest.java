@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -67,6 +69,8 @@ class CareerApplicationTest {
     private AptitudeQuestionRepository questionRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -235,8 +239,10 @@ class CareerApplicationTest {
         long second = submit(employeeToken, "{\"postingGroup\": \"operate\", \"postingId\": \"service-operations-manager\", \"postingTitle\": \"x\"}");
         mockMvc.perform(post("/api/careers/applications/" + second + "/test/start").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
-        jdbcTemplate.update("UPDATE aptitude_attempts SET expires_at = ? WHERE application_id = ?",
-                java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(5)), second);
+        // 풀이 autocommit=false 라 트랜잭션 안에서 바꿔야 실제로 저장된다. 서비스 시계(한국 시간)보다 확실히 과거로
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> jdbcTemplate.update(
+                "UPDATE aptitude_attempts SET expires_at = ? WHERE application_id = ?",
+                java.sql.Timestamp.valueOf(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusHours(1)), second));
         mockMvc.perform(post("/api/careers/applications/" + second + "/test/submit").header("Authorization", "Bearer " + employeeToken)
                         .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("operate"))))
                 .andExpect(jsonPath("$.state").value("FAILED"))
