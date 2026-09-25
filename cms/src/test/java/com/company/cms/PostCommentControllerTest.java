@@ -130,6 +130,9 @@ class PostCommentControllerTest {
         long reply = comment(secondToken, postId, "답글", top);
         // 답글에 답하면 같은 원 댓글 아래에 붙는다
         long replyToReply = comment(firstToken, postId, "답글의 답글", reply);
+        // 목록에는 답글까지 센 댓글 수가 실린다
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(board.getId())).header("Authorization", "Bearer " + writerToken))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].commentCount".formatted(postId)).value(3));
         mockMvc.perform(get(path).header("Authorization", "Bearer " + writerToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].parentId".formatted(reply)).value((int) top))
                 .andExpect(jsonPath("$[?(@.id == %d)].parentId".formatted(replyToReply)).value((int) top))
@@ -169,6 +172,9 @@ class PostCommentControllerTest {
         mockMvc.perform(delete(path + "/" + replyToReply).header("Authorization", "Bearer " + firstToken)).andExpect(status().isNoContent());
         mockMvc.perform(get(path).header("Authorization", "Bearer " + writerToken))
                 .andExpect(jsonPath("$.length()").value(0));
+        // 지운 댓글은 목록의 댓글 수에서 빠진다
+        mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(board.getId())).header("Authorization", "Bearer " + writerToken))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].commentCount".formatted(postId)).value(0));
 
         // 글을 볼 수 없는 회원·비회원은 댓글도 보거나 쓸 수 없다
         String memberToken = login(member.getUsername());

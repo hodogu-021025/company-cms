@@ -85,3 +85,13 @@ export function TeamBadge({ team, size = 13 }: { team: string; size?: number }) 
     </span>
   );
 }
+
+// 목록 제목 뒤의 댓글 수 "[3]". 댓글이 없으면 그리지 않는다
+export function CommentCount({ count }: { count?: number }) {
+  if (!count || count <= 0) return null;
+  return (
+    <span aria-label={`댓글 ${count}개`} style={{ flexShrink: 0, marginLeft: 6, fontSize: "0.9em", fontWeight: 700, color: "var(--color-primary)" }}>
+      [{count}]
+    </span>
+  );
+}

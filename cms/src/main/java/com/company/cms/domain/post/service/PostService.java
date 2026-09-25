@@ -11,6 +11,7 @@ import com.company.cms.domain.post.event.NoticeDeletedEvent;
 import com.company.cms.domain.post.event.NoticePublishedEvent;
 import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.post.repository.CategoryRepository;
+import com.company.cms.domain.post.repository.PostCommentRepository;
 import com.company.cms.domain.post.repository.PostReadRepository;
 import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
@@ -50,6 +51,7 @@ public class PostService {
 
     private final PostRepository postRepository;
     private final PostReadRepository postReadRepository;
+    private final PostCommentRepository commentRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
@@ -166,6 +168,22 @@ public class PostService {
     }
 
     // 로그인한 사용자에게는 "게시된 지 3일(NEW_WINDOW) 안이고 아직 열어 보지 않은 글"에 unread 를 켠다. 읽음 기록은 SQL 한 번으로 모아 본다.
+    // 목록에 N 표시와 댓글 수를 붙인다
+    private List<PostSummary> decorate(List<PostSummary> posts, Long viewerId) {
+        return withCommentCounts(markUnread(posts, viewerId));
+    }
+
+    // 목록에 실린 글들의 댓글 수를 한 번에 세어 붙인다 (댓글이 하나도 없으면 목록을 그대로 둔다)
+    private List<PostSummary> withCommentCounts(List<PostSummary> posts) {
+        if (posts.isEmpty()) return posts;
+        java.util.Map<Long, Long> counts = new java.util.HashMap<>();
+        for (Object[] row : commentRepository.countLiveByPostIds(posts.stream().map(PostSummary::id).toList())) {
+            counts.put((Long) row[0], ((Number) row[1]).longValue());
+        }
+        if (counts.isEmpty()) return posts;
+        return posts.stream().map(p -> p.withCommentCount(counts.getOrDefault(p.id(), 0L))).toList();
+    }
+
     private List<PostSummary> markUnread(List<PostSummary> posts, Long viewerId) {
         if (viewerId == null || posts.isEmpty()) return posts;
         LocalDateTime since = LocalDateTime.now().minus(NEW_WINDOW);
@@ -194,7 +212,7 @@ public class PostService {
 
         // 고정글은 커서 페이징 대상이 아니라 첫 페이지(cursorId == null)에서만 상단에 얹어 보여준다.
         if (cursorId != null) {
-            return markUnread(generalPosts, viewerId);
+            return decorate(generalPosts, viewerId);
         }
 
         List<PostSummary> pinnedPosts =
@@ -202,12 +220,14 @@ public class PostService {
 
         List<PostSummary> result = new ArrayList<>(pinnedPosts);
         result.addAll(generalPosts);
-        return markUnread(result, viewerId);
+        return decorate(result, viewerId);
     }
 
     // "내 글": 임시저장 글이 먼저, 그 다음 최신순. page(0부터)/size 로 잘라 읽는다.
     public Page<PostSummary> listMyPosts(Long authorId, int page, int size) {
-        return postRepository.findMyPage(authorId, pageRequest(page, size));
+        Page<PostSummary> found = postRepository.findMyPage(authorId, pageRequest(page, size));
+        List<PostSummary> counted = withCommentCounts(found.getContent());
+        return counted == found.getContent() ? found : new org.springframework.data.domain.PageImpl<>(counted, found.getPageable(), found.getTotalElements());
     }
 
     // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
@@ -217,7 +237,7 @@ public class PostService {
         String resolvedScope = scope == null ? null : scope.strip().toUpperCase();
         if (resolvedScope != null && !resolvedScope.equals("ALL") && !resolvedScope.equals("TEAM")) resolvedScope = null;
         Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, view.team(), view.seeAll(), resolvedScope, pageRequest(page, size));
-        List<PostSummary> marked = markUnread(found.getContent(), viewerId);
+        List<PostSummary> marked = decorate(found.getContent(), viewerId);
         return marked == found.getContent() ? found : new org.springframework.data.domain.PageImpl<>(marked, found.getPageable(), found.getTotalElements());
     }
 
@@ -235,7 +255,7 @@ public class PostService {
         TeamView view = teamView(viewerRoles, viewerId);
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
 
-        return markUnread(postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, view.team(), view.seeAll(), pageable)
+        return decorate(postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, view.team(), view.seeAll(), pageable)
                 .stream()
                 .map(this::toPostSummary)
                 .toList(), viewerId);

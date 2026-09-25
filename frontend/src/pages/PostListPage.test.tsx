@@ -28,6 +28,8 @@ function pageOf(page: number, totalPages: number) {
       categoryName: "게시판",
       categoryAccessLevel: "EMPLOYEE", unread: false,
       authorName: "김직원",
+      // 첫 글에만 댓글이 있다
+      commentCount: page === 0 && i === 0 ? 3 : 0,
     })),
     page,
     size: 10,
@@ -52,6 +54,9 @@ describe("PostListPage 페이지 나눔", () => {
     );
     expect(await screen.findByText("게시글 1")).toBeInTheDocument();
     expect(screen.getByText("고정")).toBeInTheDocument();
+    // 댓글이 있는 글만 제목 뒤에 댓글 수가 붙는다
+    expect(screen.getAllByLabelText(/^댓글 \d+개$/)).toHaveLength(1);
+    expect(screen.getByLabelText("댓글 3개")).toHaveTextContent("[3]");
     expect(api.fetchBoardPage).toHaveBeenCalledWith(0, "GENERAL");
 
     await userEvent.click(screen.getByRole("button", { name: "다음 페이지" }));

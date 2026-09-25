@@ -7,7 +7,7 @@ import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
-import { PostTagBadge } from "../components/PostTagBadge";
+import { CommentCount, PostTagBadge } from "../components/PostTagBadge";
 import { POST_TAGS, displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
@@ -172,7 +172,10 @@ export function PostListPage() {
                     </span>
                   )}
                 </div>
-                <strong style={{ fontSize: 16 }}>{post.title}</strong>
+                <strong style={{ fontSize: 16 }}>
+                  {post.title}
+                  <CommentCount count={post.commentCount} />
+                </strong>
                 {post.summary && (
                   <p
                     style={{

@@ -7,7 +7,7 @@ import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { hoverLinkCardStyle } from "../styles/shared";
-import { PostTagBadge } from "../components/PostTagBadge";
+import { CommentCount, PostTagBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 import { EmptyStateCard } from "../components/EmptyStateCard";
@@ -86,7 +86,10 @@ export function MyPostsPage() {
                         </span>
                       )}
                     </div>
-                    <strong style={{ fontSize: 16 }}>{post.title}</strong>
+                    <strong style={{ fontSize: 16 }}>
+                      {post.title}
+                      <CommentCount count={post.commentCount} />
+                    </strong>
                     <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 10 }}>
                       {isDraft ? "이어서 작성하려면 클릭" : `조회 ${post.viewCount}`}
                     </div>

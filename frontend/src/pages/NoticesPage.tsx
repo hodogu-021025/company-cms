@@ -8,7 +8,7 @@ import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
-import { NewBadge, PostTagBadge, TeamBadge } from "../components/PostTagBadge";
+import { CommentCount, NewBadge, PostTagBadge, TeamBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 import { EmptyStateCard } from "../components/EmptyStateCard";
@@ -193,6 +193,7 @@ export function NoticesPage() {
                     {post.pinned && <ChatIcon name="pin" size={14} label="고정" style={{ verticalAlign: "-2px", marginRight: 5 }} />}
                     <PostTagBadge tag={post.tag} /> {post.team && <TeamBadge team={post.team} />}
                     {post.title}
+                    <CommentCount count={post.commentCount} />
                     {post.unread && <NewBadge />}
                   </strong>
                   {post.summary && (

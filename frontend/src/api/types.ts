@@ -61,6 +61,8 @@ export interface PostSummary {
   authorName: string;
   // 로그인한 사용자가 아직 열어 보지 않은 최근 글 (목록의 N 표시). 비회원에게는 항상 false
   unread: boolean;
+  // 지우지 않은 댓글 수 (답글 포함). 목록 제목 뒤에 "[3]"으로 보인다
+  commentCount: number;
 }
 
 export interface AttachmentResponse {
