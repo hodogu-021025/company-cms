@@ -14,7 +14,7 @@ import { ChatIcon } from "../../components/intranet/ChatIcon";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
-import { panelCardStyle } from "../../styles/shared";
+import { panelCardStyle, smallButtonStyle as smallButton } from "../../styles/shared";
 
 const STATUSES: ApplicationStatus[] = ["RECEIVED", "REVIEWING", "ACCEPTED", "REJECTED"];
 // 적성검사 단계: 필터로만 보고, 상태는 검사 결과로 정해져 바꾸지 않는다
@@ -204,13 +204,16 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
         <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
           {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 안내만 */}
           {row.notifiedAt ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "var(--color-success)" }}>
-              <span aria-hidden="true">✓</span>
-              발송 완료
-              <span style={{ fontWeight: 400, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
-            </span>
+            <>
+              {/* 휴가 승인의 상태 칩과 같은 알약 표시 */}
+              <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600, color: "var(--color-success)", border: "1px solid var(--color-success)", backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)" }}>
+                발송 완료
+              </span>
+              <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
+            </>
           ) : resultDecided ? (
-            <button type="button" onClick={onNotify} disabled={busy} style={{ ...mailButtonStyle, opacity: busy ? 0.6 : 1 }}>
+            // 휴가 승인의 "최종 승인" 버튼과 같은 모양
+            <button type="button" onClick={onNotify} disabled={busy} style={{ ...smallButton, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
               {APPLICATION_STATUS_LABEL[row.status]} 메일 보내기
             </button>
           ) : (
@@ -251,20 +254,6 @@ const tdStyle: CSSProperties = { padding: "10px 14px", color: "var(--color-text)
 const detailLabelStyle: CSSProperties = { margin: "0 0 4px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-muted)" };
 const detailValueStyle: CSSProperties = { margin: 0, color: "var(--color-text)" };
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", color: "var(--color-primary)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textAlign: "left" };
-// 결과 메일 보내기: 눈에 띄는 작은 알약 버튼 (상태 드롭다운과 높이를 맞춘다)
-const mailButtonStyle: CSSProperties = {
-  padding: "6px 12px",
-  borderRadius: 999,
-  border: "1px solid var(--color-primary)",
-  backgroundColor: "transparent",
-  color: "var(--color-primary)",
-  fontWeight: 700,
-  fontSize: 12,
-  cursor: "pointer",
-  fontFamily: "inherit",
-  whiteSpace: "nowrap",
-};
-
 // 펼친 내용의 적성검사 한 줄: 필수 맞힌 수 · 가산점 · 걸린 시간 (불합격이면 사유)
 function testSummary(row: CareerApplication): string {
   const t = row.test;
