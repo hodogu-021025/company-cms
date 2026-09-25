@@ -88,6 +88,14 @@ public class AptitudeAttempt extends BaseTimeEntity {
         return passed != null;
     }
 
+    // 제출한 답 (문항 id → 고른 보기 번호). 답하지 않은 문항은 빠져 있다
+    public Map<Long, Integer> answerMap() {
+        if (answers == null || answers.isBlank()) return Map.of();
+        return Arrays.stream(answers.split(","))
+                .map(pair -> pair.split(":"))
+                .collect(Collectors.toMap(p -> Long.valueOf(p[0]), p -> Integer.valueOf(p[1])));
+    }
+
     // 채점 결과를 남긴다. 답은 "문항:보기" 쉼표 목록
     public void finish(Map<Long, Integer> answerMap, LocalDateTime submittedAt, int requiredTotal, int requiredCorrect,
                        int bonusTotal, int bonusScore, String failReason) {

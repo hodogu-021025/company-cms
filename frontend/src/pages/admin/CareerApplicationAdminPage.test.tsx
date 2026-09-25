@@ -6,10 +6,10 @@ import type { CareerApplication } from "../../api/careers";
 
 vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
-const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn(), fetchTestReview: vi.fn() }));
 vi.mock("../../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/careers")>();
-  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus };
+  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus, fetchTestReview: api.fetchTestReview };
 });
 const client = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../api/client", async (importOriginal) => {
@@ -116,6 +116,44 @@ describe("CareerApplicationAdminPage", () => {
     expect(api.updateApplicationStatus).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "홍지원에게 불합격 메일 보내기" })).toBeInTheDocument();
     confirmSpy.mockRestore();
+  });
+
+  it("펼친 줄에서 문항별 답안을 열면 지원자의 답과 정답을 보여준다", async () => {
+    api.fetchTestReview.mockResolvedValue({
+      startedAt: "2026-09-22T10:37:26",
+      submittedAt: "2026-09-22T10:50:00",
+      seconds: 754,
+      passed: true,
+      failReason: null,
+      requiredCorrect: 3,
+      requiredTotal: 3,
+      bonusScore: 4,
+      bonusTotal: 5,
+      items: [
+        { id: 11, question: "보안 문항", choices: ["공유한다", "보고한다"], required: true, points: 1, answerIndex: 1, correctIndex: 1, correct: true },
+        { id: 12, question: "수열 문항", choices: ["40", "42"], required: false, points: 1, answerIndex: 0, correctIndex: 1, correct: false },
+      ],
+    });
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: "홍지원 지원서 펼치기" }));
+    expect(screen.getByText("필수 3/3 · 가산점 4/5 · 12분 34초")).toBeInTheDocument();
+    // 버튼을 누를 때 읽는다
+    expect(api.fetchTestReview).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "문항별 답안 보기" }));
+    expect(api.fetchTestReview).toHaveBeenCalledWith(7);
+    const list = await screen.findByRole("list", { name: "홍지원 적성검사 답안" });
+    const items = within(list).getAllByRole("listitem").filter((li) => li.parentElement === list);
+    expect(items).toHaveLength(2);
+    expect(within(items[0]).getByText("보안 문항")).toBeInTheDocument();
+    expect(within(items[0]).getByText("필수")).toBeInTheDocument();
+    expect(within(items[0]).getByText("정답")).toBeInTheDocument();
+    expect(within(items[1]).getByText("가산점 +1")).toBeInTheDocument();
+    expect(within(items[1]).getByText("오답")).toBeInTheDocument();
+    // 틀린 문항: 고른 보기(40)는 지원자 선택, 정답(42)은 정답 보기로 표시
+    expect(within(items[1]).getByText("지원자 선택")).toBeInTheDocument();
+    expect(within(items[1]).getByText("정답 보기")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "문항별 답안 닫기" }));
+    expect(screen.queryByRole("list", { name: "홍지원 적성검사 답안" })).toBeNull();
   });
 
   it("상태 필터를 고르면 그 상태만 다시 읽는다", async () => {

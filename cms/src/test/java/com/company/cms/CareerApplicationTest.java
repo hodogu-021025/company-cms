@@ -150,6 +150,18 @@ class CareerApplicationTest {
                 .andExpect(jsonPath("$.state").value("PASSED"));
         assertTrue(mailer.receivedMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "백엔드 개발자 (Spring Boot)".equals(m.postingTitle())));
 
+        // 관리자는 문항별 답안(지원자의 답·정답)을 본다. 지원자 본인은 못 본다 (/api/admin/**)
+        mockMvc.perform(get("/api/admin/careers/applications/" + id + "/test").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/careers/applications/" + id + "/test").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.passed").value(true))
+                .andExpect(jsonPath("$.requiredCorrect").value(3))
+                .andExpect(jsonPath("$.items").isNotEmpty())
+                .andExpect(jsonPath("$.items[0].correct").value(true))
+                .andExpect(jsonPath("$.items[0].correctIndex").isNumber())
+                .andExpect(jsonPath("$.items[0].answerIndex").isNumber());
+
         // 이제 관리자 기본 목록에 접수로 보인다. 지원자 이름·이메일·연락처는 계정의 것, 검사 결과(필수 전부·가산점 만점)가 붙는다
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())

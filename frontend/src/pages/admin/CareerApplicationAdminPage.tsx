@@ -6,10 +6,13 @@ import {
   TEST_FAIL_REASON_LABEL,
   isTestStage,
   fetchApplications,
+  fetchTestReview,
   updateApplicationStatus,
   type ApplicationStatus,
   type CareerApplication,
+  type TestReview,
 } from "../../api/careers";
+import { CareerBadge } from "../../components/CareerBadge";
 import { ChatIcon } from "../../components/intranet/ChatIcon";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
@@ -241,9 +244,84 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
                   {row.message ? row.message : <span style={{ color: "var(--color-text-muted)" }}>남긴 말이 없습니다.</span>}
                 </dd>
               </div>
+              {/* 제출된 적성검사가 있으면 문항별 답안을 펼쳐 볼 수 있다 */}
+              {row.test && (
+                <div style={{ gridColumn: "1 / -1" }}>
+                  <TestReviewPanel applicationId={row.id} applicantName={row.applicantName} />
+                </div>
+              )}
             </dl>
           </td>
         </tr>
+      )}
+    </>
+  );
+}
+
+// 문항별 답안: 버튼을 누를 때 한 번 읽어 온다. 문항마다 지원자가 고른 보기와 정답을 표시한다
+function TestReviewPanel({ applicationId, applicantName }: { applicationId: number; applicantName: string }) {
+  const [open, setOpen] = useState(false);
+  const [review, setReview] = useState<TestReview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggle() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (review) return;
+    setLoading(true);
+    setError(null);
+    try {
+      setReview(await fetchTestReview(applicationId));
+    } catch (err) {
+      setError(errorMessage(err, "답안을 불러오지 못했습니다."));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={() => void toggle()} aria-expanded={open} style={smallButton}>
+        {open ? "문항별 답안 닫기" : "문항별 답안 보기"}
+      </button>
+      {open && loading && <LogoLoader size={20} style={{ padding: "12px 0" }} />}
+      {open && error && <p style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-danger)" }}>{error}</p>}
+      {open && review && (
+        <ol aria-label={`${applicantName} 적성검사 답안`} style={{ margin: "10px 0 0", padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 8 }}>
+          {review.items.map((item, index) => {
+            const verdict = item.correct ? "정답" : item.answerIndex === null ? "미답" : "오답";
+            return (
+              <li key={item.id} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 6 }}>
+                  <span style={{ fontWeight: 700 }}>{index + 1}.</span>
+                  <CareerBadge tone={item.required ? "primary" : "muted"}>{item.required ? "필수" : `가산점 +${item.points}`}</CareerBadge>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: item.correct ? "var(--color-success)" : "var(--color-danger)" }}>{verdict}</span>
+                </div>
+                <p style={{ margin: "0 0 8px", lineHeight: 1.6, wordBreak: "keep-all" }}>{item.question}</p>
+                <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 4 }}>
+                  {item.choices.map((choice, i) => {
+                    const chosen = item.answerIndex === i;
+                    const answer = item.correctIndex === i;
+                    // 정답은 초록, 지원자가 고른 오답은 빨강. 나머지는 흐리게
+                    const color = answer ? "var(--color-success)" : chosen ? "var(--color-danger)" : "var(--color-text-muted)";
+                    return (
+                      <li key={i} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color, fontWeight: answer || chosen ? 600 : 400 }}>
+                        <span aria-hidden="true" style={{ width: 14, textAlign: "center" }}>{chosen ? "●" : "○"}</span>
+                        <span style={{ wordBreak: "keep-all" }}>{choice}</span>
+                        {answer && <span style={{ fontSize: 11 }}>정답 보기</span>}
+                        {chosen && !answer && <span style={{ fontSize: 11 }}>지원자 선택</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </>
   );

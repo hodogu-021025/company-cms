@@ -1,8 +1,10 @@
 package com.company.cms.domain.career.controller;
 
 import com.company.cms.domain.career.dto.ApplicationStatusRequest;
+import com.company.cms.domain.career.dto.AptitudeReviewResponse;
 import com.company.cms.domain.career.dto.CareerApplicationResponse;
 import com.company.cms.domain.career.entity.ApplicationStatus;
+import com.company.cms.domain.career.service.AptitudeTestService;
 import com.company.cms.domain.career.service.CareerApplicationService;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import jakarta.validation.Valid;
@@ -31,10 +33,17 @@ import java.util.List;
 public class CareerApplicationAdminController {
 
     private final CareerApplicationService service;
+    private final AptitudeTestService testService;
 
     @GetMapping
     public ResponseEntity<List<CareerApplicationResponse>> list(@RequestParam(required = false) ApplicationStatus status) {
         return ResponseEntity.ok(service.list(status));
+    }
+
+    // 적성검사 답안 (문항별 지원자의 답과 정답)
+    @GetMapping("/{id}/test")
+    public ResponseEntity<AptitudeReviewResponse> testReview(@PathVariable Long id) {
+        return ResponseEntity.ok(testService.review(id));
     }
 
     @PatchMapping("/{id}/status")

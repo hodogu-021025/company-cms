@@ -89,6 +89,35 @@ export function updateApplicationStatus(id: number, status: ApplicationStatus, s
   return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, sendMail }) });
 }
 
+// 관리자가 보는 문항별 답안. answerIndex 가 null 이면 답하지 않은 문항
+export interface TestReviewItem {
+  id: number;
+  question: string;
+  choices: string[];
+  required: boolean;
+  points: number;
+  answerIndex: number | null;
+  correctIndex: number;
+  correct: boolean;
+}
+
+export interface TestReview {
+  startedAt: string;
+  submittedAt: string;
+  seconds: number;
+  passed: boolean;
+  failReason: TestFailReason | null;
+  requiredCorrect: number;
+  requiredTotal: number;
+  bonusScore: number;
+  bonusTotal: number;
+  items: TestReviewItem[];
+}
+
+export async function fetchTestReview(id: number): Promise<TestReview> {
+  return apiJson<TestReview>(`/admin/careers/applications/${id}/test`);
+}
+
 // 지원현황(내 지원서) 한 줄. 이력서 파일은 관리자만 받을 수 있어 이름만 온다
 export interface MyApplication {
   id: number;

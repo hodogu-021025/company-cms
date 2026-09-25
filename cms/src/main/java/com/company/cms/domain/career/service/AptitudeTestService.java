@@ -1,5 +1,6 @@
 package com.company.cms.domain.career.service;
 
+import com.company.cms.domain.career.dto.AptitudeReviewResponse;
 import com.company.cms.domain.career.dto.AptitudeTestView;
 import com.company.cms.domain.career.entity.ApplicationStatus;
 import com.company.cms.domain.career.entity.AptitudeAttempt;
@@ -112,6 +113,18 @@ public class AptitudeTestService {
         boolean late = now.isAfter(attempt.getExpiresAt().plus(SUBMIT_GRACE));
         finish(attempt, late ? Map.of() : answers, now, late ? AptitudeAttempt.TIME_OVER : null);
         return result(application, attempt, now);
+    }
+
+    // 관리자용 답안 보기: 출제 순서대로 문항·지원자의 답·정답. 제출된 응시만 (진행 중이거나 응시 전이면 없음)
+    @Transactional(readOnly = true)
+    public AptitudeReviewResponse review(Long applicationId) {
+        AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId)
+                .filter(AptitudeAttempt::isFinished)
+                .orElseThrow(() -> new EntityNotFoundException("제출된 적성검사 답안이 없습니다."));
+        Map<Long, AptitudeQuestion> byId = questionRepository.findAllById(attempt.questionIdList()).stream()
+                .collect(Collectors.toMap(AptitudeQuestion::getId, Function.identity()));
+        List<AptitudeQuestion> questions = attempt.questionIdList().stream().map(byId::get).filter(q -> q != null).toList();
+        return AptitudeReviewResponse.from(attempt, questions);
     }
 
     // 10분마다: 시간이 지난 미제출 응시와, 마감이 지나도록 시작하지 않은 지원서를 불합격으로 정리한다
