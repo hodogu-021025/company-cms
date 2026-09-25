@@ -9,7 +9,6 @@ import com.company.cms.domain.messenger.dto.ChatRoomSummary;
 import com.company.cms.domain.messenger.dto.ChatUserResponse;
 import com.company.cms.domain.messenger.dto.MessageWindow;
 import com.company.cms.domain.messenger.dto.RoomRow;
-import com.company.cms.domain.messenger.dto.UnreadCounts;
 import com.company.cms.domain.messenger.entity.ChatMessage;
 import com.company.cms.domain.messenger.entity.ChatRoom;
 import com.company.cms.domain.messenger.entity.ChatRoomMember;
@@ -18,9 +17,6 @@ import com.company.cms.domain.messenger.entity.ChatRoomType;
 import com.company.cms.domain.messenger.repository.ChatMessageRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomMemberRepository;
 import com.company.cms.domain.messenger.repository.ChatRoomRepository;
-import com.company.cms.domain.post.event.NoticeDeletedEvent;
-import com.company.cms.domain.post.event.NoticePublishedEvent;
-import com.company.cms.domain.post.event.NoticeUpdatedEvent;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.entity.UserStatus;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -100,14 +96,14 @@ public class MessengerService {
         List<RoomRow> rows = new ArrayList<>(memberRepository.findRoomRows(userId));
         if (rows.stream().noneMatch(row -> row.room().getType() == ChatRoomType.COMPANY)) {
             ChatRoomMember joined = joinCompanyRoom(userId);
-            rows.add(new RoomRow(joined.getRoom(), null, null, 0L, 0L, null));
+            rows.add(new RoomRow(joined.getRoom(), null, null, 0L, null));
         }
         Long botId = botId();
         if (botId != null && !botId.equals(userId) && rows.stream().noneMatch(row -> isBot(row.other()))) {
             // 처음 한 번만: 봇 방을 만들고 그 줄을 읽어 붙인다
             ChatRoom botRoom = ensureDirectRoom(botId, userId).room();
             rows.add(memberRepository.findRoomRow(userId, botRoom.getId()).orElseGet(() ->
-                    new RoomRow(botRoom, userRepository.findById(botId).orElse(null), null, 0L, 0L, null)));
+                    new RoomRow(botRoom, userRepository.findById(botId).orElse(null), null, 0L, null)));
         }
         rows.sort(Comparator
                 .comparing((RoomRow r) -> r.room().getType() != ChatRoomType.COMPANY)
@@ -152,7 +148,7 @@ public class MessengerService {
         // 방은 있는데 내 참여 기록만 없는 경우(예: 계정이 지워졌다 같은 id 로 복구된 경우)에도 방을 또 만들지 않고 참여만 다시 잡는다
         RoomRow row = memberRepository.findRoomRow(userId, room.getId()).orElseGet(() -> {
             memberRepository.insertIgnore(room.getId(), userId, null);
-            return new RoomRow(room, findUser(otherUserId), null, 0L, 0L, null);
+            return new RoomRow(room, findUser(otherUserId), null, 0L, null);
         });
         return summarize(row);
     }
@@ -393,9 +389,6 @@ public class MessengerService {
         if (!adminAllowed && !userId.equals(message.senderIdOrNull())) {
             throw new AccessDeniedException("내가 보낸 메시지만 수정·삭제할 수 있습니다.");
         }
-        if (message.getNoticePostId() != null) {
-            throw new IllegalArgumentException("공지 알림은 공지 글에서 수정·삭제해주세요.");
-        }
         if (message.isDeleted()) {
             throw new IllegalArgumentException("이미 삭제된 메시지입니다.");
         }
@@ -474,43 +467,6 @@ public class MessengerService {
                 message.getAttachmentContentType());
     }
 
-    // 전체 공지가 게시되면 전체 방에 알림 메시지를 올린다. 작성자 본인은 읽은 것으로 두고, 다른 직원에게는
-    // 안 읽은 메시지로 잡혀 채팅 버튼 배지가 뜬다. PostService 가 같은 트랜잭션 안에서 이벤트를 발행한다.
-    @EventListener
-    public void announceNotice(NoticePublishedEvent event) {
-        // 팀 공지는 그 부서만 볼 수 있어 전체 방에 알리지 않는다 (다른 직원이 눌러도 열 수 없는 카드가 되지 않게)
-        if (event.team() != null) return;
-        ChatRoom company = companyRoom();
-        ChatRoomMember membership = memberRepository.findMembership(company.getId(), event.authorId())
-                .orElseGet(() -> joinCompanyRoom(event.authorId()));
-        ChatMessage message = messageRepository.save(
-                ChatMessage.notice(company, membership.getUser(), event.postId(), event.title(), event.summary()));
-        membership.markReadUpTo(message.getId());
-        eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(company.getId()));
-    }
-
-    // 공지 제목·요약이 수정되면 알림 카드도 같은 내용으로 맞춘다
-    @EventListener
-    public void updateNotice(NoticeUpdatedEvent event) {
-        List<ChatMessage> messages = messageRepository.findAllByNoticePostId(event.postId());
-        messages.forEach(message -> message.updateNotice(event.title(), event.summary()));
-        publishNoticeRoomChanged(messages);
-    }
-
-    // 공지가 삭제되면 그 공지의 알림 메시지도 채팅방에서 지운다. 아직 안 읽은 사람의 안 읽은 수도 그만큼 줄어든다.
-    @EventListener
-    public void retractNotice(NoticeDeletedEvent event) {
-        List<ChatMessage> messages = messageRepository.findAllByNoticePostId(event.postId());
-        publishNoticeRoomChanged(messages);
-        messageRepository.deleteAll(messages);
-    }
-
-    // 공지 알림 메시지가 있는 방(공지 방)을 연결된 직원 전원에게 알린다. 방 번호는 프록시에서 읽어 쿼리를 더하지 않는다
-    private void publishNoticeRoomChanged(List<ChatMessage> messages) {
-        if (messages.isEmpty()) return;
-        eventPublisher.publishEvent(IntranetStreamEvent.chatToAllStaff(messages.get(0).getRoom().getId()));
-    }
-
     // 알림 카드에서 휴가 알림을 다 읽으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다 (UPDATE 한 번, 이미 다 읽었으면 0행).
     // 여기서는 이벤트를 다시 내지 않아 채팅 ↔ 알림 사이에 되돌이 호출이 생기지 않는다.
     @EventListener
@@ -524,9 +480,9 @@ public class MessengerService {
         }
     }
 
-    // 안 읽은 메시지 수(채팅 버튼의 두 배지: 일반 메시지/공지 알림). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.
+    // 안 읽은 메시지 수(채팅 버튼 배지). 닫힌 채팅창도 이걸 주기적으로 부르므로 접속 시각 갱신도 겸한다.
     // 쿼리: 집계(1) + 30초에 한 번 접속 시각 갱신.
-    public UnreadCounts unreadCounts(Long userId) {
+    public long unreadCount(Long userId) {
         touchLastSeen(userId);
         return messageRepository.countUnread(userId);
     }
@@ -605,7 +561,6 @@ public class MessengerService {
                 last != null ? last.getSenderName() : null,
                 last != null ? last.getCreatedAt() : null,
                 row.unreadCount() == null ? 0L : row.unreadCount(),
-                row.unreadNoticeCount() == null ? 0L : row.unreadNoticeCount(),
                 row.pinnedAt() != null,
                 isBot(other));
     }

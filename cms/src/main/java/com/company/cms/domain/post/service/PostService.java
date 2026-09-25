@@ -43,7 +43,7 @@ public class PostService {
     private static final int PINNED_LIMIT = 5;
     // 목록의 N 표시: 게시된 지 이 기간 안이고 아직 열어 보지 않은 글
     // 목록의 N 표시는 게시 후 이 기간 안의 안 읽은 글에만 붙는다. 지나면 안 읽었어도 사라진다
-    static final java.time.Duration NEW_WINDOW = java.time.Duration.ofDays(3);
+    public static final java.time.Duration NEW_WINDOW = java.time.Duration.ofDays(3);
 
     // 공지사항 카테고리(프론트 api/notices.ts 의 NOTICE_CATEGORY_SLUG 와 같은 값)
     public static final String NOTICE_CATEGORY_SLUG = "notice";

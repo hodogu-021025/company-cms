@@ -177,6 +177,31 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                @Param("scope") String scope,
                                Pageable pageable);
 
+    // 알림 카드용: 아직 열어 보지 않은 최근(since 이후) 공지. 목록의 N 표시와 같은 기준이고, 본인이 쓴 공지는 뺀다.
+    // 팀 공지는 같은 부서(team)·관리자(seeAllTeams)에게만
+    @Query("""
+        SELECT new com.company.cms.domain.post.dto.PostSummary(
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
+        FROM Post p
+        JOIN p.category
+        JOIN p.author
+        WHERE p.deletedAt IS NULL
+          AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
+          AND p.category.slug = :categorySlug
+          AND p.publishedAt > :since
+          AND p.author.id <> :userId
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
+          AND NOT EXISTS (SELECT 1 FROM PostRead r WHERE r.id.postId = p.id AND r.id.userId = :userId)
+        ORDER BY p.publishedAt DESC
+        """)
+    List<PostSummary> findUnreadRecentNotices(@Param("categorySlug") String categorySlug,
+                                               @Param("userId") Long userId,
+                                               @Param("since") java.time.LocalDateTime since,
+                                               @Param("team") String team,
+                                               @Param("seeAllTeams") boolean seeAllTeams);
+
     // 계정 삭제 가능 여부 판단용: 게시글 작성자로 남아 있으면 삭제할 수 없다 (posts.author_id NOT NULL)
     @Query("SELECT COUNT(p) > 0 FROM Post p WHERE p.author.id = :userId")
     boolean existsByAuthorId(@Param("userId") Long userId);

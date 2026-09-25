@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, fetchMyPendingLeaves, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
-import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNotificationRead, onNotificationsChanged, type AppNotification } from "../../api/notifications";
+import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNoticeRead, markNotificationRead, notificationKey, onNotificationsChanged, type AppNotification } from "../../api/notifications";
 import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { formatDateTime } from "../../lib/format";
@@ -36,6 +36,7 @@ const itemBase = {
 // 오늘 할 일 카드 바로 위에 붙는 "알림" 카드. 항상 보이고, 알림이 없으면 "현재 알림이 없습니다."라고 적는다.
 //  - 팀장(같은 부서 1차)·관리자(최종): 결정할 차례인 휴가 신청 → 누르면 휴가 승인함
 //  - 신청자: 내 휴가의 1차 승인·최종 승인·반려 결과 → 누르면 읽음 처리하고 내 휴가 화면으로
+//  - 아직 열어 보지 않은 최근 공지(목록의 N 과 같은 기준, 새 공지 / 팀 공지) → 누르면 읽음 처리하고 그 공지로
 //  - 신청자: 아직 진행 중인 내 휴가 신청의 승인 현황(팀장/관리자 승인 대기) → 누르면 내 휴가 화면으로.
 //    확인해서 없애는 알림이 아니라 상태 표시라 빨간 개수 배지에는 세지 않고, 최종 결정이 나면 목록에서 빠진다
 export function NotificationCard() {
@@ -49,7 +50,7 @@ export function NotificationCard() {
   const [error, setError] = useState(false);
   const [version, setVersion] = useState(0);
   // 누르거나 "모두 읽음"으로 치운 알림. 읽음 기록이 서버에 닿기 전에 다시 읽은 목록이 도착해도 되살아나지 않게 숨겨 둔다
-  const [dismissed, setDismissed] = useState<ReadonlySet<number>>(() => new Set());
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
 
   // 승인·반려·읽음 처리 직후, 그리고 일정 간격마다 다시 읽는다.
   // 실시간 연결이 붙어 있으면 서버 신호가 같은 창 이벤트로 오므로 간격 읽기는 대비용(5분)으로만 한다
@@ -90,30 +91,32 @@ export function NotificationCard() {
     };
   }, [canDecide, pathname, version]);
 
-  function dismiss(ids: number[]) {
+  function dismiss(ids: string[]) {
     setDismissed((current) => new Set([...current, ...ids]));
   }
 
   // 실패하면 다시 보이게 되돌린다
-  function restore(ids: number[]) {
+  function restore(ids: string[]) {
     setDismissed((current) => new Set([...current].filter((id) => !ids.includes(id))));
     setVersion((v) => v + 1);
   }
 
   function open(notification: AppNotification) {
-    // 누르는 즉시 카드에서 빼고, 서버 기록은 뒤에서 남긴다
-    dismiss([notification.id]);
-    markNotificationRead(notification.id).catch(() => restore([notification.id]));
+    // 누르는 즉시 카드에서 빼고, 서버 기록은 뒤에서 남긴다 (공지 알림은 그 공지의 읽음 기록)
+    const key = notificationKey(notification);
+    dismiss([key]);
+    const mark = notification.id !== null ? markNotificationRead(notification.id) : markNoticeRead(notification.postId ?? 0);
+    mark.catch(() => restore([key]));
     if (notification.link) navigate(notification.link);
   }
 
   function readAll() {
-    const ids = (notifications ?? []).map((n) => n.id);
+    const ids = (notifications ?? []).map(notificationKey);
     dismiss(ids);
     markAllNotificationsRead().catch(() => restore(ids));
   }
 
-  const unread = (notifications ?? []).filter((n) => !dismissed.has(n.id));
+  const unread = (notifications ?? []).filter((n) => !dismissed.has(notificationKey(n)));
   const rows: Row[] = [
     ...approvals.map((leave) => ({ kind: "approval" as const, leave })),
     ...unread.map((notification) => ({ kind: "notification" as const, notification })),
@@ -192,7 +195,7 @@ export function NotificationCard() {
                 </Link>
               </li>
             ) : (
-              <li key={`notification-${row.notification.id}`}>
+              <li key={notificationKey(row.notification)}>
                 <button
                   type="button"
                   onClick={() => open(row.notification)}

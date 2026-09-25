@@ -5,6 +5,11 @@ import com.company.cms.domain.notification.entity.Notification;
 import com.company.cms.domain.notification.entity.NotificationType;
 import com.company.cms.domain.notification.event.LeaveNotificationsReadEvent;
 import com.company.cms.domain.notification.repository.NotificationRepository;
+import com.company.cms.domain.post.dto.PostSummary;
+import com.company.cms.domain.post.entity.PostTag;
+import com.company.cms.domain.post.repository.PostReadRepository;
+import com.company.cms.domain.post.repository.PostRepository;
+import com.company.cms.domain.post.service.PostService;
 import com.company.cms.domain.stream.event.IntranetStreamEvent;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -16,7 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
+import java.util.stream.Stream;
 
 // 인트라넷 알림 카드. 다른 도메인(휴가 등)이 notify 로 남기고, 사용자가 읽으면 카드에서 빠진다.
 // 휴가 알림은 STAR Bot 방과 읽음 상태를 맞춘다: 카드에서 다 읽으면 봇 방도 읽음(LeaveNotificationsReadEvent),
@@ -31,11 +38,43 @@ public class NotificationService {
 
     private final NotificationRepository repository;
     private final UserRepository userRepository;
+    private final PostRepository postRepository;
+    private final PostReadRepository postReadRepository;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
 
-    public List<NotificationResponse> unread(Long userId) {
-        return repository.findUnread(userId, PageRequest.of(0, MAX_UNREAD)).stream().map(NotificationResponse::from).toList();
+    // 저장된 알림(휴가 결과)과 공지 알림을 합쳐 최신이 먼저. 공지 알림은 "아직 열어 보지 않은, 게시 3일 안의 공지"(목록의 N 표시)를
+    // 글·읽음 기록에서 그때그때 계산한다. 공지를 열어 보면(post_reads) 저절로 빠진다
+    public List<NotificationResponse> unread(Long userId, boolean isAdmin) {
+        List<NotificationResponse> stored = repository.findUnread(userId, PageRequest.of(0, MAX_UNREAD)).stream().map(NotificationResponse::from).toList();
+        List<NotificationResponse> notices = unreadNotices(userId, isAdmin).stream().map(NotificationService::noticeResponse).toList();
+        if (notices.isEmpty()) return stored;
+        return Stream.concat(stored.stream(), notices.stream())
+                .sorted(Comparator.comparing(NotificationResponse::createdAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(MAX_UNREAD)
+                .toList();
+    }
+
+    // 관리자는 모든 팀 공지, 직원은 본인 부서 팀 공지까지
+    private List<PostSummary> unreadNotices(Long userId, boolean isAdmin) {
+        String team = isAdmin ? null : userRepository.findDepartmentById(userId).orElse(null);
+        return postRepository.findUnreadRecentNotices(PostService.NOTICE_CATEGORY_SLUG, userId,
+                LocalDateTime.now(clock).minus(PostService.NEW_WINDOW), team, isAdmin);
+    }
+
+    // 카드 한 줄: 제목 줄은 종류("새 공지" / "팀 공지 · 부서"), 본문은 말머리를 붙인 글 제목. 누르면 공지 상세(인트라넷 경로)로
+    private static NotificationResponse noticeResponse(PostSummary post) {
+        String title = post.team() == null ? "새 공지" : "팀 공지 · " + post.team();
+        String body = (post.tag() == PostTag.NOTICE ? "" : "[" + post.tag().label() + "] ") + post.title();
+        return new NotificationResponse(null, NotificationType.NOTICE, title, body, "/board/" + post.id(), post.publishedAt(), post.id());
+    }
+
+    // 공지 알림을 눌렀을 때: 읽음 기록을 남겨 카드(와 목록의 N)에서 뺀다. 이미 읽었으면 아무 일도 없다
+    @Transactional
+    public void markNoticeRead(Long postId, Long userId) {
+        if (postReadRepository.insertIgnore(postId, userId) > 0) {
+            eventPublisher.publishEvent(IntranetStreamEvent.notifications(List.of(userId), false));
+        }
     }
 
     // 사용자를 다시 읽지 않고 참조만 건다 (INSERT 한 번)
@@ -62,16 +101,22 @@ public class NotificationService {
         }
     }
 
-    // 쿼리: 읽음 UPDATE(1), 실제로 읽은 게 있으면 봇 방 읽음 UPDATE(1)
+    // 쿼리: 읽음 UPDATE(1), 실제로 읽은 게 있으면 봇 방 읽음 UPDATE(1). 안 읽은 공지가 있으면 그 글마다 읽음 기록 INSERT(1)
     @Transactional
-    public int markAllRead(Long userId) {
+    public int markAllRead(Long userId, boolean isAdmin) {
         int updated = repository.markAllRead(userId, LocalDateTime.now(clock));
-        // 지금 알림은 모두 휴가 알림이라 하나라도 읽었으면 봇 방도 맞춘다
+        // 저장된 알림은 모두 휴가 알림이라 하나라도 읽었으면 봇 방도 맞춘다
         if (updated > 0) {
             eventPublisher.publishEvent(new LeaveNotificationsReadEvent(userId));
+        }
+        int noticesRead = 0;
+        for (PostSummary post : unreadNotices(userId, isAdmin)) {
+            noticesRead += postReadRepository.insertIgnore(post.id(), userId);
+        }
+        if (updated + noticesRead > 0) {
             eventPublisher.publishEvent(IntranetStreamEvent.notifications(List.of(userId), false));
         }
-        return updated;
+        return updated + noticesRead;
     }
 
     // STAR Bot 방을 읽었을 때 (BotRoomReadListener). 이벤트를 다시 내지 않는다

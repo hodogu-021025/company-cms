@@ -1,11 +1,14 @@
 import { apiJson } from "./client";
 
 // 인트라넷 왼쪽 "알림" 카드 (/api/intranet/notifications, 직원 이상).
-// 지금은 휴가 결정 결과(1차 승인·최종 승인·반려)가 신청자에게 쌓인다. 누르거나 "모두 읽음"을 하면 카드에서 빠진다.
-export type NotificationType = "LEAVE_TEAM_APPROVED" | "LEAVE_APPROVED" | "LEAVE_REJECTED";
+// 휴가 결정 결과(1차 승인·최종 승인·반려)가 신청자에게 쌓이고, 아직 열어 보지 않은 최근 공지(목록의 N 표시와 같은 기준)가
+// 새 공지 / 팀 공지로 보인다. 누르거나 "모두 읽음"을 하면 카드에서 빠진다.
+export type NotificationType = "LEAVE_TEAM_APPROVED" | "LEAVE_APPROVED" | "LEAVE_REJECTED" | "NOTICE";
 
 export interface AppNotification {
-  id: number;
+  // 저장된 알림의 번호. 공지 알림은 저장하지 않고 글에서 계산하므로 null 이고 postId 가 있다
+  id: number | null;
+  postId: number | null;
   type: NotificationType;
   title: string;
   body: string | null;
@@ -19,7 +22,13 @@ export const NOTIFICATION_COLOR: Record<NotificationType, string> = {
   LEAVE_TEAM_APPROVED: "var(--color-primary)",
   LEAVE_APPROVED: "#16a34a",
   LEAVE_REJECTED: "var(--color-danger)",
+  NOTICE: "var(--color-primary)",
 };
+
+// 카드가 알림을 구분하는 키 (공지 알림은 id 가 없다)
+export function notificationKey(n: Pick<AppNotification, "id" | "postId">): string {
+  return n.id !== null ? `n-${n.id}` : `post-${n.postId}`;
+}
 
 // 읽음 처리하면 카드가 바로 다시 읽도록 알린다
 export const NOTIFICATIONS_CHANGED_EVENT = "notifications-changed";
@@ -46,6 +55,11 @@ export function fetchNotifications(): Promise<AppNotification[]> {
 
 export function markNotificationRead(id: number): Promise<void> {
   return apiJson<void>(`/intranet/notifications/${id}/read`, { method: "POST" }).then(notifyChanged);
+}
+
+// 공지 알림을 눌렀을 때: 그 공지를 읽은 것으로 기록한다 (카드와 목록의 N 에서 빠진다)
+export function markNoticeRead(postId: number): Promise<void> {
+  return apiJson<void>(`/intranet/notifications/notice/${postId}/read`, { method: "POST" }).then(notifyChanged);
 }
 
 export function markAllNotificationsRead(): Promise<{ updated: number }> {

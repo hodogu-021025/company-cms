@@ -26,7 +26,7 @@ public class NotificationController {
     // 읽지 않은 알림 (최신이 먼저)
     @GetMapping
     public ResponseEntity<List<NotificationResponse>> unread(@AuthenticationPrincipal AuthenticatedUser me) {
-        return ResponseEntity.ok(notificationService.unread(me.userId()));
+        return ResponseEntity.ok(notificationService.unread(me.userId(), me.isAdmin()));
     }
 
     @PostMapping("/{id}/read")
@@ -37,6 +37,13 @@ public class NotificationController {
 
     @PostMapping("/read-all")
     public ResponseEntity<Map<String, Integer>> readAll(@AuthenticationPrincipal AuthenticatedUser me) {
-        return ResponseEntity.ok(Map.of("updated", notificationService.markAllRead(me.userId())));
+        return ResponseEntity.ok(Map.of("updated", notificationService.markAllRead(me.userId(), me.isAdmin())));
+    }
+
+    // 공지 알림을 눌렀을 때: 그 공지를 읽은 것으로 기록한다 (카드와 목록의 N 에서 빠진다)
+    @PostMapping("/notice/{postId}/read")
+    public ResponseEntity<Void> readNotice(@PathVariable Long postId, @AuthenticationPrincipal AuthenticatedUser me) {
+        notificationService.markNoticeRead(postId, me.userId());
+        return ResponseEntity.noContent().build();
     }
 }

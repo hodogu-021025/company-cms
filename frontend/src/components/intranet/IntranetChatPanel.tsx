@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import botAvatar from "../../image/bot_avatar.webp";
-import { Link } from "react-router-dom";
+
 import { ApiError, downloadFile, fetchBlob } from "../../api/client";
 import { formatBytes } from "../../lib/format";
 import { LinkifiedText } from "../LinkifiedText";
@@ -171,7 +171,7 @@ export function IntranetChatPanel({
           setError(null);
           const unread = unreadCountsOf(list);
           const previous = lastUnreadRef.current;
-          if (!previous || previous.messages !== unread.messages || previous.notices !== unread.notices) {
+          if (!previous || previous.messages !== unread.messages) {
             lastUnreadRef.current = unread;
             onUnreadRef.current?.(unread);
           }
@@ -861,37 +861,6 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
         {messages?.map((message, index) => {
           const previous = messages[index - 1];
           const showName = !message.mine && (!previous || previous.senderId !== message.senderId);
-          if (message.noticePostId !== null) {
-            // 공지 게시 알림: 누가 보냈든 가로를 꽉 채운 카드로 제목·요약·시간·작성자를 보여주고, 공지 상세(인트라넷 경로)로 이어진다.
-            // 공지가 삭제되면 서버가 이 메시지도 지우므로 삭제된 글로 가는 카드는 남지 않는다.
-            const title = message.content.replace(/^📢 새 공지: /, "");
-            return (
-              <Link
-                key={message.id}
-                to={`/board/${message.noticePostId}`}
-                aria-label={`공지 보기: ${title}`}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  width: "100%",
-                  boxSizing: "border-box",
-                  padding: "10px 14px",
-                  borderRadius: 12,
-                  border: "1px solid var(--color-primary)",
-                  backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
-                  color: "var(--color-text)",
-                  textDecoration: "none",
-                }}
-              >
-                <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.4, wordBreak: "break-word" }}>📢 {title}</span>
-                {message.noticeSummary && <span style={{ fontSize: 13, lineHeight: 1.5, color: "var(--color-text)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{message.noticeSummary}</span>}
-                <span style={mutedText}>
-                  {formatMessageTime(message.createdAt)} · {message.senderName}
-                </span>
-              </Link>
-            );
-          }
           // ⋯ 메뉴: 내가 보낸 메시지(고치기·지우기), 관리자는 모든 메시지(지우기만). 우클릭 메뉴는 상대 메시지에도 열려 답장할 수 있다.
           // 삭제된 메시지에는 둘 다 없다
           const editable = (message.mine || admin) && !message.deleted;

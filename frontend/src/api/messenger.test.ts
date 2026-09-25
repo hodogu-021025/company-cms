@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canEditMessage, formatPresence, matchesName, reconcileMessages, sortChatUsers, type ChatMessage, type ChatUser } from "./messenger";
 
-const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, noticePostId: null, noticeSummary: null, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 });
+const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 });
 
 describe("reconcileMessages", () => {
   it("최근 창 안의 메시지는 서버 것으로 바꿔 수정·삭제를 반영하고, 창보다 오래된 것은 남긴다", () => {
@@ -103,6 +103,5 @@ describe("canEditMessage", () => {
     expect(canEditMessage(mineAt("2026-09-14T09:54:59"), now)).toBe(false);
     expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), mine: false }, now)).toBe(false);
     expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), deleted: true }, now)).toBe(false);
-    expect(canEditMessage({ ...mineAt("2026-09-14T09:59:00"), noticePostId: 3 }, now)).toBe(false);
   });
 });

@@ -50,7 +50,7 @@ function renderAt(path: string) {
 // jsdom 에는 포인터 캡처 API 가 없다
 beforeEach(() => {
   auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
-  api.fetchUnreadCounts.mockResolvedValue({ messages: 0, notices: 0 });
+  api.fetchUnreadCounts.mockResolvedValue({ messages: 0});
   api.fetchRooms.mockResolvedValue([]);
   resetChatCaches();
   resetFakeStream();
@@ -98,16 +98,13 @@ describe("IntranetChatButton", () => {
     expect(button.style.right).toBe("20px");
   });
 
-  it("공지 알림은 왼쪽 위 빨간 숫자, 일반 메시지는 오른쪽 위 파란 숫자로 보인다", async () => {
-    api.fetchUnreadCounts.mockResolvedValue({ messages: 2, notices: 1 });
+  it("안 읽은 메시지는 오른쪽 위 파란 숫자로 보인다", async () => {
+    api.fetchUnreadCounts.mockResolvedValue({ messages: 2 });
     renderAt("/intranet");
-    const notices = await screen.findByLabelText("안 읽은 공지 1건");
-    const messages = screen.getByLabelText("안 읽은 메시지 2건");
-    expect(notices.style.left).toBe("-2px");
+    const messages = await screen.findByLabelText("안 읽은 메시지 2건");
     expect(messages.style.right).toBe("-2px");
-    expect((notices.firstElementChild as HTMLElement).style.backgroundColor).toBe("var(--color-danger)");
     expect((messages.firstElementChild as HTMLElement).style.backgroundColor).toBe("var(--color-primary)");
-    expect(screen.getByRole("button", { name: "사내 채팅 열기 (안 읽은 공지 1건, 안 읽은 메시지 2건)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "사내 채팅 열기 (안 읽은 메시지 2건)" })).toBeInTheDocument();
   });
 
   it("헤더 안으로는 들어가지 않고, 저장된 높이로 다시 나타난다", () => {
@@ -126,10 +123,10 @@ describe("IntranetChatButton", () => {
 });
 
 describe("IntranetChatButton 알림음", () => {
-  it("안 읽은 공지·메시지가 늘어날 때만 울리고, 첫 값이나 줄어들 때는 울리지 않는다", async () => {
+  it("안 읽은 메시지가 늘어날 때만 울리고, 첫 값이나 줄어들 때는 울리지 않는다", async () => {
     vi.useFakeTimers();
     try {
-      api.fetchUnreadCounts.mockResolvedValue({ messages: 1, notices: 0 });
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 1});
       renderAt("/intranet");
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
@@ -137,23 +134,23 @@ describe("IntranetChatButton 알림음", () => {
       expect(screen.getByLabelText("안 읽은 메시지 1건")).toBeInTheDocument();
       expect(sound.play).not.toHaveBeenCalled(); // 페이지를 막 열었을 때의 값은 기준일 뿐
 
-      api.fetchUnreadCounts.mockResolvedValue({ messages: 2, notices: 0 });
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 2});
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4000);
       });
       expect(sound.play).toHaveBeenCalledTimes(1); // 메시지가 하나 더 왔다
 
-      api.fetchUnreadCounts.mockResolvedValue({ messages: 0, notices: 0 });
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 0});
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4000);
       });
       expect(sound.play).toHaveBeenCalledTimes(1); // 읽어서 줄어든 건 알림이 아니다
 
-      api.fetchUnreadCounts.mockResolvedValue({ messages: 0, notices: 1 });
+      api.fetchUnreadCounts.mockResolvedValue({ messages: 1 });
       await act(async () => {
         await vi.advanceTimersByTimeAsync(4000);
       });
-      expect(sound.play).toHaveBeenCalledTimes(2); // 새 공지
+      expect(sound.play).toHaveBeenCalledTimes(2); // 다시 새 메시지
     } finally {
       vi.useRealTimers();
     }
@@ -214,14 +211,14 @@ describe("IntranetChatButton 실시간 연결", () => {
   });
 
   it("채팅 신호가 오면 숨긴 탭에서도 바로 배지를 읽고, 늘었으면 알림음을 낸다", async () => {
-    api.fetchUnreadCounts.mockResolvedValue({ messages: 1, notices: 0 });
+    api.fetchUnreadCounts.mockResolvedValue({ messages: 1});
     await act(async () => setFakeStreamStatus("open"));
     renderAt("/intranet");
     await tick(0);
     expect(sound.play).not.toHaveBeenCalled();
 
     visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
-    api.fetchUnreadCounts.mockResolvedValue({ messages: 2, notices: 0 });
+    api.fetchUnreadCounts.mockResolvedValue({ messages: 2});
     await act(async () => {
       emitChatChanged([5]);
       await vi.advanceTimersByTimeAsync(0);
@@ -232,7 +229,7 @@ describe("IntranetChatButton 실시간 연결", () => {
   });
 
   it("패널이 열려 있고 탭이 보이면 배지를 직접 읽지 않고, 숨긴 탭이면 읽어 알림음을 낸다", async () => {
-    api.fetchUnreadCounts.mockResolvedValue({ messages: 1, notices: 0 });
+    api.fetchUnreadCounts.mockResolvedValue({ messages: 1});
     renderAt("/intranet");
     await tick(0);
     const button = screen.getByRole("button", { name: /사내 채팅 열기/ });
@@ -250,7 +247,7 @@ describe("IntranetChatButton 실시간 연결", () => {
     expect(api.fetchUnreadCounts).toHaveBeenCalledTimes(1);
 
     visibility.mockReturnValue("hidden");
-    api.fetchUnreadCounts.mockResolvedValue({ messages: 3, notices: 0 });
+    api.fetchUnreadCounts.mockResolvedValue({ messages: 3});
     await act(async () => {
       emitChatChanged([5]);
       await vi.advanceTimersByTimeAsync(0);

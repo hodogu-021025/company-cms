@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
   fetchNotifications: vi.fn(),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
+  markNoticeRead: vi.fn(),
 }));
 vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
@@ -21,7 +22,7 @@ vi.mock("../../api/leaves", async (importOriginal) => {
 });
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
-  return { ...actual, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead };
+  return { ...actual, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead, markNoticeRead: api.markNoticeRead };
 });
 
 vi.mock("../../lib/intranetStream", async (importOriginal) => {
@@ -214,5 +215,43 @@ describe("NotificationCard 실시간 연결", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(api.fetchNotifications).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 공지 알림: 아직 열어 보지 않은 최근 공지(목록의 N 과 같은 기준). 저장된 알림이 아니라 id 가 없고 postId 로 구분한다
+describe("NotificationCard 공지 알림", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.markNoticeRead.mockResolvedValue(undefined);
+    api.markAllNotificationsRead.mockResolvedValue({ updated: 1 });
+    api.fetchNotifications.mockResolvedValue([
+      { id: null, postId: 77, type: "NOTICE", title: "새 공지", body: "[중요] 추석 연휴 근무 안내", link: "/board/77", createdAt: "2026-09-14T09:00:00" },
+      { id: null, postId: 78, type: "NOTICE", title: "팀 공지 · 플랫폼개발팀", body: "팀 회식", link: "/board/78", createdAt: "2026-09-14T08:00:00" },
+    ]);
+  });
+
+  it("새 공지와 팀 공지를 보여주고, 누르면 그 공지를 읽음 처리하며 공지 상세로 간다", async () => {
+    renderCard();
+    expect(await screen.findByText("새 공지")).toBeInTheDocument();
+    expect(screen.getByText("[중요] 추석 연휴 근무 안내")).toBeInTheDocument();
+    expect(screen.getByText("팀 공지 · 플랫폼개발팀")).toBeInTheDocument();
+    expect(screen.getByLabelText("2건")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "새 공지 알림 열기" }));
+    expect(api.markNoticeRead).toHaveBeenCalledWith(77);
+    expect(api.markNotificationRead).not.toHaveBeenCalled();
+    expect(screen.getByTestId("where")).toHaveTextContent("/board/77");
+    expect(screen.queryByText("[중요] 추석 연휴 근무 안내")).toBeNull();
+    expect(screen.getByLabelText("1건")).toBeInTheDocument();
+  });
+
+  it("모두 읽음은 공지 알림도 함께 비운다", async () => {
+    renderCard();
+    await screen.findByText("새 공지");
+    await userEvent.click(screen.getByRole("button", { name: "모두 읽음" }));
+    expect(api.markAllNotificationsRead).toHaveBeenCalled();
+    expect(await screen.findByText("현재 알림이 없습니다.")).toBeInTheDocument();
   });
 });

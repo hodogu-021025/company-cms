@@ -48,11 +48,11 @@ function emitChatChanged(roomIds: number[]) {
   window.dispatchEvent(new CustomEvent(CHAT_CHANGED_EVENT, { detail: { roomIds } }));
 }
 
-const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, unreadNoticeCount: 1, pinned: false, bot: false };
-const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, unreadNoticeCount: 0, pinned: false, bot: false };
+const company: ChatRoomSummary = { id: 1, type: "COMPANY", name: "공지", otherUserId: null, otherOnline: false, otherLastSeenAt: null, lastMessage: "회의 10시", lastSenderName: "박팀장", lastMessageAt: "2026-09-12T09:00:00", unreadCount: 3, pinned: false, bot: false };
+const direct: ChatRoomSummary = { id: 2, type: "DIRECT", name: "김직원", otherUserId: 7, otherOnline: true, otherLastSeenAt: new Date().toISOString(), lastMessage: null, lastSenderName: null, lastMessageAt: null, unreadCount: 0, pinned: false, bot: false };
 
-function message(id: number, content: string, mine: boolean, noticePostId: number | null = null, noticeSummary: string | null = null): ChatMessage {
-  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, noticePostId, noticeSummary, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 };
+function message(id: number, content: string, mine: boolean): ChatMessage {
+  return { id, roomId: 1, senderId: mine ? 1 : 2, senderName: mine ? "나" : "박팀장", content, createdAt: "2026-09-12T09:00:00", mine, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 };
 }
 
 // 폴링은 끄고(아주 긴 간격) 동작만 검사한다
@@ -79,7 +79,7 @@ describe("IntranetChatPanel", () => {
     api.openDirectRoom.mockResolvedValue({ ...direct, id: 3, name: "이대리", otherUserId: 8, otherOnline: false, otherLastSeenAt: new Date(Date.now() - 3 * 60 * 60000).toISOString() });
   });
 
-  it("방 목록을 보여주고 안 읽은 수를 일반/공지로 나눠 알려 준다", async () => {
+  it("방 목록을 보여주고 안 읽은 메시지 수를 알려 준다", async () => {
     const onUnread = vi.fn();
     renderPanel(onUnread);
     // 목록이 오기 전에는 글자 대신 로딩 아이콘
@@ -91,7 +91,7 @@ describe("IntranetChatPanel", () => {
     expect(screen.queryByText(/📎/)).toBeNull();
     expect(screen.getByText("자료.pdf")).toBeInTheDocument();
     expect(screen.getByText("아직 대화가 없습니다")).toBeInTheDocument();
-    expect(onUnread).toHaveBeenCalledWith({ messages: 2, notices: 1 });
+    expect(onUnread).toHaveBeenCalledWith({ messages: 3 });
   });
 
   it("방을 맨 위로 올리면 이전 메시지 한 페이지를 앞에 붙이고, 한 페이지보다 적게 오면 더 받지 않는다", async () => {
@@ -176,18 +176,6 @@ describe("IntranetChatPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
     expect(await screen.findByRole("button", { name: "공지 대화방 열기" })).toBeInTheDocument();
     expect(api.fetchRooms).toHaveBeenCalledTimes(2);
-  });
-
-  it("공지 알림 메시지는 제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다", async () => {
-    api.fetchMessages.mockResolvedValue([message(20, "📢 새 공지: 추석 연휴 근무 안내", false, 77, "연휴 기간 당직 안내입니다")]);
-    renderPanel();
-    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
-    const card = await screen.findByRole("link", { name: "공지 보기: 추석 연휴 근무 안내" });
-    expect(card).toHaveAttribute("href", "/board/77");
-    expect(card.style.width).toBe("100%");
-    expect(within(card).getByText("📢 추석 연휴 근무 안내")).toBeInTheDocument();
-    expect(within(card).getByText("연휴 기간 당직 안내입니다")).toBeInTheDocument();
-    expect(within(card).getByText(/· 박팀장$/)).toBeInTheDocument();
   });
 
   it("새 대화에서 동료를 고르면 1:1 방을 열어 들어간다", async () => {

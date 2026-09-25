@@ -48,14 +48,6 @@ public class ChatMessage extends BaseTimeEntity {
     @Column(name = "content", length = MAX_LENGTH, nullable = false)
     private String content;
 
-    // 공지 알림 메시지면 그 공지 글 id, 일반 메시지면 null
-    @Column(name = "notice_post_id")
-    private Long noticePostId;
-
-    // 공지 알림 카드에 보여줄 요약(게시 시점 값)
-    @Column(name = "notice_summary", length = 500)
-    private String noticeSummary;
-
     // 메시지에 붙은 파일 하나. 파일이 없으면 네 값 모두 null
     @Column(name = "attachment_filename", length = 255)
     private String attachmentFilename;
@@ -101,20 +93,6 @@ public class ChatMessage extends BaseTimeEntity {
         this.replyTo = original;
     }
 
-    // 공지 게시 알림. 본문에도 제목을 넣어 방 목록 미리보기에서 바로 보이게 한다
-    public static ChatMessage notice(ChatRoom room, User author, Long postId, String title, String summary) {
-        ChatMessage message = new ChatMessage(room, author, "");
-        message.noticePostId = postId;
-        message.updateNotice(title, summary);
-        return message;
-    }
-
-    // 공지가 수정되면 카드의 제목·요약도 따라간다
-    public void updateNotice(String title, String summary) {
-        this.content = "📢 새 공지: " + title;
-        this.noticeSummary = summary == null || summary.isBlank() ? null : summary;
-    }
-
     // 파일이 붙은 메시지. 글이 없으면 방 목록 미리보기에 파일 이름이 보이도록 본문을 "📎 이름" 으로 채운다
     public static ChatMessage withAttachment(ChatRoom room, User sender, String content,
                                              String filename, String storedUrl, long size, String contentType) {
@@ -145,7 +123,6 @@ public class ChatMessage extends BaseTimeEntity {
     public void softDelete() {
         this.deletedAt = LocalDateTime.now();
         this.content = DELETED_TEXT;
-        this.noticeSummary = null;
         this.attachmentFilename = null;
         this.attachmentStoredUrl = null;
         this.attachmentSize = null;

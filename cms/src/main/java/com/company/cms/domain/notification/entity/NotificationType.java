@@ -10,7 +10,9 @@ public enum NotificationType {
     // 최종 승인
     LEAVE_APPROVED,
     // 반려 (팀장 또는 관리자)
-    LEAVE_REJECTED;
+    LEAVE_REJECTED,
+    // 아직 열어 보지 않은 최근 공지 (저장하지 않고 글·읽음 기록에서 그때그때 계산한다: NotificationService)
+    NOTICE;
 
     // 휴가 알림. 같은 내용이 STAR Bot 방에도 가므로 읽음 상태를 봇 방과 맞춘다
     public static final Set<NotificationType> LEAVE = EnumSet.of(LEAVE_TEAM_APPROVED, LEAVE_APPROVED, LEAVE_REJECTED);

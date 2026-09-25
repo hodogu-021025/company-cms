@@ -42,6 +42,11 @@ public record IntranetStreamEvent(Type type, Set<Long> recipientIds, boolean all
         return new IntranetStreamEvent(Type.CHAT, Set.of(), true, roomId, true);
     }
 
+    // 연결된 직원 전원의 알림 카드 (공지 게시·수정·삭제). 전원 대상이라 흩어 재조회하게 한다
+    public static IntranetStreamEvent notificationsToAllStaff() {
+        return new IntranetStreamEvent(Type.NOTIFICATIONS, Set.of(), true, null, true);
+    }
+
     public static IntranetStreamEvent notifications(Collection<Long> recipientIds, boolean broadcast) {
         return new IntranetStreamEvent(Type.NOTIFICATIONS, Set.copyOf(recipientIds), false, null, broadcast);
     }

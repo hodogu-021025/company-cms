@@ -14,13 +14,10 @@ import { prefetchRooms, resetChatCaches } from "./chatCache";
 import { IntranetChatPanel, UnreadBadge } from "./IntranetChatPanel";
 
 const BUTTON_SIZE = 60;
-const NO_UNREAD: UnreadCounts = { messages: 0, notices: 0 };
+const NO_UNREAD: UnreadCounts = { messages: 0 };
 
 function unreadLabel(unread: UnreadCounts): string {
-  const parts: string[] = [];
-  if (unread.notices > 0) parts.push(`안 읽은 공지 ${unread.notices}건`);
-  if (unread.messages > 0) parts.push(`안 읽은 메시지 ${unread.messages}건`);
-  return parts.length === 0 ? "사내 채팅 열기" : `사내 채팅 열기 (${parts.join(", ")})`;
+  return unread.messages === 0 ? "사내 채팅 열기" : `사내 채팅 열기 (안 읽은 메시지 ${unread.messages}건)`;
 }
 const EDGE_GAP = 8;
 const DEFAULT_TOP = 84;
@@ -59,8 +56,8 @@ function readSavedTop(): number {
 
 // 인트라넷 오른쪽에 고정되는 사내 채팅 버튼. 직원·관리자에게만, 인트라넷 화면에서만 보인다.
 // 위아래로 끌어서 원하는 높이에 둘 수 있고(가로는 오른쪽 고정), 그 높이는 브라우저에 기억된다.
-// 누르면 사내 채팅 패널(IntranetChatPanel)이 열리고, 닫혀 있는 동안은 안 읽은 공지·메시지 수를 배지로 보여준다.
-// 안 읽은 수가 늘어나면(새 공지·새 메시지) 알림음을 울린다.
+// 누르면 사내 채팅 패널(IntranetChatPanel)이 열리고, 닫혀 있는 동안은 안 읽은 메시지 수를 배지로 보여준다.
+// 안 읽은 수가 늘어나면(새 메시지) 알림음을 울린다. 공지 알림은 채팅이 아니라 왼쪽 알림 카드로 간다
 export function IntranetChatButton() {
   const { user, loading } = useAuth();
   const { theme } = useTheme();
@@ -81,14 +78,14 @@ export function IntranetChatButton() {
     setUnread(NO_UNREAD);
     setOpen(false);
   }
-  // 직전에 본 안 읽은 수. 공지나 메시지가 그때보다 늘어나면 알림음을 울린다.
+  // 직전에 본 안 읽은 수. 메시지가 그때보다 늘어나면 알림음을 울린다.
   // 페이지를 막 열었을 때의 첫 값과 다른 계정으로 바뀐 뒤의 첫 값은 기준만 잡고 울리지 않는다.
   const lastUnreadRef = useRef<{ userId: number | null; counts: UnreadCounts } | null>(null);
   function applyUnread(counts: UnreadCounts) {
     const previous = lastUnreadRef.current;
     lastUnreadRef.current = { userId, counts };
     setUnread(counts);
-    if (previous !== null && previous.userId === userId && (counts.notices > previous.counts.notices || counts.messages > previous.counts.messages)) {
+    if (previous !== null && previous.userId === userId && counts.messages > previous.counts.messages) {
       // 설정에서 알림음을 껐으면 배지만 갱신한다
       const { sound, volume } = getChatSettings();
       if (sound) chatAlertSound.play(volume);
@@ -242,12 +239,7 @@ export function IntranetChatButton() {
       >
         {/* 검은 선 아이콘이라 다크 모드에서는 색을 반전해 보이게 한다 (헤더 로고와 같은 방식) */}
         <img src={chatIcon} alt="" width={40} height={40} style={{ display: "block", filter: theme === "dark" ? "invert(1)" : "none" }} draggable={false} />
-        {/* 왼쪽 위 빨강: 안 읽은 공지 알림, 오른쪽 위 파랑: 안 읽은 일반 메시지 */}
-        {unread.notices > 0 && !open && (
-          <span style={{ position: "absolute", top: -2, left: -2 }} aria-label={`안 읽은 공지 ${unread.notices}건`}>
-            <UnreadBadge count={unread.notices} tone="danger" />
-          </span>
-        )}
+        {/* 오른쪽 위 파랑: 안 읽은 메시지 */}
         {unread.messages > 0 && !open && (
           <span style={{ position: "absolute", top: -2, right: -2 }} aria-label={`안 읽은 메시지 ${unread.messages}건`}>
             <UnreadBadge count={unread.messages} tone="primary" />

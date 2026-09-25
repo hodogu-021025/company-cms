@@ -8,7 +8,6 @@ import com.company.cms.domain.messenger.dto.ChatUserResponse;
 import com.company.cms.domain.messenger.dto.DirectRoomRequest;
 import com.company.cms.domain.messenger.dto.MessageWindow;
 import com.company.cms.domain.messenger.dto.SendMessageRequest;
-import com.company.cms.domain.messenger.dto.UnreadCounts;
 import com.company.cms.domain.messenger.service.MessengerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -149,10 +148,10 @@ public class MessengerController {
                 .body(download.resource());
     }
 
-    // unread = 전체, messages = 일반 메시지, notices = 공지 알림 (버튼의 두 배지)
+    // 안 읽은 메시지 수 (채팅 버튼 배지). unread 와 messages 는 같은 값 (예전에는 공지 알림을 따로 셌다)
     @GetMapping("/unread")
     public ResponseEntity<Map<String, Long>> unread(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        UnreadCounts counts = messengerService.unreadCounts(currentUser.userId());
-        return ResponseEntity.ok(Map.of("unread", counts.total(), "messages", counts.messages(), "notices", counts.notices()));
+        long count = messengerService.unreadCount(currentUser.userId());
+        return ResponseEntity.ok(Map.of("unread", count, "messages", count));
     }
 }

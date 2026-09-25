@@ -16,24 +16,19 @@ export interface ChatRoomSummary {
   lastSenderName: string | null;
   lastMessageAt: string | null;
   unreadCount: number;
-  // unreadCount 가운데 공지 알림의 수 (버튼 배지를 일반/공지로 나눠 그릴 때)
-  unreadNoticeCount: number;
   // 내가 목록 위쪽에 고정한 방인지 (서버 저장 — 어느 기기에서나 같다). 서버가 고정 순서까지 정렬해 준다
   pinned: boolean;
   // 상대가 STAR Bot(알림 봇)인 방. 읽기 전용이고 접속 표시 대신 "알림 봇" 을 보여준다
   bot: boolean;
 }
 
-// 안 읽은 수를 일반 메시지와 공지 알림으로 나눈 것 (채팅 버튼의 두 배지)
+// 안 읽은 메시지 수 (채팅 버튼 배지). 공지 알림은 채팅이 아니라 왼쪽 알림 카드로 간다
 export interface UnreadCounts {
   messages: number;
-  notices: number;
 }
 
 export function unreadCountsOf(rooms: ChatRoomSummary[]): UnreadCounts {
-  const notices = rooms.reduce((sum, room) => sum + room.unreadNoticeCount, 0);
-  const total = rooms.reduce((sum, room) => sum + room.unreadCount, 0);
-  return { messages: total - notices, notices };
+  return { messages: rooms.reduce((sum, room) => sum + room.unreadCount, 0) };
 }
 
 // 메시지에 붙은 파일 하나. 다운로드는 인증이 필요한 API 경로라 <a href> 로 바로 못 받고 fetchBlob 을 거친다
@@ -52,9 +47,6 @@ export interface ChatMessage {
   content: string;
   createdAt: string;
   mine: boolean;
-  // 공지 알림 메시지면 공지 글 id 와 요약 (제목·요약·시간·작성자 카드로 그리고 공지 상세로 이어진다)
-  noticePostId: number | null;
-  noticeSummary: string | null;
   // 붙은 파일 (없으면 null)
   attachment: ChatAttachment | null;
   // 보낸 사람이 고친 시각 (안 고쳤으면 null). 있으면 시간 옆에 "수정됨"
@@ -120,7 +112,7 @@ const messageEtags = new Map<number, string>();
 export const EDIT_WINDOW_MS = 5 * 60 * 1000;
 
 export function canEditMessage(message: ChatMessage, now = Date.now()): boolean {
-  return message.mine && !message.deleted && message.noticePostId === null && now - new Date(message.createdAt).getTime() < EDIT_WINDOW_MS;
+  return message.mine && !message.deleted && now - new Date(message.createdAt).getTime() < EDIT_WINDOW_MS;
 }
 
 export function clearMessageEtags() {
@@ -189,7 +181,6 @@ export function sameMessages(a: ChatMessage[], b: ChatMessage[]): boolean {
       (m, i) =>
         m.id === b[i].id &&
         m.content === b[i].content &&
-        m.noticeSummary === b[i].noticeSummary &&
         m.editedAt === b[i].editedAt &&
         m.deleted === b[i].deleted &&
         // 상대가 읽어 숫자가 사라지거나, 답장 원본이 지워지면 다시 그려야 한다
@@ -226,8 +217,8 @@ export function sameRooms(a: ChatRoomSummary[], b: ChatRoomSummary[]): boolean {
 }
 
 export async function fetchUnreadCounts(): Promise<UnreadCounts> {
-  const { messages, notices } = await apiJson<{ unread: number; messages: number; notices: number }>("/intranet/chat/unread");
-  return { messages, notices };
+  const { messages } = await apiJson<{ unread: number; messages: number }>("/intranet/chat/unread");
+  return { messages };
 }
 
 // 접속 상태 한 줄: 온라인이면 "온라인", 아니면 마지막 접속을 상대 시각으로.

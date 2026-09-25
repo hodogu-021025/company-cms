@@ -613,6 +613,33 @@ class PostControllerTest {
                     .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
                     .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
 
+            // 알림 카드: 아직 열어 보지 않은 최근 공지가 "새 공지"/"팀 공지"로 보인다. 팀 공지는 같은 부서·관리자에게만, 본인 글은 빠진다
+            String notifications = "/api/intranet/notifications";
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(allPost)).value("새 공지"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].body".formatted(allPost)).value("전체 공지"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].link".formatted(allPost)).value("/board/" + allPost))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(teamPost)).isEmpty());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(teamPost)).value("팀 공지 · 테스트부서"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isNotEmpty());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
+            // 알림을 누르면(읽음 기록) 카드에서 빠지고, 공지를 열어 봐도 마찬가지다
+            mockMvc.perform(post(notifications + "/notice/" + allPost + "/read").header("Authorization", "Bearer " + otherToken))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isNotEmpty());
+            // 모두 읽음은 공지 알림도 비운다
+            mockMvc.perform(post(notifications + "/read-all").header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$.updated").value(1));
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
+
             // 수정으로 전체 공지로 되돌리면 누구나 본다
             mockMvc.perform(put("/api/posts/" + teamPost).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"title\": \"우리 팀 공지\", \"team\": null, \"content\": \"내용\", \"summary\": null}"))

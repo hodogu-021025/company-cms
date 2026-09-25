@@ -34,7 +34,7 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
     // DB 가 원격이라 왕복 한 번이 100ms 를 넘으므로, 방 수와 무관하게 왕복 한 번으로 끝내는 것이 요점이다.
     String ROOM_ROWS = """
         SELECT new com.company.cms.domain.messenger.dto.RoomRow(r, ou, lm,
-            COALESCE(u.total, 0L), COALESCE(u.notices, 0L),
+            COALESCE(u.total, 0L),
             cm.pinnedAt)
         FROM ChatRoomMember cm
         JOIN cm.room r
@@ -43,8 +43,7 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
         LEFT JOIN ChatMessage lm ON lm.room = r AND lm.id = (SELECT MAX(c2.id) FROM ChatMessage c2 WHERE c2.room = r)
         LEFT JOIN (
             SELECT c.room.id AS roomId,
-                   COUNT(c) AS total,
-                   SUM(CASE WHEN c.noticePostId IS NOT NULL THEN 1L ELSE 0L END) AS notices
+                   COUNT(c) AS total
             FROM ChatMessage c JOIN ChatRoomMember mine ON mine.room = c.room AND mine.id.userId = :userId
             WHERE c.id > COALESCE(mine.lastReadMessageId, 0) AND c.deletedAt IS NULL
             GROUP BY c.room.id
