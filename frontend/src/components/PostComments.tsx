@@ -75,9 +75,16 @@ export function PostComments({ postId }: { postId: number }) {
     }
   }
 
-  const topLevel = (comments ?? []).filter((c) => c.parentId === null);
-  const repliesOf = (id: number) => (comments ?? []).filter((c) => c.parentId === id);
-  const count = (comments ?? []).filter((c) => !c.deleted).length;
+  // 답글은 원 댓글별로 한 번만 묶는다 (댓글마다 전체를 다시 거르지 않게)
+  const topLevel: PostComment[] = [];
+  const repliesByParent = new Map<number, PostComment[]>();
+  let count = 0;
+  for (const c of comments ?? []) {
+    if (!c.deleted) count++;
+    if (c.parentId === null) topLevel.push(c);
+    else repliesByParent.set(c.parentId, [...(repliesByParent.get(c.parentId) ?? []), c]);
+  }
+  const repliesOf = (id: number) => repliesByParent.get(id) ?? [];
 
   function renderComment(comment: PostComment, isReply: boolean) {
     return (

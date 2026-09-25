@@ -63,7 +63,8 @@ public class PostCommentService {
     @Transactional
     public PostCommentResponse update(Long postId, Long commentId, Long userId, Set<String> roles, String content) {
         PostComment comment = requireComment(postId, commentId);
-        postService.readablePost(postId, roles, userId);
+        // 글은 여기서 읽은 것을 그대로 쓴다 (comment.getPost() 는 아직 안 읽은 프록시라 다시 읽게 된다)
+        Post post = postService.readablePost(postId, roles, userId);
         if (!comment.getAuthor().getId().equals(userId)) {
             throw new AccessDeniedException("내가 쓴 댓글만 고칠 수 있습니다.");
         }
@@ -71,7 +72,7 @@ public class PostCommentService {
             throw new IllegalArgumentException("삭제된 댓글입니다.");
         }
         comment.edit(content.strip(), LocalDateTime.now());
-        return responseFor(comment.getPost(), commentId, userId, roles);
+        return responseFor(post, commentId, userId, roles);
     }
 
     @Transactional
