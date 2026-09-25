@@ -33,7 +33,7 @@ describe("CareerApplyPage", () => {
     api.submitApplication.mockResolvedValue({ applicationId: 42 });
   });
 
-  it("계정의 이름·연락처·이메일을 잠근 채 보여주고, 이력서를 붙여 제출하면 접수되어 접수 번호와 전화 안내를 보여준다", async () => {
+  it("계정의 이름·연락처·이메일을 잠근 채 보여주고, 이력서를 붙여 제출하면 적성검사로 안내한다", async () => {
     renderAt();
     const form = screen.getByRole("region", { name: "지원서 작성" });
     expect(within(form).getByRole("heading", { name: "백엔드 개발자 (Spring Boot) 지원" })).toBeInTheDocument();
@@ -66,13 +66,14 @@ describe("CareerApplyPage", () => {
     await userEvent.click(submit);
     // 지원자 정보는 보내지 않는다 (서버가 계정에서 채운다)
     expect(api.submitApplication).toHaveBeenCalledWith({ postingGroup: "develop", postingId: "backend-engineer", postingTitle: "백엔드 개발자 (Spring Boot)", message: "잘 부탁드립니다" }, resume);
-    expect(screen.getByRole("region", { name: "지원서 접수 완료" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "지원서가 접수되었습니다" })).toBeInTheDocument();
-    // 접수 내역: 공고와 안내받을 연락처(번호만). 접수 번호는 보여주지 않는다
+    // 이력서만 낸 상태: 다음 단계인 적성검사와 기한, 결과를 받을 이메일을 알려 준다. 접수 번호는 보여주지 않는다
+    expect(screen.getByRole("region", { name: "이력서 제출 완료" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "이력서가 제출되었습니다" })).toBeInTheDocument();
     const done = await screen.findByRole("status");
     expect(within(done).getByText("지원 공고")).toBeInTheDocument();
-    expect(within(done).getByText("결과 안내")).toBeInTheDocument();
-    expect(within(done).getByText("010-1234-5678")).toBeInTheDocument();
+    expect(within(done).getByText("적성검사 (객관식, 30분, 1회)")).toBeInTheDocument();
+    expect(within(done).getByText("상시 (기한 없음)")).toBeInTheDocument();
+    expect(within(done).getByText("me@star.com")).toBeInTheDocument();
     expect(done).not.toHaveTextContent("42");
     expect(done).not.toHaveTextContent("전화");
     // 아래에 지원한 공고 정보: 공고 상세 상단과 같은 제목·정보 표(고용 형태는 경력 줄에). 접수 기간은 없다
@@ -82,8 +83,9 @@ describe("CareerApplyPage", () => {
     expect(within(done).getByText("플랫폼개발팀")).toBeInTheDocument();
     expect(within(done).getByText("정규직 | 경력 3년 이상")).toBeInTheDocument();
     expect(within(done).getByText("근무지")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "다른 공고 보기" })).toHaveAttribute("href", "/careers/develop");
-    expect(screen.getByRole("link", { name: "홈으로" })).toHaveAttribute("href", "/");
+    // 바로 적성검사로, 또는 나중에 지원현황에서
+    expect(screen.getByRole("link", { name: "적성검사 응시하기" })).toHaveAttribute("href", "/careers/applications/42/test");
+    expect(screen.getByRole("link", { name: "나중에 (지원현황)" })).toHaveAttribute("href", "/careers/applications");
   });
 
   it("계정에 연락처가 없으면 마이페이지 안내를 보여주고 제출할 수 없다", async () => {

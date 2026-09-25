@@ -6,7 +6,7 @@ import { careerPostingById, isPostingClosed } from "../data/careerPostings";
 import { CareerPostingHeader } from "../components/CareerPostingHeader";
 
 // 전형 절차 (모든 공고 공통)
-const HIRING_STEPS = ["서류 전형", "AI 적성검사", "비대면 면접", "대면 면접", "최종 합격"];
+const HIRING_STEPS = ["서류 접수", "적성 검사", "서류 검토", "비대면 면접", "대면 면접", "최종 합격"];
 
 // 공고 상세(/careers/:group/:id). 주요 업무·자격 요건·우대 사항·전형 안내를 보여주고, 지원하기는 지원 페이지(로그인 필요)로 잇는다
 export function CareerPostingPage() {
@@ -72,7 +72,7 @@ export function CareerPostingPage() {
                   {isPostingClosed(posting) ? "접수가 마감된 공고입니다" : `${posting.title} 포지션에 지원하기`}
                 </strong>
                 <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-                  로그인 후 이력서 파일을 첨부해 접수할 수 있습니다
+                  로그인 후 이력서를 내고 적성검사(30분)를 통과하면 접수됩니다
                 </span>
               </span>
               {isPostingClosed(posting) ? (

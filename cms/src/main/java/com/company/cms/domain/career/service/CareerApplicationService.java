@@ -8,8 +8,10 @@ import com.company.cms.domain.career.dto.CareerApplicationRequest;
 import com.company.cms.domain.career.dto.CareerApplicationResponse;
 import com.company.cms.domain.career.dto.MyApplicationResponse;
 import com.company.cms.domain.career.entity.ApplicationStatus;
+import com.company.cms.domain.career.entity.AptitudeAttempt;
 import com.company.cms.domain.career.entity.CareerApplication;
 import com.company.cms.domain.career.mail.CareerMailer;
+import com.company.cms.domain.career.repository.AptitudeAttemptRepository;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.user.entity.User;
@@ -21,12 +23,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 // 채용 지원서: 로그인한 회원이 이력서 파일과 함께 접수하고, 관리자가 목록을 보고 상태를 바꾸며 파일을 받는다.
-// 지원자 이름·이메일·연락처는 화면에서 받지 않고 계정에서 가져온다 (결과는 연락처로 전화 안내)
+// 지원자 이름·이메일·연락처는 화면에서 받지 않고 계정에서 가져온다. 새 지원서는 적성검사(AptitudeTestService)를 통과해야 접수된다
 @Service
 public class CareerApplicationService {
 
@@ -35,19 +42,32 @@ public class CareerApplicationService {
     public static final String FILE_REQUIRED_MESSAGE = "이력서 파일을 첨부해주세요.";
     public static final String FILE_TYPE_MESSAGE = "이력서는 pdf, doc, docx, hwp, hwpx, pptx, zip 파일만 받습니다.";
     public static final String PHONE_REQUIRED_MESSAGE = "결과를 안내할 연락처가 계정에 없습니다. 마이페이지에서 연락처를 등록해주세요.";
+    public static final String POSTING_NOT_FOUND_MESSAGE = "지원할 공고를 찾을 수 없습니다.";
+    public static final String POSTING_CLOSED_MESSAGE = "접수가 마감된 공고입니다.";
+    public static final String ALREADY_APPLIED_MESSAGE = "이번 채용 기간에 이미 지원한 공고입니다. 다음 채용 기간에 다시 지원해주세요.";
+    public static final String TEST_STAGE_MESSAGE = "적성검사 단계의 지원서는 상태를 바꿀 수 없습니다.";
+    // 관리자 기본 목록에서 빼는 상태 (적성검사를 통과하지 않은 지원서)
+    private static final List<ApplicationStatus> TEST_STAGE = List.of(ApplicationStatus.TEST_PENDING, ApplicationStatus.TEST_FAILED);
 
     private final CareerApplicationRepository repository;
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
     private final SendRateLimiter ipLimiter;
     private final CareerMailer mailer;
+    private final CareerPostingCatalog catalog;
+    private final AptitudeAttemptRepository attemptRepository;
+    private final Clock clock;
 
     public CareerApplicationService(CareerApplicationRepository repository, UserRepository userRepository, FileStorageService fileStorageService,
-                                    CareerMailer mailer, @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
+                                    CareerMailer mailer, CareerPostingCatalog catalog, AptitudeAttemptRepository attemptRepository, Clock clock,
+                                    @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.fileStorageService = fileStorageService;
         this.mailer = mailer;
+        this.catalog = catalog;
+        this.attemptRepository = attemptRepository;
+        this.clock = clock;
         this.ipLimiter = new SendRateLimiter(maxPerIpPerHour, Duration.ofHours(1));
     }
 
@@ -71,15 +91,26 @@ public class CareerApplicationService {
         if (!ipLimiter.tryAcquire(clientIp)) {
             throw new TooManyRequestsException("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.");
         }
+        // 공고와 모집 기간은 서버 사본(CareerPostingCatalog)에서 가져온다 (화면이 보낸 제목·기간을 믿지 않는다)
+        CareerPostingCatalog.Posting posting = catalog.find(request.postingGroup(), request.postingId())
+                .orElseThrow(() -> new IllegalArgumentException(POSTING_NOT_FOUND_MESSAGE));
+        if (posting.closedOn(LocalDate.now(clock))) {
+            throw new IllegalArgumentException(POSTING_CLOSED_MESSAGE);
+        }
+        // 재응시가 없으므로 같은 공고·같은 채용 기간에는 한 번만 지원한다 (다음 채용 기간 = 다음 게시일)
+        if (repository.existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(userId, posting.group(), posting.id(), posting.postedOn())) {
+            throw new IllegalArgumentException(ALREADY_APPLIED_MESSAGE);
+        }
         String phone = PhoneNumberFormatter.normalize(applicant.getPhoneNumber());
         String storedUrl = fileStorageService.store(file);
         CareerApplication application = repository.save(new CareerApplication(
-                request.postingGroup(), request.postingId(), request.postingTitle().strip(), applicant,
+                posting.group(), posting.id(), posting.title(), posting.postedOn(), posting.deadline(), applicant,
                 applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
                 request.message() == null || request.message().isBlank() ? null : request.message().strip(),
                 file.getOriginalFilename(), storedUrl, file.getSize(), file.getContentType()));
-        // 접수 확인 메일 (비동기라 접수 응답을 기다리게 하지 않는다)
-        mailer.sendReceived(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle());
+        // 적성검사 안내 메일 (비동기). 접수 확인 메일은 검사를 통과했을 때 AptitudeTestService 가 보낸다
+        mailer.sendTestInvite(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(),
+                posting.deadline(), application.getId());
         return application.getId();
     }
 
@@ -91,12 +122,16 @@ public class CareerApplicationService {
         return repository.findMine(userId, email.strip().toLowerCase()).stream().map(MyApplicationResponse::from).toList();
     }
 
+    // 상태를 고르지 않으면 적성검사를 통과한 지원서만 (검사 대기·불합격은 필터로 따로 본다). 응시 결과를 한 번에 붙인다
     @Transactional(readOnly = true)
     public List<CareerApplicationResponse> list(ApplicationStatus status) {
         List<CareerApplication> rows = status == null
-                ? repository.findAllByOrderByCreatedAtDesc()
+                ? repository.findAllByStatusNotInOrderByCreatedAtDesc(TEST_STAGE)
                 : repository.findAllByStatusOrderByCreatedAtDesc(status);
-        return rows.stream().map(CareerApplicationResponse::from).toList();
+        Map<Long, AptitudeAttempt> attempts = rows.isEmpty() ? Map.of()
+                : attemptRepository.findAllByApplicationIdIn(rows.stream().map(CareerApplication::getId).toList()).stream()
+                        .collect(Collectors.toMap(a -> a.getApplication().getId(), Function.identity()));
+        return rows.stream().map(a -> CareerApplicationResponse.from(a, attempts.get(a.getId()))).toList();
     }
 
     // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보내고 보낸 시각을 남긴다
@@ -104,12 +139,16 @@ public class CareerApplicationService {
     @Transactional
     public CareerApplicationResponse changeStatus(Long id, ApplicationStatus status, boolean notify) {
         CareerApplication application = find(id);
+        // 적성검사 단계는 검사 결과로만 정해진다 (관리자가 넣거나 빼지 않는다)
+        if (status.isTestStage() || application.getStatus().isTestStage()) {
+            throw new IllegalArgumentException(TEST_STAGE_MESSAGE);
+        }
         application.changeStatus(status);
         if (notify && (status == ApplicationStatus.ACCEPTED || status == ApplicationStatus.REJECTED)) {
             mailer.sendResult(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), status);
             application.markNotified();
         }
-        return CareerApplicationResponse.from(application);
+        return CareerApplicationResponse.from(application, attemptRepository.findByApplicationId(id).orElse(null));
     }
 
     @Transactional(readOnly = true)

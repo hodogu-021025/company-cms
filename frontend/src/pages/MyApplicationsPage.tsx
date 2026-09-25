@@ -60,9 +60,9 @@ export function MyApplicationsPage() {
               <ul aria-label="내 지원서" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
                 {applications.map((application) => (
                   <li key={application.id}>
-                    {/* 공고 상세로 이어진다 (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
+                    {/* 적성검사 전이면 검사 화면으로, 그 밖에는 공고 상세로 이어진다 (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
                     <Link
-                      to={`/careers/${application.postingGroup}/${application.postingId}`}
+                      to={application.status === "TEST_PENDING" ? `/careers/applications/${application.id}/test` : `/careers/${application.postingGroup}/${application.postingId}`}
                       style={linkCardStyle}
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--color-surface)")}
@@ -74,8 +74,13 @@ export function MyApplicationsPage() {
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 }}>
-                        {formatDate(application.createdAt)} 접수 · 이력서: {application.originalFilename}
+                        {formatDate(application.createdAt)} 제출 · 이력서: {application.originalFilename}
                       </div>
+                      {application.status === "TEST_PENDING" && (
+                        <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--color-primary)" }}>
+                          적성검사를 마쳐야 접수됩니다{application.postingDeadline ? ` (기한 ${application.postingDeadline.replaceAll("-", ".")})` : ""} · 응시하기 ›
+                        </div>
+                      )}
                     </Link>
                   </li>
                 ))}

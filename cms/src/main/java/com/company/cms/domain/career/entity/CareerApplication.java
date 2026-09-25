@@ -17,6 +17,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 // 채용 지원서 한 건. 이력서 파일은 FileStorageService 에 저장하고 여기에는 위치와 이름만 둔다
@@ -39,6 +40,14 @@ public class CareerApplication extends BaseTimeEntity {
 
     @Column(name = "posting_title", length = 150, nullable = false)
     private String postingTitle;
+
+    // 지원 당시 공고의 게시일과 마감일(null = 상시). 같은 공고라도 게시일이 다르면 다른 채용 기간이다 (V37).
+    // 적성검사 응시 기한이 마감일이다. V37 이전 지원서는 비어 있다
+    @Column(name = "posting_posted_on")
+    private LocalDate postingPostedOn;
+
+    @Column(name = "posting_deadline")
+    private LocalDate postingDeadline;
 
     @Column(name = "applicant_name", length = 50, nullable = false)
     private String applicantName;
@@ -77,12 +86,15 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "notified_at")
     private LocalDateTime notifiedAt;
 
-    public CareerApplication(String postingGroup, String postingId, String postingTitle, User applicantUser,
-                             String applicantName, String applicantEmail, String applicantPhone, String message,
+    // 새 지원서는 적성검사 대기(TEST_PENDING)로 시작한다. 검사를 통과해야 접수(RECEIVED)가 된다
+    public CareerApplication(String postingGroup, String postingId, String postingTitle, LocalDate postingPostedOn, LocalDate postingDeadline,
+                             User applicantUser, String applicantName, String applicantEmail, String applicantPhone, String message,
                              String originalFilename, String storedUrl, long fileSize, String contentType) {
         this.postingGroup = postingGroup;
         this.postingId = postingId;
         this.postingTitle = postingTitle;
+        this.postingPostedOn = postingPostedOn;
+        this.postingDeadline = postingDeadline;
         this.applicantUser = applicantUser;
         this.applicantName = applicantName;
         this.applicantEmail = applicantEmail;
@@ -92,7 +104,11 @@ public class CareerApplication extends BaseTimeEntity {
         this.storedUrl = storedUrl;
         this.fileSize = fileSize;
         this.contentType = contentType;
-        this.status = ApplicationStatus.RECEIVED;
+        this.status = ApplicationStatus.TEST_PENDING;
+    }
+
+    public boolean isOwnedBy(Long userId) {
+        return applicantUser != null && applicantUser.getId().equals(userId);
     }
 
     public void changeStatus(ApplicationStatus status) {

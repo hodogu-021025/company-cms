@@ -3,6 +3,8 @@ import { ApiError, downloadFile } from "../../api/client";
 import {
   APPLICATION_STATUS_COLOR,
   APPLICATION_STATUS_LABEL,
+  TEST_FAIL_REASON_LABEL,
+  isTestStage,
   fetchApplications,
   updateApplicationStatus,
   type ApplicationStatus,
@@ -15,6 +17,8 @@ import { SelectMenu } from "../../components/SelectMenu";
 import { panelCardStyle } from "../../styles/shared";
 
 const STATUSES: ApplicationStatus[] = ["RECEIVED", "REVIEWING", "ACCEPTED", "REJECTED"];
+// 적성검사 단계: 필터로만 보고, 상태는 검사 결과로 정해져 바꾸지 않는다
+const TEST_STATUSES: ApplicationStatus[] = ["TEST_PENDING", "TEST_FAILED"];
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError && err.message ? err.message : fallback;
@@ -106,11 +110,14 @@ export function CareerApplicationAdminPage() {
             value={filter}
             onChange={setFilter}
             minWidth={140}
-            options={[{ value: "", label: "전체" }, ...STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s] }))]}
+            options={[
+              { value: "", label: "전체 (접수 이후)" },
+              ...[...STATUSES, ...TEST_STATUSES].map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] })),
+            ]}
           />
         </div>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
-          채용공고에서 접수된 지원서입니다. 이력서를 받아 보고 진행 상태를 바꿔 주세요.
+          적성검사를 통과해 접수된 지원서입니다. 이력서와 검사 결과를 보고 진행 상태를 바꿔 주세요. 검사 대기·불합격은 필터에서 볼 수 있습니다.
         </p>
 
         {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
@@ -183,7 +190,17 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
           <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{formatBytes(row.fileSize)}</span>
         </td>
         <td style={tdStyle}>
-          <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] }))} />
+          {isTestStage(row.status) ? (
+            <span style={{ fontSize: 13, fontWeight: 700, color: APPLICATION_STATUS_COLOR[row.status] }}>{APPLICATION_STATUS_LABEL[row.status]}</span>
+          ) : (
+            <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] }))} />
+          )}
+          {/* 적성검사 가산점: 서류 검토 때 비교용 (필수는 통과한 지원서라면 모두 맞힌 것) */}
+          {row.test && !isTestStage(row.status) && (
+            <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
+              가산점 {row.test.bonusScore}/{row.test.bonusTotal}
+            </span>
+          )}
           {/* 결과 메일: 보냈으면 날짜, 결과는 정해졌는데 안 보냈으면 보내기 버튼 */}
           {row.notifiedAt && (
             <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>메일 발송 {formatDate(row.notifiedAt)}</span>
@@ -203,6 +220,10 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
               <div>
                 <dt style={detailLabelStyle}>이메일</dt>
                 <dd style={{ ...detailValueStyle, wordBreak: "break-all" }}>{row.applicantEmail}</dd>
+              </div>
+              <div>
+                <dt style={detailLabelStyle}>적성검사</dt>
+                <dd style={detailValueStyle}>{testSummary(row)}</dd>
               </div>
               <div style={{ gridColumn: "1 / -1" }}>
                 <dt style={detailLabelStyle}>추가 코멘트</dt>
@@ -224,3 +245,17 @@ const tdStyle: CSSProperties = { padding: "10px 14px", color: "var(--color-text)
 const detailLabelStyle: CSSProperties = { margin: "0 0 4px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-muted)" };
 const detailValueStyle: CSSProperties = { margin: 0, color: "var(--color-text)" };
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", color: "var(--color-primary)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textAlign: "left" };
+
+// 펼친 내용의 적성검사 한 줄: 필수 맞힌 수 · 가산점 · 걸린 시간 (불합격이면 사유)
+function testSummary(row: CareerApplication): string {
+  const t = row.test;
+  if (!t) {
+    if (row.status === "TEST_PENDING") return row.postingDeadline ? `응시 전 (기한 ${formatDate(row.postingDeadline)})` : "응시 전";
+    if (row.status === "TEST_FAILED") return TEST_FAIL_REASON_LABEL.NOT_TAKEN;
+    return "기록 없음 (적성검사 도입 전 지원서)";
+  }
+  const parts = [`필수 ${t.requiredCorrect}/${t.requiredTotal}`, `가산점 ${t.bonusScore}/${t.bonusTotal}`];
+  if (t.seconds !== null) parts.push(`${Math.floor(t.seconds / 60)}분 ${t.seconds % 60}초`);
+  if (t.failReason) parts.push(`불합격: ${TEST_FAIL_REASON_LABEL[t.failReason]}`);
+  return parts.join(" · ");
+}

@@ -24,6 +24,7 @@ const row: CareerApplication = {
   postingGroup: "develop",
   postingId: "backend-engineer",
   postingTitle: "백엔드 개발자 (Spring Boot)",
+  postingDeadline: null,
   applicantName: "홍지원",
   applicantEmail: "me@star.com",
   applicantPhone: "010-1234-5678",
@@ -35,6 +36,7 @@ const row: CareerApplication = {
   status: "RECEIVED",
   notifiedAt: null,
   createdAt: "2026-09-22T10:30:00",
+  test: { requiredCorrect: 3, requiredTotal: 3, bonusScore: 4, bonusTotal: 5, submittedAt: "2026-09-22T10:50:00", seconds: 754, failReason: null },
 };
 
 describe("CareerApplicationAdminPage", () => {

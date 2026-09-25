@@ -14,6 +14,17 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
 
     List<CareerApplication> findAllByStatusOrderByCreatedAtDesc(ApplicationStatus status);
 
+    // 관리자 기본 목록: 적성검사 단계(대기·불합격)를 뺀 지원서
+    List<CareerApplication> findAllByStatusNotInOrderByCreatedAtDesc(java.util.Collection<ApplicationStatus> excluded);
+
+    // 같은 공고·같은 채용 기간(게시일)에 이미 낸 지원서가 있는지 (재지원은 다음 채용 기간에)
+    boolean existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(Long userId, String postingGroup, String postingId, java.time.LocalDate postedOn);
+
+    // 공고 마감이 지났는데 적성검사를 시작하지도 않은 지원서 (정리 작업)
+    @Query("SELECT a FROM CareerApplication a WHERE a.status = com.company.cms.domain.career.entity.ApplicationStatus.TEST_PENDING AND a.postingDeadline < :today "
+            + "AND NOT EXISTS (SELECT 1 FROM AptitudeAttempt t WHERE t.application = a)")
+    List<CareerApplication> findUntakenPastDeadline(@Param("today") java.time.LocalDate today);
+
     // 내 지원서: 계정으로 연결된 것 + (연결이 없는 옛 지원서는) 이메일이 같은 것
     @Query("""
         SELECT a FROM CareerApplication a

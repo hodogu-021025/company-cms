@@ -68,26 +68,28 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
 
   if (doneId !== null) {
     return (
-      <section aria-label="지원서 접수 완료" className="page-fade-up" style={{ ...panelCardStyle, padding: 0, overflow: "hidden" }}>
+      <section aria-label="이력서 제출 완료" className="page-fade-up" style={{ ...panelCardStyle, padding: 0, overflow: "hidden" }}>
         {/* 위쪽: 그려지는 체크 표시와 제목. 공고 상세의 지원 안내 상자와 같은 파란 기운의 배경 */}
         <div style={{ padding: "44px 24px 28px", textAlign: "center", background: "linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)), var(--color-surface))" }}>
           <svg className="career-done-check" viewBox="0 0 64 64" width={76} height={76} aria-hidden="true" style={{ display: "block", margin: "0 auto 18px" }}>
             <circle cx="32" cy="32" r="30" fill="color-mix(in srgb, var(--color-primary) 10%, transparent)" stroke="var(--color-primary)" strokeWidth="3" />
             <path d="M20 33 L28 41 L44 24" fill="none" stroke="var(--color-primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <h2 style={{ margin: "0 0 8px", fontSize: 24, letterSpacing: "-0.01em", color: "var(--color-text)" }}>지원서가 접수되었습니다</h2>
+          <h2 style={{ margin: "0 0 8px", fontSize: 24, letterSpacing: "-0.01em", color: "var(--color-text)" }}>이력서가 제출되었습니다</h2>
           <p style={{ margin: 0, fontSize: 15, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-            {posting.title} 포지션에 지원해 주셔서 감사합니다.
+            적성검사를 통과하면 {posting.title} 지원서가 접수됩니다.
           </p>
         </div>
 
         <div role="status" style={{ padding: "0 24px 32px", maxWidth: 560, margin: "0 auto" }}>
-          {/* 접수 내역: 공고와 결과를 안내받을 연락처 */}
+          {/* 제출 내역과 다음 단계(적성검사) */}
           <dl style={{ margin: 0, padding: "4px 20px", borderRadius: 12, border: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)", fontSize: 14 }}>
             {(
               [
                 ["지원 공고", posting.title],
-                ["결과 안내", applicant.phone],
+                ["다음 단계", "적성검사 (객관식, 30분, 1회)"],
+                ["응시 기한", posting.deadline === null ? "상시 (기한 없음)" : `${posting.deadline.replaceAll("-", ".")}까지`],
+                ["결과 안내", applicant.email],
               ] as [string, string][]
             ).map(([label, value], i) => (
               <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: i === 0 ? "none" : "1px solid var(--color-border)" }}>
@@ -101,11 +103,11 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
             <CareerPostingHeader posting={posting} titleAs="h3" titleSize={22} compact />
           </div>
           <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", marginTop: 24 }}>
-            <Link to={`/careers/${posting.group}`} style={{ ...primaryButtonStyle, display: "inline-block", padding: "12px 24px", textDecoration: "none" }}>
-              다른 공고 보기
+            <Link to={`/careers/applications/${doneId}/test`} style={{ ...primaryButtonStyle, display: "inline-block", padding: "12px 24px", textDecoration: "none" }}>
+              적성검사 응시하기
             </Link>
-            <Link to="/" style={{ ...secondaryButtonStyle, display: "inline-block", padding: "12px 24px", fontSize: 14, textDecoration: "none" }}>
-              홈으로
+            <Link to="/careers/applications" style={{ ...secondaryButtonStyle, display: "inline-block", padding: "12px 24px", fontSize: 14, textDecoration: "none" }}>
+              나중에 (지원현황)
             </Link>
           </div>
         </div>

@@ -1,5 +1,7 @@
 package com.company.cms;
 
+import com.company.cms.domain.career.entity.AptitudeQuestion;
+import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
 import com.company.cms.domain.career.service.CareerApplicationService;
 import com.company.cms.domain.career.mail.LoggingCareerMailer;
@@ -17,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -25,13 +28,18 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,6 +63,10 @@ class CareerApplicationTest {
     private CareerApplicationService service;
     @Autowired
     private LoggingCareerMailer mailer;
+    @Autowired
+    private AptitudeQuestionRepository questionRepository;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
     @Autowired
     private UserRepository userRepository;
     @Autowired
@@ -99,20 +111,52 @@ class CareerApplicationTest {
                 .andExpect(status().isCreated())
                 .andReturn();
         long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("applicationId").asLong();
-        // 접수 확인 메일이 지원자 이메일로 나간다 (테스트 프로필은 로그 메일러)
-        assertTrue(mailer.receivedMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "백엔드 개발자 (Spring Boot)".equals(m.postingTitle())));
+        // 이력서만 낸 상태: 적성검사 안내 메일이 가고, 접수 확인 메일은 아직 없다
+        assertTrue(mailer.testInvites().stream().anyMatch(m -> EMAIL.equals(m.to()) && m.applicationId() == id));
+        assertTrue(mailer.receivedMails().stream().noneMatch(m -> EMAIL.equals(m.to())));
 
-        // 직원은 볼 수 없고 관리자만 본다. 지원자 이름·이메일·연락처는 계정의 것
+        // 직원은 볼 수 없고 관리자만 본다. 검사 전 지원서는 기본 목록에 없고 "검사 대기" 필터에서만 보이며, 상태를 바꿀 수 없다
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isForbidden());
         String adminToken = login(admin.getUsername());
+        mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+        mockMvc.perform(get("/api/admin/careers/applications").param("status", "TEST_PENDING").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("TEST_PENDING"));
+        mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REVIEWING\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.TEST_STAGE_MESSAGE));
+
+        // 적성검사: 본인만 볼 수 있고, 문항에는 정답이 실리지 않는다. 필수를 모두 맞히면 통과 → 접수, 접수 확인 메일
+        mockMvc.perform(get("/api/careers/applications/" + id + "/test").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/careers/applications/" + id + "/test").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$.state").value("NOT_STARTED"))
+                .andExpect(jsonPath("$.timeLimitMinutes").value(30));
+        String started = mockMvc.perform(post("/api/careers/applications/" + id + "/test/start").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.questions").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(started.contains("answerIndex"));
+        mockMvc.perform(post("/api/careers/applications/" + id + "/test/submit").header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("develop"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("PASSED"));
+        assertTrue(mailer.receivedMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "백엔드 개발자 (Spring Boot)".equals(m.postingTitle())));
+
+        // 이제 관리자 기본 목록에 접수로 보인다. 지원자 이름·이메일·연락처는 계정의 것, 검사 결과(필수 전부·가산점 만점)가 붙는다
         mockMvc.perform(get("/api/admin/careers/applications").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)].applicantName".formatted(id)).value(employee.getFullName()))
                 .andExpect(jsonPath("$[?(@.id == %d)].applicantEmail".formatted(id)).value(EMAIL))
                 .andExpect(jsonPath("$[?(@.id == %d)].applicantPhone".formatted(id)).value("010-1234-5678"))
                 .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"));
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"))
+                .andExpect(jsonPath("$[?(@.id == %d)].test.requiredCorrect".formatted(id)).value(3))
+                .andExpect(jsonPath("$[?(@.id == %d)].test.requiredTotal".formatted(id)).value(3))
+                .andExpect(jsonPath("$[?(@.id == %d)].test.bonusScore".formatted(id)).value(5));
 
         // 상태를 바꾸면 목록의 필터에도 반영된다
         mockMvc.perform(patch("/api/admin/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
@@ -155,6 +199,74 @@ class CareerApplicationTest {
         assertArrayEquals(resume, downloaded.getResponse().getContentAsByteArray());
         mockMvc.perform(get("/api/admin/careers/applications/" + id + "/download"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 필수_문항을_틀리면_불합격이고_재응시와_같은_채용기간_재지원은_안_되며_시간이_지나면_불합격이다() throws Exception {
+        String request = "{\"postingGroup\": \"develop\", \"postingId\": \"backend-engineer\", \"postingTitle\": \"화면이 보낸 제목은 쓰지 않는다\"}";
+        String employeeToken = login(employee.getUsername());
+        long id = submit(employeeToken, request);
+        // 제목은 서버의 공고 사본에서 온다
+        assertTrue(repository.findById(id).orElseThrow().getPostingTitle().equals("백엔드 개발자 (Spring Boot)"));
+
+        mockMvc.perform(post("/api/careers/applications/" + id + "/test/start").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
+        // 필수 하나를 틀리고 선택은 모두 맞혀도 불합격
+        Map<Long, Integer> answers = new HashMap<>(allCorrect("develop"));
+        AptitudeQuestion required = questionRepository.findActiveForGroup("develop").stream().filter(AptitudeQuestion::isRequired).findFirst().orElseThrow();
+        answers.put(required.getId(), (required.getAnswerIndex() + 1) % required.choiceList().size());
+        mockMvc.perform(post("/api/careers/applications/" + id + "/test/submit").header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(answersJson(answers)))
+                .andExpect(jsonPath("$.state").value("FAILED"))
+                .andExpect(jsonPath("$.failReason").value("WRONG_REQUIRED"));
+        assertTrue(repository.findById(id).orElseThrow().getStatus() == ApplicationStatus.TEST_FAILED);
+        assertTrue(mailer.testFailureMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "WRONG_REQUIRED".equals(m.failReason())));
+
+        // 재응시 없음, 같은 공고·같은 채용 기간 재지원 없음
+        mockMvc.perform(post("/api/careers/applications/" + id + "/test/submit").header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("develop"))))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken).file(requestPart(request))
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.ALREADY_APPLIED_MESSAGE));
+
+        // 다른 공고: 시작한 뒤 30분이 지나도록 제출하지 않으면 시간 초과 불합격 (늦게 온 제출도 채점하지 않는다)
+        long second = submit(employeeToken, "{\"postingGroup\": \"operate\", \"postingId\": \"service-operations-manager\", \"postingTitle\": \"x\"}");
+        mockMvc.perform(post("/api/careers/applications/" + second + "/test/start").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$.state").value("IN_PROGRESS"));
+        jdbcTemplate.update("UPDATE aptitude_attempts SET expires_at = ? WHERE application_id = ?",
+                java.sql.Timestamp.valueOf(java.time.LocalDateTime.now().minusMinutes(5)), second);
+        mockMvc.perform(post("/api/careers/applications/" + second + "/test/submit").header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("operate"))))
+                .andExpect(jsonPath("$.state").value("FAILED"))
+                .andExpect(jsonPath("$.failReason").value("TIME_OVER"));
+
+        // 없는 공고에는 지원할 수 없다
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken)
+                        .file(requestPart("{\"postingGroup\": \"develop\", \"postingId\": \"no-such-posting\", \"postingTitle\": \"x\"}"))
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", new byte[] {1})))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.POSTING_NOT_FOUND_MESSAGE));
+    }
+
+    // 문항 id → 정답 (이 직군이 받는 문항 전부)
+    private Map<Long, Integer> allCorrect(String group) {
+        return questionRepository.findActiveForGroup(group).stream()
+                .collect(Collectors.toMap(AptitudeQuestion::getId, AptitudeQuestion::getAnswerIndex));
+    }
+
+    private String answersJson(Map<Long, Integer> answers) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("answers", answers));
+    }
+
+    private long submit(String token, String requestJson) throws Exception {
+        MvcResult result = mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + token)
+                        .file(requestPart(requestJson))
+                        .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", "%PDF-1.4".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("applicationId").asLong();
     }
 
     @Test

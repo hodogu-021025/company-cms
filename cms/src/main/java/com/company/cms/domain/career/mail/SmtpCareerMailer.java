@@ -34,8 +34,8 @@ public class SmtpCareerMailer implements CareerMailer {
         String html = """
                 <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
                   <p style="font-size:20px;font-weight:700;margin:0 0 20px">지원서가 접수되었습니다</p>
-                  <p style="font-size:14px;line-height:1.7;margin:0 0 20px">%s님, <strong>%s</strong> 포지션에 지원해 주셔서 감사합니다.<br>
-                  채용 담당자가 검토한 뒤 결과를 이 이메일로 안내드립니다. 진행 상태는 아래에서 언제든 확인할 수 있습니다.</p>
+                  <p style="font-size:14px;line-height:1.7;margin:0 0 20px">%s님, 적성검사를 통과해 <strong>%s</strong> 포지션 지원서가 접수되었습니다.<br>
+                  채용 담당자가 서류를 검토한 뒤 결과를 이 이메일로 안내드립니다. 진행 상태는 아래에서 언제든 확인할 수 있습니다.</p>
                   <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">지원현황 보기</a></p>
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 지원한 적이 없다면 이 메일은 무시하셔도 됩니다.</p>
                 </div>
@@ -60,6 +60,41 @@ public class SmtpCareerMailer implements CareerMailer {
                 </div>
                 """.formatted(title, body.formatted(escape(applicantName), escape(postingTitle)), STATUS_URL);
         send(to, "[STAR 채용] " + (accepted ? "합격 안내" : "전형 결과 안내") + " - " + postingTitle, html);
+    }
+
+    @Async
+    @Override
+    public void sendTestInvite(String to, String applicantName, String postingTitle, java.time.LocalDate deadline, long applicationId) {
+        String until = deadline == null ? "" : "<br>응시 기한은 공고 마감일인 <strong>" + deadline + "</strong>까지입니다.";
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">적성검사를 마쳐야 접수가 완료됩니다</p>
+                  <p style="font-size:14px;line-height:1.7;margin:0 0 20px">%s님, <strong>%s</strong> 포지션 이력서가 제출되었습니다.<br>
+                  적성검사(30분, 객관식)를 통과하면 지원서가 접수됩니다. 검사는 한 번만 응시할 수 있습니다.%s</p>
+                  <p style="margin:0 0 24px"><a href="%s/%d/test" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">적성검사 응시하기</a></p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 지원한 적이 없다면 이 메일은 무시하셔도 됩니다.</p>
+                </div>
+                """.formatted(escape(applicantName), escape(postingTitle), until, STATUS_URL, applicationId);
+        send(to, "[STAR 채용] 적성검사 안내 - " + postingTitle, html);
+    }
+
+    @Async
+    @Override
+    public void sendTestFailed(String to, String applicantName, String postingTitle, String reason) {
+        String why = switch (reason) {
+            case "TIME_OVER" -> "제한 시간 안에 답안을 제출하지 않아";
+            case "NOT_TAKEN" -> "공고 마감일까지 적성검사를 응시하지 않아";
+            default -> "적성검사 기준을 충족하지 못해";
+        };
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">적성검사 결과 안내</p>
+                  <p style="font-size:14px;line-height:1.7;margin:0 0 20px">%s님, <strong>%s</strong> 포지션에 지원해 주셔서 감사합니다.<br>
+                  %s 이번 지원은 접수되지 않았습니다. 다음 채용 기간에 다시 지원해 주세요.</p>
+                  <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">지원현황 보기</a></p>
+                </div>
+                """.formatted(escape(applicantName), escape(postingTitle), why, STATUS_URL);
+        send(to, "[STAR 채용] 적성검사 결과 안내 - " + postingTitle, html);
     }
 
     private static String escape(String text) {

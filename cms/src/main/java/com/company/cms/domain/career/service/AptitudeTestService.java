@@ -1,0 +1,214 @@
+package com.company.cms.domain.career.service;
+
+import com.company.cms.domain.career.dto.AptitudeTestView;
+import com.company.cms.domain.career.entity.ApplicationStatus;
+import com.company.cms.domain.career.entity.AptitudeAttempt;
+import com.company.cms.domain.career.entity.AptitudeQuestion;
+import com.company.cms.domain.career.entity.CareerApplication;
+import com.company.cms.domain.career.mail.CareerMailer;
+import com.company.cms.domain.career.repository.AptitudeAttemptRepository;
+import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
+import com.company.cms.domain.career.repository.CareerApplicationRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+// 채용 적성검사. 이력서를 낸 지원자(TEST_PENDING)가 한 번 응시하고, 서버가 채점한다.
+//  - 필수 문항을 하나라도 틀리면 불합격, 선택 문항은 맞힌 만큼 가산점(관리자 목록에서 비교용)
+//  - 제한 시간 30분. 시작 시각과 만료 시각을 서버가 기록하므로 새로고침해도 시간이 다시 차지 않는다
+//  - 응시 기한은 공고 마감일(그날 23:59:59까지). 마감이 30분 안이면 만료도 그만큼 당겨진다. 상시 공고는 기한이 없다
+//  - 재응시 없음: 지원서 하나에 응시 한 번(DB 유일 제약), 같은 공고·같은 채용 기간 재지원도 막혀 있다
+@Service
+@RequiredArgsConstructor
+public class AptitudeTestService {
+
+    public static final int TIME_LIMIT_MINUTES = 30;
+    // 네트워크 지연으로 만료 직후 도착한 제출은 받아 준다
+    static final Duration SUBMIT_GRACE = Duration.ofSeconds(30);
+    public static final String NOT_TAKEN = "NOT_TAKEN";
+
+    private final CareerApplicationRepository applicationRepository;
+    private final AptitudeQuestionRepository questionRepository;
+    private final AptitudeAttemptRepository attemptRepository;
+    private final CareerMailer mailer;
+    private final Clock clock;
+
+    // 화면 상태. 시간이 지났는데 제출되지 않은 응시는 여기서도 불합격으로 마무리한다 (정리 작업을 기다리지 않게)
+    @Transactional
+    public AptitudeTestView view(Long applicationId, Long userId) {
+        CareerApplication application = ownApplication(applicationId, userId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId).orElse(null);
+        if (attempt == null) {
+            if (application.getStatus() == ApplicationStatus.TEST_PENDING && pastDeadline(application, now)) {
+                failUntaken(application);
+            }
+            return notStarted(application, now);
+        }
+        if (!attempt.isFinished() && now.isAfter(attempt.getExpiresAt().plus(SUBMIT_GRACE))) {
+            finish(attempt, Map.of(), now, AptitudeAttempt.TIME_OVER);
+        }
+        return attempt.isFinished() ? result(application, attempt, now) : inProgress(application, attempt, now);
+    }
+
+    // 응시 시작: 문항을 섞어 출제하고 만료 시각을 정한다. 이미 시작했으면 같은 문항·같은 만료 시각을 돌려준다
+    @Transactional
+    public AptitudeTestView start(Long applicationId, Long userId) {
+        CareerApplication application = ownApplication(applicationId, userId);
+        LocalDateTime now = LocalDateTime.now(clock);
+        AptitudeAttempt existing = attemptRepository.findByApplicationId(applicationId).orElse(null);
+        if (existing != null) {
+            return view(applicationId, userId);
+        }
+        if (application.getStatus() != ApplicationStatus.TEST_PENDING) {
+            throw new IllegalArgumentException("적성검사를 응시할 수 있는 지원서가 아닙니다.");
+        }
+        if (pastDeadline(application, now)) {
+            // 예외로 끝내면 불합격 처리까지 롤백되므로 결과 화면(미응시)을 돌려준다
+            failUntaken(application);
+            return notStarted(application, now);
+        }
+        List<AptitudeQuestion> questions = new ArrayList<>(questionRepository.findActiveForGroup(application.getPostingGroup()));
+        if (questions.isEmpty()) {
+            throw new IllegalArgumentException("출제할 적성검사 문항이 없습니다. 채용 담당자에게 문의해주세요.");
+        }
+        Collections.shuffle(questions);
+        LocalDateTime expiresAt = now.plusMinutes(TIME_LIMIT_MINUTES);
+        LocalDateTime deadlineEnd = deadlineEnd(application);
+        if (deadlineEnd != null && deadlineEnd.isBefore(expiresAt)) {
+            expiresAt = deadlineEnd;
+        }
+        AptitudeAttempt attempt = attemptRepository.save(
+                new AptitudeAttempt(application, questions.stream().map(AptitudeQuestion::getId).toList(), now, expiresAt));
+        return inProgress(application, attempt, now);
+    }
+
+    // 답안 제출·채점. 통과하면 지원서가 접수(RECEIVED)되고 접수 확인 메일, 아니면 TEST_FAILED 와 결과 메일
+    @Transactional
+    public AptitudeTestView submit(Long applicationId, Long userId, Map<Long, Integer> answers) {
+        CareerApplication application = ownApplication(applicationId, userId);
+        AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId)
+                .orElseThrow(() -> new IllegalArgumentException("적성검사를 먼저 시작해주세요."));
+        LocalDateTime now = LocalDateTime.now(clock);
+        if (attempt.isFinished()) {
+            throw new IllegalArgumentException("이미 제출한 적성검사입니다. 재응시는 할 수 없습니다.");
+        }
+        boolean late = now.isAfter(attempt.getExpiresAt().plus(SUBMIT_GRACE));
+        finish(attempt, late ? Map.of() : answers, now, late ? AptitudeAttempt.TIME_OVER : null);
+        return result(application, attempt, now);
+    }
+
+    // 10분마다: 시간이 지난 미제출 응시와, 마감이 지나도록 시작하지 않은 지원서를 불합격으로 정리한다
+    @Scheduled(cron = "0 */10 * * * *", zone = "Asia/Seoul")
+    @Transactional
+    public void expireOverdue() {
+        LocalDateTime now = LocalDateTime.now(clock);
+        for (AptitudeAttempt attempt : attemptRepository.findUnfinishedExpiredBefore(now.minus(SUBMIT_GRACE))) {
+            finish(attempt, Map.of(), now, AptitudeAttempt.TIME_OVER);
+        }
+        for (CareerApplication application : applicationRepository.findUntakenPastDeadline(now.toLocalDate())) {
+            failUntaken(application);
+        }
+    }
+
+    // 채점. failReason 이 주어지면(시간 초과) 채점 결과와 상관없이 불합격
+    private void finish(AptitudeAttempt attempt, Map<Long, Integer> answers, LocalDateTime now, String forcedFailReason) {
+        Map<Long, AptitudeQuestion> byId = questionRepository.findAllById(attempt.questionIdList()).stream()
+                .collect(Collectors.toMap(AptitudeQuestion::getId, Function.identity()));
+        Map<Long, Integer> kept = new HashMap<>();
+        int requiredTotal = 0, requiredCorrect = 0, bonusTotal = 0, bonusScore = 0;
+        for (Long questionId : attempt.questionIdList()) {
+            AptitudeQuestion question = byId.get(questionId);
+            if (question == null) continue; // 출제 뒤 지워진 문항은 채점에서 뺀다
+            Integer choice = answers.get(questionId);
+            if (choice != null) kept.put(questionId, choice);
+            if (question.isRequired()) {
+                requiredTotal++;
+                if (question.isCorrect(choice)) requiredCorrect++;
+            } else {
+                bonusTotal += question.getPoints();
+                if (question.isCorrect(choice)) bonusScore += question.getPoints();
+            }
+        }
+        String failReason = forcedFailReason != null ? forcedFailReason
+                : requiredCorrect < requiredTotal ? AptitudeAttempt.WRONG_REQUIRED : null;
+        attempt.finish(kept, now, requiredTotal, requiredCorrect, bonusTotal, bonusScore, failReason);
+
+        CareerApplication application = attempt.getApplication();
+        if (failReason == null) {
+            application.changeStatus(ApplicationStatus.RECEIVED);
+            mailer.sendReceived(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle());
+        } else {
+            application.changeStatus(ApplicationStatus.TEST_FAILED);
+            mailer.sendTestFailed(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), failReason);
+        }
+    }
+
+    private void failUntaken(CareerApplication application) {
+        if (application.getStatus() != ApplicationStatus.TEST_PENDING) return;
+        application.changeStatus(ApplicationStatus.TEST_FAILED);
+        mailer.sendTestFailed(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), NOT_TAKEN);
+    }
+
+    private CareerApplication ownApplication(Long applicationId, Long userId) {
+        CareerApplication application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new EntityNotFoundException("지원서를 찾을 수 없습니다."));
+        if (!application.isOwnedBy(userId)) {
+            throw new AccessDeniedException("본인 지원서의 적성검사만 볼 수 있습니다.");
+        }
+        return application;
+    }
+
+    private static LocalDateTime deadlineEnd(CareerApplication application) {
+        LocalDate deadline = application.getPostingDeadline();
+        return deadline == null ? null : deadline.atTime(LocalTime.MAX);
+    }
+
+    private static boolean pastDeadline(CareerApplication application, LocalDateTime now) {
+        LocalDateTime end = deadlineEnd(application);
+        return end != null && now.isAfter(end);
+    }
+
+    private AptitudeTestView notStarted(CareerApplication application, LocalDateTime now) {
+        List<AptitudeQuestion> questions = questionRepository.findActiveForGroup(application.getPostingGroup());
+        int required = (int) questions.stream().filter(AptitudeQuestion::isRequired).count();
+        String state = application.getStatus() == ApplicationStatus.TEST_PENDING ? "NOT_STARTED" : "FAILED";
+        return new AptitudeTestView(state, application.getPostingTitle(), application.getPostingDeadline(), TIME_LIMIT_MINUTES,
+                required, questions.size() - required, null, null, now, "FAILED".equals(state) ? NOT_TAKEN : null);
+    }
+
+    private AptitudeTestView inProgress(CareerApplication application, AptitudeAttempt attempt, LocalDateTime now) {
+        Map<Long, AptitudeQuestion> byId = questionRepository.findAllById(attempt.questionIdList()).stream()
+                .collect(Collectors.toMap(AptitudeQuestion::getId, Function.identity()));
+        List<AptitudeTestView.Question> questions = attempt.questionIdList().stream()
+                .map(byId::get)
+                .filter(q -> q != null)
+                .map(q -> new AptitudeTestView.Question(q.getId(), q.getQuestion(), q.choiceList(), q.isRequired(), q.getPoints()))
+                .toList();
+        int required = (int) questions.stream().filter(AptitudeTestView.Question::required).count();
+        return new AptitudeTestView("IN_PROGRESS", application.getPostingTitle(), application.getPostingDeadline(), TIME_LIMIT_MINUTES,
+                required, questions.size() - required, questions, attempt.getExpiresAt(), now, null);
+    }
+
+    private static AptitudeTestView result(CareerApplication application, AptitudeAttempt attempt, LocalDateTime now) {
+        boolean passed = Boolean.TRUE.equals(attempt.getPassed());
+        return new AptitudeTestView(passed ? "PASSED" : "FAILED", application.getPostingTitle(), application.getPostingDeadline(),
+                TIME_LIMIT_MINUTES, attempt.getRequiredTotal(), 0, null, attempt.getExpiresAt(), now, attempt.getFailReason());
+    }
+}
