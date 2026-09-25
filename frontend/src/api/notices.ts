@@ -6,14 +6,18 @@ export const LIST_PAGE_SIZE = 10;
 
 // 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순. tag 를 주면 그 말머리 글만.
 // 카테고리는 slug 로 바로 넘긴다 (id 를 알려고 /categories 를 먼저 부르지 않는다). 서버가 모르는 slug 면 빈 페이지를 준다
-function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag): Promise<PageResponse<PostSummary>> {
+// 공지 범위 탭: 전체 공지(all)만 / 팀 공지(team)만. 없으면 볼 수 있는 것 전부 (팀 공지는 서버가 그 부서 직원·관리자에게만 준다)
+export type NoticeScope = "all" | "team";
+
+function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag, scope?: NoticeScope): Promise<PageResponse<PostSummary>> {
   const tagParam = tag ? `&tag=${tag}` : "";
-  return apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${encodeURIComponent(slug)}&page=${page}&size=${size}${tagParam}`);
+  const scopeParam = scope ? `&scope=${scope}` : "";
+  return apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${encodeURIComponent(slug)}&page=${page}&size=${size}${tagParam}${scopeParam}`);
 }
 
-// 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체)
-export function fetchNoticePage(page: number, tag?: PostTag, size?: number): Promise<PageResponse<PostSummary>> {
-  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size, tag);
+// 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체), scope 는 전체 공지 / 팀 공지 탭
+export function fetchNoticePage(page: number, tag?: PostTag, size?: number, scope?: NoticeScope): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size, tag, scope);
 }
 
 // 게시판은 일반게시판 / 익명게시판 탭으로 나뉘어 있어 말머리를 함께 넘긴다

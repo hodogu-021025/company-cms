@@ -200,7 +200,7 @@ class PostServiceTest {
     void 작성자_본인은_게시글을_수정할_수_있다() {
         Long postId = createPost(publicCategory);
 
-        postService.updatePost(postId, author.getId(), false, "수정된 제목", null, "수정된 내용", "요약");
+        postService.updatePost(postId, author.getId(), false, "수정된 제목", null, null, "수정된 내용", "요약");
 
         Post post = postRepository.findById(postId).orElseThrow();
         assertEquals("수정된 제목", post.getTitle());
@@ -211,14 +211,14 @@ class PostServiceTest {
         Long postId = createPost(publicCategory);
 
         assertThrows(AccessDeniedException.class, () ->
-                postService.updatePost(postId, otherEmployee.getId(), false, "제목", null, "내용", "요약"));
+                postService.updatePost(postId, otherEmployee.getId(), false, "제목", null, null, "내용", "요약"));
     }
 
     @Test
     void 관리자는_작성자가_아니어도_수정할_수_있다() {
         Long postId = createPost(publicCategory);
 
-        postService.updatePost(postId, otherEmployee.getId(), true, "관리자 수정", null, "내용", "요약");
+        postService.updatePost(postId, otherEmployee.getId(), true, "관리자 수정", null, null, "내용", "요약");
 
         Post post = postRepository.findById(postId).orElseThrow();
         assertEquals("관리자 수정", post.getTitle());
@@ -304,19 +304,19 @@ class PostServiceTest {
     }
 
     private Long createPost(Category category) {
-        Long id = postService.createPost(author.getId(), category.getId(), "제목", null, "내용", "요약", PostStatus.PUBLISHED);
+        Long id = postService.createPost(author.getId(), false, category.getId(), "제목", null, null, "내용", "요약", PostStatus.PUBLISHED);
         createdPostIds.add(id);
         return id;
     }
 
     private Long createDraft(Category category) {
-        Long id = postService.createPost(author.getId(), category.getId(), "제목", null, "내용", "요약", PostStatus.DRAFT);
+        Long id = postService.createPost(author.getId(), false, category.getId(), "제목", null, null, "내용", "요약", PostStatus.DRAFT);
         createdPostIds.add(id);
         return id;
     }
 
     private Long createPostWithContent(Category category, String title, String content) {
-        Long id = postService.createPost(author.getId(), category.getId(), title, null, content, "요약", PostStatus.PUBLISHED);
+        Long id = postService.createPost(author.getId(), false, category.getId(), title, null, null, content, "요약", PostStatus.PUBLISHED);
         createdPostIds.add(id);
         return id;
     }

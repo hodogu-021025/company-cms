@@ -11,7 +11,7 @@ import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
 import { formatBytes, formatDate } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
-import { PostTagBadge } from "../components/PostTagBadge";
+import { PostTagBadge, TeamBadge } from "../components/PostTagBadge";
 import { displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
@@ -134,7 +134,8 @@ export function PostDetailPage() {
         </div>
         <h1 style={{ margin: "0 0 12px" }}>
           {post.pinned && <ChatIcon name="pin" size={20} label="고정" style={{ verticalAlign: "-3px", marginRight: 6 }} />}
-          <PostTagBadge tag={post.tag} size={18} /> {post.title}
+          <PostTagBadge tag={post.tag} size={18} /> {post.team && <TeamBadge team={post.team} size={14} />}
+          {post.title}
         </h1>
         <div
           style={{

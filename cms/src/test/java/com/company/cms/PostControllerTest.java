@@ -1,5 +1,7 @@
 package com.company.cms;
 
+import com.company.cms.domain.department.entity.Department;
+import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
 import com.company.cms.domain.post.repository.CategoryRepository;
@@ -60,6 +62,8 @@ class PostControllerTest {
     private CategoryRepository categoryRepository;
     @Autowired
     private PostRepository postRepository;
+    @Autowired
+    private DepartmentRepository departmentRepository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
     @Autowired
@@ -552,6 +556,88 @@ class PostControllerTest {
         mockMvc.perform(get("/api/posts").param("categoryId", String.valueOf(category.getId())).header("Authorization", "Bearer " + readerToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(recent)).value(true))
                 .andExpect(jsonPath("$[?(@.id == %d)].unread".formatted(old)).value(false));
+    }
+
+    @Test
+    void 팀_공지는_그_부서_직원과_관리자만_보고_목록의_scope_로_전체_팀을_나눈다() throws Exception {
+        // 공지사항 카테고리(slug=notice)는 마이그레이션이 만든다. 없으면(빈 DB) 여기서 만들고 끝에 지운다
+        Category notice = categoryRepository.findBySlug("notice").orElse(null);
+        boolean createdNotice = notice == null;
+        if (createdNotice) {
+            notice = categoryRepository.save(Category.builder().name("공지사항").slug("notice").accessLevel(CategoryAccessLevel.PUBLIC).sortOrder(0).build());
+        }
+        // 부서는 이름으로 이어진다: 직원은 "테스트부서", 다른 직원은 다른 부서
+        Department dept = departmentRepository.findByName("테스트부서").orElseGet(() -> departmentRepository.save(new Department("테스트부서")));
+        otherEmployee.changeDepartment("post_ctrl_other_dept");
+        userRepository.save(otherEmployee);
+        try {
+            String token = login(employee.getUsername());
+            String otherToken = login(otherEmployee.getUsername());
+            String adminToken = login(admin.getUsername());
+
+            // 직원은 본인 부서에만 팀 공지를 올릴 수 있다
+            mockMvc.perform(post("/api/posts").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"categoryId": %d, "title": "다른 팀 공지", "tag": "NOTICE", "team": "post_ctrl_other_dept", "content": "내용", "status": "PUBLISHED"}
+                                    """.formatted(notice.getId())))
+                    .andExpect(status().isBadRequest());
+            long teamPost = createNotice(token, notice.getId(), "우리 팀 공지", "테스트부서");
+            long allPost = createNotice(token, notice.getId(), "전체 공지", null);
+
+            // 상세: 같은 부서와 관리자는 보고, 다른 부서 직원과 비회원은 못 본다
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("1team").value("테스트부서"));
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isOk()).andExpect(jsonPath("1team").isEmpty());
+
+            // 목록: 비회원·다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
+            String list = "/api/posts/page";
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50"))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("1content[?(@.id == %d)].team".formatted(allPost)).isNotEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("1content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty());
+            // scope=team 은 팀 공지만, scope=all 은 전체 공지만
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty())
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "all").header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
+
+            // 수정으로 전체 공지로 되돌리면 누구나 본다
+            mockMvc.perform(put("/api/posts/" + teamPost).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\": \"우리 팀 공지\", \"team\": null, \"content\": \"내용\", \"summary\": null}"))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isOk()).andExpect(jsonPath("1team").isEmpty());
+        } finally {
+            createdPostIds.forEach(postRepository::deleteById);
+            createdPostIds.clear();
+            if (createdNotice) categoryRepository.delete(notice);
+            if (dept != null && departmentRepository.findByName("테스트부서").isPresent() && userRepository.findStaffMemberRowsByDepartment(List.of("ROLE_EMPLOYEE", "ROLE_ADMIN", "ROLE_MANAGER"), "테스트부서").isEmpty()) {
+                departmentRepository.delete(dept);
+            }
+        }
+    }
+
+    private long createNotice(String token, Long categoryId, String title, String team) throws Exception {
+        String body = objectMapper.writeValueAsString(java.util.Map.of("categoryId", categoryId, "title", title, "tag", "NOTICE",
+                "content", "내용", "status", "PUBLISHED") );
+        if (team != null) body = body.substring(0, body.length() - 1) + ",\"team\":\"" + team + "\"}";
+        String response = mockMvc.perform(post("/api/posts").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long id = objectMapper.readTree(response).get("postId").asLong();
+        createdPostIds.add(id);
+        return id;
     }
 
     private String login(String username) throws Exception {

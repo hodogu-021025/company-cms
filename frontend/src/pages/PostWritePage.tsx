@@ -6,6 +6,9 @@ import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags"
 import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { AttachmentDropzone } from "../components/AttachmentDropzone";
 import { SelectMenu } from "../components/SelectMenu";
+import { useAuth } from "../auth/AuthContext";
+import { isAdmin } from "../api/types";
+import { fetchMyDepartment, fetchOrganization } from "../api/departments";
 import { Header } from "../components/Header";
 import { inputStyle, labelStyle } from "../styles/shared";
 
@@ -30,6 +33,21 @@ export function PostWritePage() {
   // 게시판 탭에서 "글 작성"으로 들어오면 ?tag= 로 그 탭의 말머리가 미리 골라진다
   const requestedTag = searchParams.get("tag");
   const [tag, setTag] = useState<PostTag>(() => (tagsFor(kind).includes(requestedTag as PostTag) ? (requestedTag as PostTag) : defaultTag(kind)));
+  // 공지 범위: "" 는 전체 공지, 부서 이름이면 그 부서만 보는 팀 공지. 관리자는 모든 부서, 직원은 본인 부서만 고를 수 있다
+  const { user } = useAuth();
+  const [team, setTeam] = useState("");
+  const [teamOptions, setTeamOptions] = useState<string[]>([]);
+  useEffect(() => {
+    if (kind !== "notice") return;
+    let cancelled = false;
+    const load = isAdmin(user) ? fetchOrganization().then((org) => org.departments.map((d) => d.name)) : fetchMyDepartment().then((mine) => (mine ? [mine.name] : []));
+    load.then((names) => !cancelled && setTeamOptions(names)).catch(() => {
+      // 부서를 못 읽으면 전체 공지만 고를 수 있다
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [kind, user]);
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   // 수정 화면: 이미 올라간 첨부 목록(바로 올리고 지운다). 새 글: 고른 파일을 들고 있다가 등록 직후 올린다.
@@ -77,6 +95,7 @@ export function PostWritePage() {
         setCategoryId(String(post.categoryId));
         setStatus(post.status);
         setTag(post.tag);
+        setTeam(post.team ?? "");
         setAttachments(post.attachments);
       })
       .catch(() => setError("게시글을 불러오지 못했습니다."))
@@ -137,7 +156,7 @@ export function PostWritePage() {
       if (isEdit) {
         await apiJson<void>(`/posts/${id}`, {
           method: "PUT",
-          body: JSON.stringify({ title, tag, content, summary: summary || null }),
+          body: JSON.stringify({ title, tag, team: team || null, content, summary: summary || null }),
         });
         navigate(`/board/${id}`);
       } else {
@@ -147,6 +166,7 @@ export function PostWritePage() {
             categoryId: Number(categoryId),
             title,
             tag,
+            team: team || null,
             content,
             summary: summary || null,
             status,
@@ -199,6 +219,15 @@ export function PostWritePage() {
           {/* 공지(공지 / 중요 / 이벤트)와 게시글(일반게시판 / 익명게시판) 모두 같은 카드형 드롭다운으로 고른다 */}
           <SelectMenu ariaLabel="카테고리" value={tag} onChange={setTag} options={tagsFor(kind).map((option) => ({ value: option, label: POST_TAGS[option].label }))} />
         </fieldset>
+
+        {kind === "notice" && (
+          <fieldset style={{ marginBottom: 16, padding: 0, border: "none" }}>
+            <legend style={labelStyle}>공지 범위 *</legend>
+            {/* 전체 공지는 모두에게, 팀 공지는 그 부서 직원과 관리자에게만 보이고 전체 채팅방에도 알리지 않는다 */}
+            <SelectMenu ariaLabel="공지 범위" value={team} onChange={setTeam} options={[{ value: "", label: "전체 공지" }, ...teamOptions.map((name) => ({ value: name, label: `팀 공지 · ${name}` }))]} />
+            {team !== "" && <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-text-muted)" }}>{team} 직원과 관리자만 볼 수 있고, 전체 채팅방에는 알리지 않습니다.</p>}
+          </fieldset>
+        )}
 
         <div style={{ marginBottom: 16 }}>
           <label htmlFor="title" style={labelStyle}>

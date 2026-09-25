@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
+const auth = vi.hoisted(() => ({ user: null as null | { userId: number; roles: string[] } }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
 const api = vi.hoisted(() => ({ apiJson: vi.fn(), downloadFile: vi.fn() }));
 vi.mock("../api/client", async (importOriginal) => {
@@ -168,5 +170,57 @@ describe("PostWritePage 탭에서 넘어온 말머리", () => {
     first.unmount();
     renderAt("/board/new?category=notice&tag=ANONYMOUS");
     expect(screen.getByRole("combobox", { name: "카테고리" })).toHaveTextContent("공지");
+  });
+});
+
+// 공지 범위: 전체 공지(기본)와 팀 공지. 관리자는 조직도의 모든 부서 중에서, 직원은 본인 부서만 고를 수 있다
+describe("PostWritePage 공지 범위", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.apiJson.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === "/categories") return Promise.resolve([{ id: 3, name: "공지사항", slug: "notice", accessLevel: "PUBLIC" }]);
+      if (url === "/intranet/departments/organization") return Promise.resolve({ departments: [{ id: 1, name: "플랫폼개발팀", members: [] }, { id: 2, name: "영업팀", members: [] }], unassigned: [] });
+      if (url === "/intranet/departments/mine") return Promise.resolve({ id: 1, name: "플랫폼개발팀", members: [] });
+      if (url === "/posts" && init?.method === "POST") return Promise.resolve({ postId: 9 });
+      return Promise.reject(new Error(`unexpected ${url}`));
+    });
+  });
+
+  it("관리자는 모든 부서 중 고르고, 팀 공지를 고르면 team 을 함께 보낸다", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    auth.user = { userId: 1, roles: ["ROLE_ADMIN"] };
+    renderAt("/board/new?category=notice");
+    const scope = await screen.findByRole("combobox", { name: "공지 범위" });
+    expect(scope).toHaveTextContent("전체 공지");
+    await userEvent.click(scope);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["전체 공지", "팀 공지 · 플랫폼개발팀", "팀 공지 · 영업팀"]);
+    await userEvent.click(screen.getByRole("option", { name: "팀 공지 · 영업팀" }));
+    expect(screen.getByText(/영업팀 직원과 관리자만 볼 수 있고/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("제목 *"), "팀 회의");
+    await userEvent.type(screen.getByLabelText("내용 *"), "내용");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
+    const call = api.apiJson.mock.calls.find(([url, init]) => url === "/posts" && init?.method === "POST");
+    expect(JSON.parse(call![1].body as string)).toMatchObject({ categoryId: 3, title: "팀 회의", team: "영업팀" });
+  });
+
+  it("직원은 본인 부서만 고를 수 있고, 전체 공지로 두면 team 은 null 이다", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    auth.user = { userId: 2, roles: ["ROLE_EMPLOYEE"] };
+    renderAt("/board/new?category=notice");
+    const scope = await screen.findByRole("combobox", { name: "공지 범위" });
+    await userEvent.click(scope);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["전체 공지", "팀 공지 · 플랫폼개발팀"]);
+    await userEvent.click(screen.getByRole("option", { name: "전체 공지" }));
+    await userEvent.type(screen.getByLabelText("제목 *"), "전체");
+    await userEvent.type(screen.getByLabelText("내용 *"), "내용");
+    await userEvent.click(screen.getByRole("button", { name: "등록" }));
+    const call = api.apiJson.mock.calls.find(([url, init]) => url === "/posts" && init?.method === "POST");
+    expect(JSON.parse(call![1].body as string)).toMatchObject({ team: null });
+  });
+
+  it("게시판 글쓰기에는 공지 범위가 없다", () => {
+    auth.user = { userId: 2, roles: ["ROLE_EMPLOYEE"] };
+    renderAt("/board/new");
+    expect(screen.queryByRole("combobox", { name: "공지 범위" })).toBeNull();
   });
 });

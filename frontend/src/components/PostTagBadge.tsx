@@ -58,3 +58,30 @@ export function NewBadge() {
     </span>
   );
 }
+
+// 팀 공지의 부서 표시. 그 부서 직원과 관리자에게만 보이는 글이라는 뜻으로 제목 앞에 붙는다
+export function TeamBadge({ team, size = 13 }: { team: string; size?: number }) {
+  return (
+    <span
+      data-testid="post-team"
+      title="팀 공지: 이 부서 직원과 관리자만 볼 수 있습니다"
+      style={{
+        display: "inline-block",
+        flexShrink: 0,
+        marginRight: 4,
+        padding: "2px 8px",
+        borderRadius: 999,
+        fontSize: Math.max(size - 2, 10),
+        fontWeight: 700,
+        lineHeight: 1.4,
+        color: "var(--color-primary)",
+        backgroundColor: "color-mix(in srgb, var(--color-primary) 10%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--color-primary) 40%, transparent)",
+        verticalAlign: "middle",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {team}
+    </span>
+  );
+}

@@ -7,6 +7,7 @@ import com.company.cms.domain.department.dto.DepartmentResponse;
 import com.company.cms.domain.department.dto.OrganizationResponse;
 import com.company.cms.domain.department.entity.Department;
 import com.company.cms.domain.department.repository.DepartmentRepository;
+import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
@@ -40,6 +41,7 @@ public class DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final UserRepository userRepository;
+    private final PostRepository postRepository;
 
     public List<DepartmentResponse> list() {
         return departmentRepository.findAllByOrderByNameAsc().stream().map(DepartmentResponse::from).toList();
@@ -119,6 +121,7 @@ public class DepartmentService {
         department.rename(cleaned);
         departmentRepository.flush();
         userRepository.renameDepartment(old, cleaned);
+        postRepository.renameTeam(old, cleaned);
         return DepartmentResponse.from(department);
     }
 

@@ -14,6 +14,8 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+// 목록 조회의 팀 공지 조건(:team, :seeAllTeams): 팀 공지(p.team 이 있는 글)는 관리자(seeAllTeams)이거나 같은 부서(team)일 때만 보인다.
+// 전체 공지·게시판 글(p.team 이 null)은 조건과 무관하게 보인다
 public interface PostRepository extends JpaRepository<Post, Long> {
 
     // category/author를 즉시 로딩: 트랜잭션 종료 후(컨트롤러 등에서) 접근해도 LazyInitializationException이 나지 않도록 함
@@ -40,12 +42,17 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("UPDATE Post p SET p.viewCount = p.viewCount + 1 WHERE p.id = :id")
     void increaseViewCount(@Param("id") Long id);
 
+    // 부서 이름이 바뀌면 그 부서의 팀 공지도 따라간다 (users.department 와 같은 규칙)
+    @Modifying
+    @Query("UPDATE Post p SET p.team = :to WHERE p.team = :from")
+    void renameTeam(@Param("from") String from, @Param("to") String to);
+
     // "내 글" 목록: 상태(임시저장/발행) 무관하게 본인이 쓴 글 전부. 임시저장 글은 다른 조회 API에서는
     // 전부 PUBLISHED로 필터링돼서 안 보이므로, 작성자 본인이 이어서 쓸 글을 다시 찾을 유일한 통로다.
     // 이어 쓸 임시저장 글이 먼저 오고, 그 안에서는 최신순. 번호 페이지로 잘라 읽는다.
     @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
             p.category.name, p.category.accessLevel,
             CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
@@ -61,7 +68,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // content(LONGTEXT)는 목록에 필요 없으므로 DTO로 프로젝션해 로드하지 않음
     @Query("""
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
             p.category.name, p.category.accessLevel,
             CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
@@ -72,17 +79,19 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.isPinned = true
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
         ORDER BY p.id DESC
         """)
     List<PostSummary> findPinnedPosts(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
                                        @Param("categoryId") Long categoryId,
+                                       @Param("team") String team,
+                                       @Param("seeAllTeams") boolean seeAllTeams,
                                        Pageable pageable);
 
     // 일반(비고정) 게시글의 커서 기반(No-Offset) 목록 조회: 정렬 기준이 p.id 하나뿐이라 커서(p.id < :cursorId)와 정확히 대응함.
-    // 키워드 검색은 FULLTEXT 인덱스 추가 후 별도 메서드로 구현 예정.
     @Query("""
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
             p.category.name, p.category.accessLevel,
             CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
@@ -94,18 +103,21 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
           AND (:cursorId IS NULL OR p.id < :cursorId)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
         ORDER BY p.id DESC
         """)
     List<PostSummary> findPostsByCursor(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
                                          @Param("categoryId") Long categoryId,
                                          @Param("cursorId") Long cursorId,
+                                         @Param("team") String team,
+                                         @Param("seeAllTeams") boolean seeAllTeams,
                                          Pageable pageable);
 
     // 키워드(제목+본문) 검색: MySQL FULLTEXT 인덱스(ft_posts_title_content) 기반. JPQL은 MATCH/AGAINST를 지원하지 않아 네이티브 쿼리로 작성.
     // 정렬은 관련도가 아니라 id DESC로 고정 — 커서 기반(No-Offset) 페이징이 성립하려면 정렬 기준이 커서 컬럼과 일치해야 하기 때문에,
     // 검색 결과에서는 고정글 우선 노출을 적용하지 않고 순수 최신순으로만 반환한다.
     @Query(value = """
-        SELECT p.post_id, p.title, p.tag, p.summary, p.view_count, p.is_pinned, p.published_at,
+        SELECT p.post_id, p.title, p.tag, p.team, p.summary, p.view_count, p.is_pinned, p.published_at,
                c.name, c.access_level, CASE WHEN p.tag = 'ANONYMOUS' THEN '익명' ELSE u.full_name END
         FROM posts p
         JOIN categories c ON c.category_id = p.category_id
@@ -115,6 +127,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND c.access_level IN (:allowedAccessLevels)
           AND (:categoryId IS NULL OR p.category_id = :categoryId)
           AND (:cursorId IS NULL OR p.post_id < :cursorId)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
           AND MATCH(p.title, p.content) AGAINST (:keyword IN NATURAL LANGUAGE MODE)
         ORDER BY p.post_id DESC
         """, nativeQuery = true)
@@ -122,14 +135,16 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                         @Param("categoryId") Long categoryId,
                                         @Param("cursorId") Long cursorId,
                                         @Param("keyword") String keyword,
+                                        @Param("team") String team,
+                                        @Param("seeAllTeams") boolean seeAllTeams,
                                         Pageable pageable);
 
     // 번호 기반 페이지 목록(공지사항·게시판 화면용). 고정글이 먼저, 그 다음 최신순.
     // 커서 목록(findPostsByCursor)과 달리 전체 건수를 함께 세어 페이지 번호를 그릴 수 있다.
-    // tag 를 주면 그 말머리(일반게시판/익명게시판 등)만 센다.
+    // tag 를 주면 그 말머리(일반게시판/익명게시판 등)만 센다. scope 는 공지사항의 전체 공지(ALL)/팀 공지(TEAM) 탭 (null 이면 둘 다)
     @Query(value = """
         SELECT new com.company.cms.domain.post.dto.PostSummary(
-            p.id, p.title, p.tag, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
             p.category.name, p.category.accessLevel,
             CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
         FROM Post p
@@ -140,6 +155,8 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
           AND (:tag IS NULL OR p.tag = :tag)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
+          AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
         ORDER BY p.isPinned DESC, p.id DESC
         """,
         countQuery = """
@@ -149,10 +166,15 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND p.category.accessLevel IN :allowedAccessLevels
           AND (:categoryId IS NULL OR p.category.id = :categoryId)
           AND (:tag IS NULL OR p.tag = :tag)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
+          AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
         """)
     Page<PostSummary> findPage(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
                                @Param("categoryId") Long categoryId,
                                @Param("tag") PostTag tag,
+                               @Param("team") String team,
+                               @Param("seeAllTeams") boolean seeAllTeams,
+                               @Param("scope") String scope,
                                Pageable pageable);
 
     // 계정 삭제 가능 여부 판단용: 게시글 작성자로 남아 있으면 삭제할 수 없다 (posts.author_id NOT NULL)

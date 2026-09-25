@@ -39,6 +39,10 @@ public class Post extends BaseTimeEntity {
     @Column(name = "tag", length = 20, nullable = false)
     private PostTag tag;
 
+    // 공지 범위. null 이면 전체 공지, 부서 이름이면 그 부서 직원(과 관리자)만 보는 팀 공지 (users.department 와 같은 이름)
+    @Column(name = "team", length = 50)
+    private String team;
+
     @Lob
     @Column(name = "content", columnDefinition = "LONGTEXT", nullable = false)
     private String content;
@@ -68,11 +72,12 @@ public class Post extends BaseTimeEntity {
     private List<PostAttachment> attachments = new ArrayList<>();
 
     @Builder
-    public Post(Category category, User author, String title, PostTag tag, String content, String summary, PostStatus status) {
+    public Post(Category category, User author, String title, PostTag tag, String team, String content, String summary, PostStatus status) {
         this.category = category;
         this.author = author;
         this.title = title;
         this.tag = (tag != null) ? tag : PostTag.GENERAL;
+        this.team = team;
         this.content = content;
         this.summary = summary;
         this.viewCount = 0L;
@@ -97,10 +102,11 @@ public class Post extends BaseTimeEntity {
         this.deletedAt = LocalDateTime.now();
     }
 
-    // tag 가 null 이면 말머리는 그대로 둔다
-    public void update(String title, PostTag tag, String content, String summary) {
+    // tag 가 null 이면 말머리는 그대로 둔다. team 은 그대로 받는다 (null = 전체 공지로)
+    public void update(String title, PostTag tag, String team, String content, String summary) {
         this.title = title;
         if (tag != null) this.tag = tag;
+        this.team = team;
         this.content = content;
         this.summary = summary;
     }

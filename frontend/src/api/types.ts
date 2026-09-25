@@ -50,6 +50,8 @@ export interface PostSummary {
   id: number;
   title: string;
   tag: PostTag;
+  // 팀 공지의 부서 이름. 전체 공지·게시판 글은 null
+  team: string | null;
   summary: string | null;
   viewCount: number;
   pinned: boolean;
@@ -73,6 +75,8 @@ export interface PostDetailResponse {
   id: number;
   title: string;
   tag: PostTag;
+  // 팀 공지의 부서 이름 (전체 공지·게시판 글은 null)
+  team: string | null;
   content: string;
   summary: string | null;
   viewCount: number;

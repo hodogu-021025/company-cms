@@ -1,5 +1,6 @@
 package com.company.cms.domain.post.service;
 
+import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.post.dto.PostSummary;
 import com.company.cms.domain.post.entity.Category;
 import com.company.cms.domain.post.entity.CategoryAccessLevel;
@@ -51,10 +52,11 @@ public class PostService {
     private final PostReadRepository postReadRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
-    public Long createPost(Long authorId, Long categoryId, String title, PostTag tag, String content, String summary, PostStatus status) {
+    public Long createPost(Long authorId, boolean isAdmin, Long categoryId, String title, PostTag tag, String team, String content, String summary, PostStatus status) {
         // 글에는 작성자 참조(FK)만 필요하다. 행을 읽지 않고 참조만 건다 (로그인한 사용자라 존재한다)
         User author = userRepository.getReferenceById(authorId);
         Category category = categoryRepository.findById(categoryId)
@@ -67,6 +69,7 @@ public class PostService {
                 .author(author)
                 .title(title)
                 .tag(resolvedTag)
+                .team(resolveTeam(team, isNotice(category), authorId, isAdmin))
                 .content(content)
                 .summary(summary)
                 .status(status)
@@ -89,10 +92,33 @@ public class PostService {
         if (!wasPublished) announceIfNotice(post);
     }
 
-    // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다
+    // 공지 범위. 팀 공지(부서 이름)는 공지사항에서만 뜻이 있고, 관리자는 아무 부서에나, 그 밖의 직원은 본인 부서에만 올릴 수 있다
+    private String resolveTeam(String team, boolean notice, Long authorId, boolean isAdmin) {
+        if (!notice || team == null || team.isBlank()) return null;
+        String cleaned = team.strip();
+        if (!departmentRepository.existsByName(cleaned)) {
+            throw new IllegalArgumentException("없는 부서입니다: " + cleaned);
+        }
+        if (!isAdmin && !cleaned.equals(userRepository.findDepartmentById(authorId).orElse(null))) {
+            throw new IllegalArgumentException("팀 공지는 본인 부서에만 올릴 수 있습니다.");
+        }
+        return cleaned;
+    }
+
+    // 목록에서 팀 공지를 어디까지 보나: 관리자는 전부, 직원은 본인 부서 것, 그 밖(회원·비회원)은 못 본다
+    private record TeamView(boolean seeAll, String team) {
+    }
+
+    private TeamView teamView(Set<String> viewerRoles, Long viewerId) {
+        if (viewerRoles.contains("ROLE_ADMIN")) return new TeamView(true, null);
+        if (viewerId == null || !viewerRoles.contains("ROLE_EMPLOYEE")) return new TeamView(false, null);
+        return new TeamView(false, userRepository.findDepartmentById(viewerId).orElse(null));
+    }
+
+    // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다 (팀 공지는 채팅 쪽에서 거른다)
     private void announceIfNotice(Post post) {
         if (NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
-            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), chatTitle(post), post.getSummary()));
+            eventPublisher.publishEvent(new NoticePublishedEvent(post.getId(), post.getAuthor().getId(), chatTitle(post), post.getSummary(), post.getTeam()));
         }
     }
 
@@ -112,6 +138,13 @@ public class PostService {
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
+        // 팀 공지는 그 부서 직원과 관리자만 연다
+        if (post.getTeam() != null) {
+            TeamView view = teamView(viewerRoles, viewerId);
+            if (!view.seeAll() && !post.getTeam().equals(view.team())) {
+                throw new AccessDeniedException("이 팀 공지는 " + post.getTeam() + " 직원만 볼 수 있습니다.");
+            }
+        }
         // DB 는 UPDATE 한 문장으로, 응답에 실을 엔티티 값은 메모리에서 맞춘다 (view_count 는 더티 체크 대상이 아니다)
         postRepository.increaseViewCount(postId);
         post.increaseViewCount();
@@ -142,9 +175,10 @@ public class PostService {
 
     public List<PostSummary> listPosts(Long categoryId, Long cursorId, int size, Set<String> viewerRoles, Long viewerId) {
         List<CategoryAccessLevel> allowedLevels = allowedAccessLevels(viewerRoles);
+        TeamView view = teamView(viewerRoles, viewerId);
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
 
-        List<PostSummary> generalPosts = postRepository.findPostsByCursor(allowedLevels, categoryId, cursorId, pageable);
+        List<PostSummary> generalPosts = postRepository.findPostsByCursor(allowedLevels, categoryId, cursorId, view.team(), view.seeAll(), pageable);
 
         // 고정글은 커서 페이징 대상이 아니라 첫 페이지(cursorId == null)에서만 상단에 얹어 보여준다.
         if (cursorId != null) {
@@ -152,7 +186,7 @@ public class PostService {
         }
 
         List<PostSummary> pinnedPosts =
-                postRepository.findPinnedPosts(allowedLevels, categoryId, PageRequest.of(0, PINNED_LIMIT));
+                postRepository.findPinnedPosts(allowedLevels, categoryId, view.team(), view.seeAll(), PageRequest.of(0, PINNED_LIMIT));
 
         List<PostSummary> result = new ArrayList<>(pinnedPosts);
         result.addAll(generalPosts);
@@ -165,9 +199,12 @@ public class PostService {
     }
 
     // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
-    // tag 를 주면 그 말머리 글만 (게시판의 일반게시판/익명게시판 탭).
-    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, int page, int size, Set<String> viewerRoles, Long viewerId) {
-        Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, pageRequest(page, size));
+    // tag 를 주면 그 말머리 글만 (게시판의 일반게시판/익명게시판 탭). scope 는 공지사항의 전체 공지(ALL)/팀 공지(TEAM) 탭
+    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, String scope, int page, int size, Set<String> viewerRoles, Long viewerId) {
+        TeamView view = teamView(viewerRoles, viewerId);
+        String resolvedScope = scope == null ? null : scope.strip().toUpperCase();
+        if (resolvedScope != null && !resolvedScope.equals("ALL") && !resolvedScope.equals("TEAM")) resolvedScope = null;
+        Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, view.team(), view.seeAll(), resolvedScope, pageRequest(page, size));
         List<PostSummary> marked = markUnread(found.getContent(), viewerId);
         return marked == found.getContent() ? found : new org.springframework.data.domain.PageImpl<>(marked, found.getPageable(), found.getTotalElements());
     }
@@ -183,9 +220,10 @@ public class PostService {
         }
 
         List<String> allowedLevelNames = allowedAccessLevels(viewerRoles).stream().map(Enum::name).toList();
+        TeamView view = teamView(viewerRoles, viewerId);
         Pageable pageable = PageRequest.of(0, size > 0 ? size : DEFAULT_PAGE_SIZE);
 
-        return markUnread(postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, pageable)
+        return markUnread(postRepository.searchPostsByCursor(allowedLevelNames, categoryId, cursorId, keyword, view.team(), view.seeAll(), pageable)
                 .stream()
                 .map(this::toPostSummary)
                 .toList(), viewerId);
@@ -197,12 +235,13 @@ public class PostService {
                 (String) row[1],
                 PostTag.valueOf((String) row[2]),
                 (String) row[3],
-                ((Number) row[4]).longValue(),
-                toBoolean(row[5]),
-                toLocalDateTime(row[6]),
-                (String) row[7],
-                CategoryAccessLevel.valueOf((String) row[8]),
-                (String) row[9]
+                (String) row[4],
+                ((Number) row[5]).longValue(),
+                toBoolean(row[6]),
+                toLocalDateTime(row[7]),
+                (String) row[8],
+                CategoryAccessLevel.valueOf((String) row[9]),
+                (String) row[10]
         );
     }
 
@@ -227,13 +266,14 @@ public class PostService {
     }
 
     @Transactional
-    public void updatePost(Long postId, Long requesterId, boolean isAdmin, String title, PostTag tag, String content, String summary) {
+    public void updatePost(Long postId, Long requesterId, boolean isAdmin, String title, PostTag tag, String team, String content, String summary) {
         Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
-        // 말머리를 바꾸면 카테고리에 맞는지 확인하고, 안 보내면 그대로 둔다
-        post.update(title, tag == null ? null : PostTag.resolve(tag, isNotice(post.getCategory())), content, summary);
+        // 말머리를 바꾸면 카테고리에 맞는지 확인하고, 안 보내면 그대로 둔다. 공지 범위는 보낸 대로 (비우면 전체 공지)
+        post.update(title, tag == null ? null : PostTag.resolve(tag, isNotice(post.getCategory())),
+                resolveTeam(team, isNotice(post.getCategory()), requesterId, isAdmin), content, summary);
         // 게시된 공지의 제목·요약이 바뀌면 채팅의 알림 카드도 따라가게 한다
         if (post.getStatus() == PostStatus.PUBLISHED && NOTICE_CATEGORY_SLUG.equals(post.getCategory().getSlug())) {
             eventPublisher.publishEvent(new NoticeUpdatedEvent(post.getId(), chatTitle(post), post.getSummary()));

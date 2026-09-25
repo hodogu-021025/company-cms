@@ -11,6 +11,8 @@ public record PostDetailResponse(
         Long id,
         String title,
         PostTag tag,
+        // 팀 공지의 부서 이름 (전체 공지·게시판 글은 null)
+        String team,
         String content,
         String summary,
         Long viewCount,
@@ -36,6 +38,7 @@ public record PostDetailResponse(
                 post.getId(),
                 post.getTitle(),
                 post.getTag(),
+                post.getTeam(),
                 post.getContent(),
                 post.getSummary(),
                 post.getViewCount(),

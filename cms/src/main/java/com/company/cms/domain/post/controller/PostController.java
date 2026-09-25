@@ -70,6 +70,8 @@ public class PostController {
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String categorySlug,
             @RequestParam(required = false) PostTag tag,
+            // 공지사항의 전체 공지(all)/팀 공지(team) 탭. 없으면 볼 수 있는 것 전부
+            @RequestParam(required = false) String scope,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -80,7 +82,7 @@ public class PostController {
             }
             categoryId = resolved.get();
         }
-        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
+        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, scope, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
     }
 
     private static boolean hasText(String value) {
@@ -109,8 +111,8 @@ public class PostController {
     public ResponseEntity<Map<String, Long>> create(
             @Valid @RequestBody PostCreateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        Long postId = postService.createPost(currentUser.userId(), request.categoryId(),
-                request.title(), request.tag(), request.content(), request.summary(), request.status());
+        Long postId = postService.createPost(currentUser.userId(), currentUser.isAdmin(), request.categoryId(),
+                request.title(), request.tag(), request.team(), request.content(), request.summary(), request.status());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("postId", postId));
     }
 
@@ -120,7 +122,7 @@ public class PostController {
             @Valid @RequestBody PostUpdateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         postService.updatePost(id, currentUser.userId(), currentUser.isAdmin(),
-                request.title(), request.tag(), request.content(), request.summary());
+                request.title(), request.tag(), request.team(), request.content(), request.summary());
         return ResponseEntity.noContent().build();
     }
 

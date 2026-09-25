@@ -5,7 +5,7 @@ import { fetchBoardPosts, fetchNotices } from "../../api/notices";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
-import { NewBadge, PostTagBadge } from "../../components/PostTagBadge";
+import { NewBadge, PostTagBadge, TeamBadge } from "../../components/PostTagBadge";
 import { displayAuthor } from "../../data/postTags";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
@@ -91,6 +91,7 @@ function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: strin
             <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
               {post.pinned && <span style={{ fontSize: 11, fontWeight: 700, color: "var(--color-primary)" }}>고정</span>}
               <PostTagBadge tag={post.tag} size={12} />
+              {post.team && <TeamBadge team={post.team} size={11} />}
               <span className="intranet-row-title" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--color-text)" }}>{post.title}</span>
               {post.unread && <NewBadge />}
             </span>

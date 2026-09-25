@@ -474,10 +474,12 @@ public class MessengerService {
                 message.getAttachmentContentType());
     }
 
-    // 공지사항이 게시되면 전체 방에 알림 메시지를 올린다. 작성자 본인은 읽은 것으로 두고, 다른 직원에게는
+    // 전체 공지가 게시되면 전체 방에 알림 메시지를 올린다. 작성자 본인은 읽은 것으로 두고, 다른 직원에게는
     // 안 읽은 메시지로 잡혀 채팅 버튼 배지가 뜬다. PostService 가 같은 트랜잭션 안에서 이벤트를 발행한다.
     @EventListener
     public void announceNotice(NoticePublishedEvent event) {
+        // 팀 공지는 그 부서만 볼 수 있어 전체 방에 알리지 않는다 (다른 직원이 눌러도 열 수 없는 카드가 되지 않게)
+        if (event.team() != null) return;
         ChatRoom company = companyRoom();
         ChatRoomMember membership = memberRepository.findMembership(company.getId(), event.authorId())
                 .orElseGet(() -> joinCompanyRoom(event.authorId()));
