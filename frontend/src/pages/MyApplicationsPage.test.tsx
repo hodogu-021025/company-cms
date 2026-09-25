@@ -47,7 +47,7 @@ describe("MyApplicationsPage", () => {
     // 적성검사 전이면 검사 화면으로 이어지고 기한을 알려 준다
     expect(within(items[0]).getByText("검사 대기")).toBeInTheDocument();
     expect(within(items[0]).getByRole("link")).toHaveAttribute("href", "/careers/applications/3/test");
-    expect(within(items[0]).getByText(/적성검사를 마쳐야 접수됩니다 \(기한 2026\.10\.20\)/)).toBeInTheDocument();
+    expect(within(items[0]).getByText(/적성검사를 통과해야 최종 제출됩니다 \(기한 2026\.10\.20\)/)).toBeInTheDocument();
     items.shift();
     expect(within(items[0]).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
     expect(within(items[0]).getByText("검토 중")).toBeInTheDocument();

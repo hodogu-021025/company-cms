@@ -106,6 +106,22 @@ function Intro({ test, busy, onStart }: { test: AptitudeTest; busy: boolean; onS
   ];
   return (
     <section aria-label="적성검사 안내" style={{ ...panelCardStyle }}>
+      {/* 이력서를 올리면 바로 이 화면으로 온다. 아직 제출이 끝난 게 아님을 먼저 알린다 */}
+      <p
+        style={{
+          margin: "0 0 20px",
+          padding: "12px 14px",
+          borderRadius: 10,
+          fontSize: 14,
+          lineHeight: 1.6,
+          fontWeight: 600,
+          color: "var(--color-primary)",
+          backgroundColor: "color-mix(in srgb, var(--color-primary) 8%, var(--color-surface))",
+          wordBreak: "keep-all",
+        }}
+      >
+        이력서가 저장되었습니다. 적성검사를 통과해야 지원서가 최종 제출됩니다.
+      </p>
       <h2 style={{ margin: "0 0 12px", fontSize: 18, color: "var(--color-text)" }}>응시 전에 확인해 주세요</h2>
       <ul style={{ margin: "0 0 24px", paddingLeft: 20, display: "flex", flexDirection: "column", gap: 8, fontSize: 15, lineHeight: 1.7, color: "var(--color-text)", wordBreak: "keep-all" }}>
         {rules.map((rule) => (
@@ -247,7 +263,7 @@ function Result({ test }: { test: AptitudeTest }) {
       </h2>
       <p style={{ margin: "0 0 24px", fontSize: 15, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
         {passed
-          ? "지원서가 접수되었습니다. 채용 담당자가 서류를 검토한 뒤 결과를 이메일로 안내드립니다."
+          ? "지원서가 최종 제출되었습니다. 채용 담당자가 서류를 검토한 뒤 결과를 이메일로 안내드립니다."
           : `${test.failReason ? `사유: ${TEST_FAIL_REASON_LABEL[test.failReason]}. ` : ""}이번 지원은 접수되지 않았습니다. 다음 채용 기간에 다시 지원해 주세요.`}
       </p>
       <Link to="/careers/applications" style={{ ...primaryButton, display: "inline-block", textDecoration: "none" }}>

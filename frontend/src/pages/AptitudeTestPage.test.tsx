@@ -63,6 +63,7 @@ describe("AptitudeTestPage", () => {
     renderPage();
 
     const intro = await screen.findByRole("region", { name: "적성검사 안내" });
+    expect(within(intro).getByText("이력서가 저장되었습니다. 적성검사를 통과해야 지원서가 최종 제출됩니다.")).toBeInTheDocument();
     expect(within(intro).getByText(/필수 문항은 모두 맞혀야 통과합니다/)).toBeInTheDocument();
     expect(within(intro).getByText(/제한 시간은 30분/)).toBeInTheDocument();
     expect(within(intro).getByText(/상시 채용 공고라 기한이 없습니다/)).toBeInTheDocument();

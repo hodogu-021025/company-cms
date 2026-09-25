@@ -78,7 +78,7 @@ export function MyApplicationsPage() {
                       </div>
                       {application.status === "TEST_PENDING" && (
                         <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--color-primary)" }}>
-                          적성검사를 마쳐야 접수됩니다{application.postingDeadline ? ` (기한 ${application.postingDeadline.replaceAll("-", ".")})` : ""} · 응시하기 ›
+                          적성검사를 통과해야 최종 제출됩니다{application.postingDeadline ? ` (기한 ${application.postingDeadline.replaceAll("-", ".")})` : ""} · 응시하기 ›
                         </div>
                       )}
                     </Link>

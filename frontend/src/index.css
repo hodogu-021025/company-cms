@@ -1499,30 +1499,6 @@ body {
   initial-value: -1000px;
 }
 
-/* 채용 지원 접수 완료: 동그라미가 먼저 그려지고 이어서 체크가 그려진다 */
-.career-done-check circle {
-  stroke-dasharray: 190;
-  stroke-dashoffset: 190;
-  animation: career-check-draw 0.6s ease-out forwards;
-}
-.career-done-check path {
-  stroke-dasharray: 40;
-  stroke-dashoffset: 40;
-  animation: career-check-draw 0.35s ease-out 0.5s forwards;
-}
-@keyframes career-check-draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .career-done-check circle,
-  .career-done-check path {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-}
-
 /* 채용 관리 표의 줄: 어디를 눌러도 펼쳐지므로 커서를 올리면 카드가 골라지는 것처럼 밝아지고, 펼친 줄과 그 아래 세부 내용은 옅은 파란 기운으로 묶인다 */
 .career-app-row {
   cursor: pointer;

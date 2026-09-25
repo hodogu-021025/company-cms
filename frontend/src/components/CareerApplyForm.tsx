@@ -1,10 +1,9 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { RESUME_ACCEPT, RESUME_MAX_BYTES, submitApplication } from "../api/careers";
 import type { CareerPosting } from "../data/careerPostings";
 import { inputStyle, labelStyle, panelCardStyle } from "../styles/shared";
-import { CareerPostingHeader } from "./CareerPostingHeader";
 import { CareerPostingMeta } from "./CareerPostingMeta";
 
 // 지원자 정보. 로그인 계정에서 가져와 폼에 잠근 채로 보여준다
@@ -30,7 +29,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
   const [dragging, setDragging] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [doneId, setDoneId] = useState<number | null>(null);
+  const navigate = useNavigate();
 
   // 결과를 전화로 안내하므로 계정에 연락처가 있어야 한다 (서버도 같은 이유로 거절한다)
   const phoneMissing = applicant.phone.trim() === "";
@@ -59,61 +58,13 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
     setError(null);
     try {
       const { applicationId } = await submitApplication({ postingGroup: posting.group, postingId: posting.id, postingTitle: posting.title, message: message.trim() }, file);
-      setDoneId(applicationId);
+      // 이력서만 저장된 상태라 곧장 적성검사로 보낸다. 뒤로 가기로 폼에 돌아와 다시 내지 않도록 기록을 바꿔 끼운다
+      navigate(`/careers/applications/${applicationId}/test`, { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "지원서를 접수하지 못했습니다.");
     } finally {
       setSubmitting(false);
     }
-  }
-
-  if (doneId !== null) {
-    return (
-      <section aria-label="이력서 제출 완료" className="page-fade-up" style={{ ...panelCardStyle, padding: 0, overflow: "hidden" }}>
-        {/* 위쪽: 그려지는 체크 표시와 제목. 공고 상세의 지원 안내 상자와 같은 파란 기운의 배경 */}
-        <div style={{ padding: "44px 24px 28px", textAlign: "center", background: "linear-gradient(180deg, color-mix(in srgb, var(--color-primary) 10%, var(--color-surface)), var(--color-surface))" }}>
-          <svg className="career-done-check" viewBox="0 0 64 64" width={76} height={76} aria-hidden="true" style={{ display: "block", margin: "0 auto 18px" }}>
-            <circle cx="32" cy="32" r="30" fill="color-mix(in srgb, var(--color-primary) 10%, transparent)" stroke="var(--color-primary)" strokeWidth="3" />
-            <path d="M20 33 L28 41 L44 24" fill="none" stroke="var(--color-primary)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          <h2 style={{ margin: "0 0 8px", fontSize: 24, letterSpacing: "-0.01em", color: "var(--color-text)" }}>이력서가 제출되었습니다</h2>
-          <p style={{ margin: 0, fontSize: 15, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-            적성검사를 통과하면 {posting.title} 지원서가 접수됩니다.
-          </p>
-        </div>
-
-        <div role="status" style={{ padding: "0 24px 32px", maxWidth: 560, margin: "0 auto" }}>
-          {/* 제출 내역과 다음 단계(적성검사) */}
-          <dl style={{ margin: 0, padding: "4px 20px", borderRadius: 12, border: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)", fontSize: 14 }}>
-            {(
-              [
-                ["지원 공고", posting.title],
-                ["다음 단계", "적성검사 (객관식, 30분, 1회)"],
-                ["응시 기한", posting.deadline === null ? "상시 (기한 없음)" : `${posting.deadline.replaceAll("-", ".")}까지`],
-                ["결과 안내", applicant.email],
-              ] as [string, string][]
-            ).map(([label, value], i) => (
-              <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: i === 0 ? "none" : "1px solid var(--color-border)" }}>
-                <dt style={{ color: "var(--color-text-muted)", whiteSpace: "nowrap" }}>{label}</dt>
-                <dd style={{ margin: 0, fontWeight: 600, color: "var(--color-text)", textAlign: "right", wordBreak: "keep-all" }}>{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {/* 지원한 공고 정보: 공고 상세 상단과 같은 제목·배지·정보 표 (요약과 접수 기간은 뺀다) */}
-          <div style={{ marginTop: 28 }}>
-            <CareerPostingHeader posting={posting} titleAs="h3" titleSize={22} compact />
-          </div>
-          <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", marginTop: 24 }}>
-            <Link to={`/careers/applications/${doneId}/test`} style={{ ...primaryButtonStyle, display: "inline-block", padding: "12px 24px", textDecoration: "none" }}>
-              적성검사 응시하기
-            </Link>
-            <Link to="/careers/applications" style={{ ...secondaryButtonStyle, display: "inline-block", padding: "12px 24px", fontSize: 14, textDecoration: "none" }}>
-              나중에 (지원현황)
-            </Link>
-          </div>
-        </div>
-      </section>
-    );
   }
 
   return (
@@ -123,7 +74,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
         <CareerPostingMeta posting={posting} fontSize={12} />
       </div>
       <p style={{ margin: "0 0 24px", fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-        접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
+        이력서를 올리면 바로 적성검사(객관식, 30분)로 넘어가며, 검사를 통과해야 지원서가 최종 제출됩니다. 접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
       </p>
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -224,7 +175,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
             ‹ 공고로 돌아가기
           </Link>
           <button type="submit" disabled={!canSubmit} style={{ ...primaryButtonStyle, opacity: canSubmit ? 1 : 0.5, cursor: canSubmit ? "pointer" : "default" }}>
-            {submitting ? "접수 중..." : "지원서 제출"}
+            {submitting ? "올리는 중..." : "다음: 적성검사"}
           </button>
         </div>
       </form>
