@@ -87,28 +87,34 @@ describe("CareerApplicationAdminPage", () => {
     await waitFor(() => expect(screen.getByRole("combobox", { name: "홍지원 상태" })).toHaveTextContent("검토 중"));
   });
 
-  it("합격으로 바꾸면 결과 메일을 보낼지 묻고, 보내면 발송 날짜가 보인다", async () => {
+  it("합격으로 바꾸면 묻지 않고 상태만 저장하고, 결과 메일 칸에 보내기 버튼이 생긴다. 보내면 발송 완료로 바뀐다", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     await screen.findByText("백엔드 개발자 (Spring Boot)");
+    // 결과 전에는 안내만
+    expect(screen.getByText("결과 확정 후")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
     await userEvent.click(screen.getByRole("option", { name: "합격" }));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "ACCEPTED", false);
+
+    const send = await screen.findByRole("button", { name: "합격 메일 보내기" });
+    await userEvent.click(send);
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("홍지원님에게 \"합격\" 결과 안내 메일"));
-    expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "ACCEPTED", true);
-    await waitFor(() => expect(screen.getByText(/메일 발송/)).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "결과 메일 보내기" })).not.toBeInTheDocument();
+    expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "ACCEPTED", true);
+    await waitFor(() => expect(screen.getByText("발송 완료")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /메일 보내기/ })).not.toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 
-  it("확인창에서 취소하면 메일 없이 상태만 저장되고, 나중에 결과 메일 보내기로 보낼 수 있다", async () => {
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  it("보내기 확인창에서 취소하면 메일을 보내지 않고 버튼이 남는다", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     await screen.findByText("백엔드 개발자 (Spring Boot)");
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
     await userEvent.click(screen.getByRole("option", { name: "불합격" }));
     expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REJECTED", false);
-    const resend = await screen.findByRole("button", { name: "결과 메일 보내기" });
-    await userEvent.click(resend);
-    expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "REJECTED", true);
-    await waitFor(() => expect(screen.getByText(/메일 발송/)).toBeInTheDocument());
+    await userEvent.click(await screen.findByRole("button", { name: "불합격 메일 보내기" }));
+    expect(api.updateApplicationStatus).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "불합격 메일 보내기" })).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 

@@ -60,15 +60,13 @@ export function CareerApplicationAdminPage() {
     };
   }, [filter]);
 
-  // 합격/불합격으로 바꿀 때는 지원자에게 결과 메일을 보낼지 묻는다 (취소하면 메일 없이 상태만 저장. 메일은 나중에 "결과 메일 보내기"로)
+  // 상태는 메일 없이 저장만 한다. 결과 메일은 "결과 메일" 칸의 버튼으로 따로 보낸다 (상태를 바꾸는 손과 메일을 보내는 손을 나눈다)
   async function changeStatus(row: CareerApplication, status: ApplicationStatus) {
     if (status === row.status) return;
-    const isResult = status === "ACCEPTED" || status === "REJECTED";
-    const sendMail = isResult && window.confirm(`${row.applicantName}님에게 "${APPLICATION_STATUS_LABEL[status]}" 결과 안내 메일을 보낼까요?\n취소하면 메일 없이 상태만 저장합니다.`);
-    await save(row, status, sendMail);
+    await save(row, status, false);
   }
 
-  // 결과가 정해졌는데 아직 메일을 안 보낸 지원서에 나중에 보낸다
+  // 결과(합격·불합격)가 정해진 지원서에 안내 메일을 보낸다. 보내면 되돌릴 수 없으니 한 번 묻는다
   async function sendResultMail(row: CareerApplication) {
     if (!window.confirm(`${row.applicantName}님에게 "${APPLICATION_STATUS_LABEL[row.status]}" 결과 안내 메일을 보낼까요?`)) return;
     await save(row, row.status, true);
@@ -138,7 +136,8 @@ export function CareerApplicationAdminPage() {
                     <th style={thStyle}>공고</th>
                     <th style={thStyle}>지원자</th>
                     <th style={thStyle}>이력서</th>
-                    <th style={{ ...thStyle, borderTopRightRadius: 12 }}>상태</th>
+                    <th style={thStyle}>상태</th>
+                    <th style={{ ...thStyle, borderTopRightRadius: 12 }}>결과 메일</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -201,20 +200,27 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
               가산점 {row.test.bonusScore}/{row.test.bonusTotal}
             </span>
           )}
-          {/* 결과 메일: 보냈으면 날짜, 결과는 정해졌는데 안 보냈으면 보내기 버튼 */}
-          {row.notifiedAt && (
-            <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>메일 발송 {formatDate(row.notifiedAt)}</span>
-          )}
-          {resultDecided && !row.notifiedAt && (
-            <button type="button" onClick={onNotify} disabled={busy} style={{ ...linkButtonStyle, display: "block", marginTop: 4, fontSize: 12 }}>
-              결과 메일 보내기
+        </td>
+        <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
+          {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 안내만 */}
+          {row.notifiedAt ? (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, color: "var(--color-success)" }}>
+              <span aria-hidden="true">✓</span>
+              발송 완료
+              <span style={{ fontWeight: 400, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
+            </span>
+          ) : resultDecided ? (
+            <button type="button" onClick={onNotify} disabled={busy} style={{ ...mailButtonStyle, opacity: busy ? 0.6 : 1 }}>
+              {APPLICATION_STATUS_LABEL[row.status]} 메일 보내기
             </button>
+          ) : (
+            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>결과 확정 후</span>
           )}
         </td>
       </tr>
       {open && (
         <tr className="career-app-detail">
-          <td colSpan={5} style={{ ...tdStyle, paddingTop: 0, paddingBottom: 14 }}>
+          <td colSpan={6} style={{ ...tdStyle, paddingTop: 0, paddingBottom: 14 }}>
             {/* 펼친 내용: 이메일과 추가 코멘트를 카드 안에 항목별로. 넓으면 두 칸, 좁으면 한 줄씩 */}
             <dl style={{ margin: 0, padding: "14px 16px", borderRadius: 10, border: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px 24px", fontSize: 13, lineHeight: 1.6 }}>
               <div>
@@ -245,6 +251,19 @@ const tdStyle: CSSProperties = { padding: "10px 14px", color: "var(--color-text)
 const detailLabelStyle: CSSProperties = { margin: "0 0 4px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-muted)" };
 const detailValueStyle: CSSProperties = { margin: 0, color: "var(--color-text)" };
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", color: "var(--color-primary)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textAlign: "left" };
+// 결과 메일 보내기: 눈에 띄는 작은 알약 버튼 (상태 드롭다운과 높이를 맞춘다)
+const mailButtonStyle: CSSProperties = {
+  padding: "6px 12px",
+  borderRadius: 999,
+  border: "1px solid var(--color-primary)",
+  backgroundColor: "transparent",
+  color: "var(--color-primary)",
+  fontWeight: 700,
+  fontSize: 12,
+  cursor: "pointer",
+  fontFamily: "inherit",
+  whiteSpace: "nowrap",
+};
 
 // 펼친 내용의 적성검사 한 줄: 필수 맞힌 수 · 가산점 · 걸린 시간 (불합격이면 사유)
 function testSummary(row: CareerApplication): string {
