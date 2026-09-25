@@ -50,11 +50,11 @@ export function IntranetHomePage() {
         {/* 공지는 카드 하나 안에서 왼쪽 전체 공지 / 오른쪽 팀 공지 두 열. 게시글 카드와 같은 얼개이되, 두 열이 무엇인지 소제목으로 알린다 */}
         <Section title="공지사항" moreTo="/intranet/notices">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
-            <div aria-label="전체 공지">
+            <div aria-label="전체 공지" style={columnStyle}>
               <h3 style={columnTitleStyle}>전체 공지</h3>
               {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
             </div>
-            <div aria-label="팀 공지">
+            <div aria-label="팀 공지" style={columnStyle}>
               <h3 style={columnTitleStyle}>팀 공지</h3>
               {teamNotices === null ? <LogoLoader /> : <PostRows posts={teamNotices} emptyText="우리 팀 공지가 없습니다." />}
             </div>
@@ -64,8 +64,8 @@ export function IntranetHomePage() {
         {/* 게시글은 카드 하나 안에서 왼쪽 일반 / 오른쪽 익명 두 열로 나눈다. 글마다 태그 배지가 붙어 소제목은 두지 않는다 */}
         <Section title="게시글" moreTo="/board">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
-            <div aria-label="일반게시판">{generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}</div>
-            <div aria-label="익명게시판">{anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}</div>
+            <div aria-label="일반게시판" style={columnStyle}>{generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}</div>
+            <div aria-label="익명게시판" style={columnStyle}>{anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}</div>
           </div>
         </Section>
 
@@ -94,7 +94,8 @@ function Section({ title, moreTo, children }: { title: string; moreTo: string; c
 function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: string }) {
   if (posts.length === 0) {
     // 일정·왼쪽 카드들과 같은 빈 상태 상자
-    return <EmptyStateCard compact>{emptyText}</EmptyStateCard>;
+    // 두 열 카드에서 한쪽만 비었을 때 옆 열의 목록 높이만큼 늘어난다 (열이 flex column 이라 flex: 1 로 채운다)
+    return <EmptyStateCard compact style={{ flex: 1 }}>{emptyText}</EmptyStateCard>;
   }
   return (
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -240,6 +241,8 @@ function WeekSchedule() {
   );
 }
 
+// 두 열 카드의 열: 세로로 쌓고, 빈 상태 카드가 옆 열 높이까지 늘어날 수 있게 flex column
+const columnStyle: CSSProperties = { display: "flex", flexDirection: "column", minWidth: 0 };
 // 공지 카드 안의 두 열 소제목 (전체 공지 / 팀 공지)
 const columnTitleStyle: CSSProperties = { margin: "0 0 6px", fontSize: 13, fontWeight: 700, color: "var(--color-text-muted)" };
 
