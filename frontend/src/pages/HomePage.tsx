@@ -1,8 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { formatDate } from "../lib/format";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { fetchNotices } from "../api/notices";
-import type { PostSummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
@@ -14,7 +11,6 @@ import heroPoster from "../image/hero_poster.webp";
 // 메인 페이지 티저에 내세울 플랜
 const FEATURED_PLAN = planById("pro");
 
-import { LogoLoader } from "../components/LogoLoader";
 const container: CSSProperties = { maxWidth: 1080, margin: "0 auto", padding: "0 24px" };
 
 const KEYWORDS = ["실시간 데이터 분석", "자동 리포트", "자연어 질의응답", "API 연동", "팀 협업", "보안 & 권한 관리", "이상치 감지", "대시보드"];
@@ -110,17 +106,6 @@ function useHeroParallax() {
 export function HomePage() {
   const { user } = useAuth();
   const { videoRef, copyRef, hintRef } = useHeroParallax();
-  const [notices, setNotices] = useState<PostSummary[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchNotices(3)
-      .then((list) => !cancelled && setNotices(list))
-      .catch(() => !cancelled && setNotices([]));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   return (
     <div>
@@ -236,35 +221,9 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 5. 최신 공지 + 요금제 티저 */}
-      <section style={{ ...container, padding: "96px 24px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 40, alignItems: "start" }}>
+      {/* 5. 요금제 티저 (공지사항은 인트라넷 전용이라 공개 홈에는 두지 않는다) */}
+      <section style={{ ...container, padding: "96px 24px" }}>
         <Reveal>
-          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 20 }}>
-            <h2 style={{ margin: 0, fontSize: 24 }}>공지사항</h2>
-            <Link to="/notices" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>전체 보기 →</Link>
-          </div>
-          {notices === null && <LogoLoader size={20} style={{ padding: "8px 0", justifyContent: "flex-start" }} />}
-          {notices !== null && notices.length === 0 && <p style={{ margin: 0, fontSize: 14, color: "var(--color-text-muted)" }}>등록된 공지가 없습니다.</p>}
-          {notices !== null && notices.length > 0 && (
-            <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column" }}>
-              {notices.map((notice) => (
-                <li key={notice.id} style={{ borderTop: "1px solid var(--color-border)" }}>
-                  <Link to={`/notices/${notice.id}`} className="home-notice" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "16px 4px", textDecoration: "none", color: "inherit" }}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
-                      {notice.pinned && <span style={{ flexShrink: 0, padding: "2px 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, color: "var(--color-primary)", backgroundColor: "rgba(37,99,235,0.12)" }}>고정</span>}
-                      <span style={{ fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{notice.title}</span>
-                    </span>
-                    <span style={{ flexShrink: 0, fontSize: 12, color: "var(--color-text-muted)" }}>
-                      {notice.publishedAt ? formatDate(notice.publishedAt) : ""}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Reveal>
-
-        <Reveal delay={150}>
           <div style={{ position: "relative", overflow: "hidden", padding: "32px 28px", borderRadius: 24, color: "#fff", background: "linear-gradient(160deg, #1d4ed8, #7c3aed 70%, #0f172a)" }}>
             <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2, opacity: 0.8, marginBottom: 10 }}>{FEATURED_PLAN.name}</div>
             <div style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, apiJson, downloadFile } from "../api/client";
 import { AttachmentImage } from "../components/AttachmentImage";
 import { isImageAttachment } from "../lib/attachments";
 import { NOTICE_CATEGORY_SLUG } from "../api/notices";
 import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../api/types";
-import { isIntranetPath } from "../data/navMenus";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
 import { formatBytes, formatDate } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { PostTagBadge, TeamBadge } from "../components/PostTagBadge";
+import { PostComments } from "../components/PostComments";
 import { displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
@@ -32,16 +32,13 @@ export function PostDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const [post, setPost] = useState<PostDetailResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // 돌아갈 목록("목록으로" 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 인트라넷에서 연 공지는 URL이
-  // /board/:id 라서 URL만 보면 게시판으로 잘못 돌아가므로, 공지 카테고리 글이면 공지 목록으로 보낸다.
-  // 카테고리는 글 응답의 slug 로 안다 (/categories 를 따로 부르지 않는다). 글을 아직 못 읽었을 때만 URL 로 짐작한다.
-  const intranet = isIntranetPath(pathname);
+  // 돌아갈 목록("목록으로" 링크, 삭제 후 이동)은 글의 카테고리로 정한다. 공지도 글 상세는 /board/:id 라서
+  // URL만 보면 게시판으로 잘못 돌아가므로, 공지 카테고리 글이면 공지 목록으로 보낸다 (카테고리는 글 응답의 slug 로 안다)
   const isNotice = post !== null && post.categorySlug === NOTICE_CATEGORY_SLUG;
-  const listPath = isNotice ? (intranet ? "/intranet/notices" : "/notices") : pathname.startsWith("/notices") ? "/notices" : "/board";
+  const listPath = isNotice ? "/intranet/notices" : "/board";
 
   const loadPost = useCallback(() => {
     if (!id) return;
@@ -215,6 +212,9 @@ export function PostDetailPage() {
         </div>
 
         {error && <p style={{ color: "var(--color-danger)", marginTop: 16 }}>{error}</p>}
+
+        {/* 게시된 글에만 댓글 (임시저장 글은 작성자만 보므로 두지 않는다) */}
+        {post.status === "PUBLISHED" && <PostComments postId={post.id} />}
 
         <div style={{ marginTop: 32 }}>
           <Link to={listPath} style={{ color: "var(--color-text-muted)", fontSize: 14 }}>

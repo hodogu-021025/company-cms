@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
 import { RequireAuth } from "./auth/RequireAuth";
@@ -65,6 +65,12 @@ const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"), "NotFoundPag
 const IntranetPlaceholderPage = lazy(() => import("./pages/intranet/IntranetPlaceholderPage").then((m) => ({ default: m.IntranetPlaceholderPage })));
 const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
 
+// 예전 공개 공지 상세 주소(/notices/:id)는 인트라넷 글 상세로 보낸다 (직원이 아니면 거기서 로그인·권한 안내가 뜬다)
+function NoticeRedirect() {
+  const { id } = useParams();
+  return <Navigate to={`/board/${id}`} replace />;
+}
+
 function authed(page: ReactNode) {
   return <RequireAuth>{page}</RequireAuth>;
 }
@@ -95,7 +101,7 @@ function App() {
           <Suspense fallback={<LogoLoader style={{ padding: "80px 0" }} />}>
             <Routes>
               <Route path="/" element={<HomePage />} />
-              {/* 사내 게시판은 직원·관리자 전용. 공개 공지사항 상세는 /notices/:id 로 본다 */}
+              {/* 사내 게시판·공지는 직원·관리자 전용. 예전 공개 공지 주소(/notices)는 인트라넷 공지로 보낸다 */}
               <Route path="/board" element={intranet(<PostListPage />)} />
               <Route path="/board/my" element={intranet(<MyPostsPage />)} />
               <Route path="/mypage" element={authed(<MyPage />)} />
@@ -110,8 +116,8 @@ function App() {
               <Route path="/about/location" element={<LocationPage />} />
               <Route path="/features" element={<FeaturesPage />} />
               <Route path="/pricing" element={<PricingPage />} />
-              <Route path="/notices" element={<NoticesPage />} />
-              <Route path="/notices/:id" element={<PostDetailPage />} />
+              <Route path="/notices" element={<Navigate to="/intranet/notices" replace />} />
+              <Route path="/notices/:id" element={<NoticeRedirect />} />
               <Route path="/careers" element={<CareersPage />} />
               {/* 지원현황(내 지원서). 정적 경로라 아래 /careers/:group 보다 먼저 잡힌다. 로그인 전에는 페이지가 안내한다 */}
               <Route path="/careers/applications" element={<MyApplicationsPage />} />

@@ -137,20 +137,32 @@ public class PostService {
         Post post = postRepository.findByIdWithAttachments(postId)
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
-        CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
-        // 팀 공지는 그 부서 직원과 관리자만 연다
-        if (post.getTeam() != null) {
-            TeamView view = teamView(viewerRoles, viewerId);
-            if (!view.seeAll() && !post.getTeam().equals(view.team())) {
-                throw new AccessDeniedException("이 팀 공지는 " + post.getTeam() + " 직원만 볼 수 있습니다.");
-            }
-        }
+        assertCanRead(post, viewerRoles, viewerId);
         // DB 는 UPDATE 한 문장으로, 응답에 실을 엔티티 값은 메모리에서 맞춘다 (view_count 는 더티 체크 대상이 아니다)
         postRepository.increaseViewCount(postId);
         post.increaseViewCount();
         if (viewerId != null) postReadRepository.insertIgnore(postId, viewerId);
 
         return post;
+    }
+
+    // 댓글처럼 글에 딸린 것을 읽고 쓸 때: 조회수·읽음 기록 없이, 이 사람이 볼 수 있는 글인지만 확인한다
+    public Post readablePost(Long postId, Set<String> viewerRoles, Long viewerId) {
+        Post post = postRepository.findByIdAndDeletedAtIsNull(postId)
+                .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
+        assertCanRead(post, viewerRoles, viewerId);
+        return post;
+    }
+
+    // 카테고리 접근 등급, 그리고 팀 공지는 그 부서 직원과 관리자만
+    private void assertCanRead(Post post, Set<String> viewerRoles, Long viewerId) {
+        CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
+        if (post.getTeam() != null) {
+            TeamView view = teamView(viewerRoles, viewerId);
+            if (!view.seeAll() && !post.getTeam().equals(view.team())) {
+                throw new AccessDeniedException("이 팀 공지는 " + post.getTeam() + " 직원만 볼 수 있습니다.");
+            }
+        }
     }
 
     // 로그인한 사용자에게는 "게시된 지 3일(NEW_WINDOW) 안이고 아직 열어 보지 않은 글"에 unread 를 켠다. 읽음 기록은 SQL 한 번으로 모아 본다.

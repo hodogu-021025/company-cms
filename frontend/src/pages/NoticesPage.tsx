@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { isIntranetPath } from "../data/navMenus";
+import { Link, useSearchParams } from "react-router-dom";
 import { fetchNoticePage, type NoticeScope } from "../api/notices";
 import { isEmployee, type PageResponse, type PostSummary, type PostTag } from "../api/types";
 import { POST_TAGS } from "../data/postTags";
@@ -50,9 +49,8 @@ export function NoticesPage() {
       return prev;
     });
   }
-  // 같은 화면을 공개 사이트(/notices)와 인트라넷(/intranet/notices)이 함께 쓴다. 상세 링크만 다르다.
-  const { pathname } = useLocation();
-  const detailBase = isIntranetPath(pathname) ? "/board" : "/notices";
+  // 공지 상세는 인트라넷 글 상세(/board/:id)에서 본다
+  const detailBase = "/board";
   // 현재 페이지는 URL(?page=)에 둔다. 10개씩 끊어 읽는다.
   const { page, goToPage } = usePageParam();
   // 어떤 탭·페이지의 결과인지 key 를 함께 두어, 탭을 바꾸면 이전 결과 대신 로딩 아이콘을 보인다

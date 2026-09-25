@@ -70,11 +70,6 @@ describe("PostDetailPage 돌아갈 목록", () => {
     expect(api.apiJson).not.toHaveBeenCalledWith("/categories");
   });
 
-  it("공개 사이트(/notices/:id)에서 연 공지는 공개 공지 목록으로 돌아간다", async () => {
-    renderAt("/notices/5", NOTICE_CATEGORY);
-    await screen.findByText("글 제목");
-    await vi.waitFor(() => expect(screen.getByRole("link", { name: "목록으로" })).toHaveAttribute("href", "/notices"));
-  });
 });
 
 describe("PostDetailPage 본문 링크", () => {

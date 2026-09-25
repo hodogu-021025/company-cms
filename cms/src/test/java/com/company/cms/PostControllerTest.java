@@ -569,7 +569,7 @@ class PostControllerTest {
         Category notice = categoryRepository.findBySlug("notice").orElse(null);
         boolean createdNotice = notice == null;
         if (createdNotice) {
-            notice = categoryRepository.save(Category.builder().name("공지사항").slug("notice").accessLevel(CategoryAccessLevel.PUBLIC).sortOrder(0).build());
+            notice = categoryRepository.save(Category.builder().name("공지사항").slug("notice").accessLevel(CategoryAccessLevel.EMPLOYEE).sortOrder(0).build());
         }
         // 부서는 이름으로 이어진다: 직원은 "테스트부서", 다른 직원은 다른 부서
         Department dept = departmentRepository.findByName("테스트부서").orElseGet(() -> departmentRepository.save(new Department("테스트부서")));
@@ -619,15 +619,18 @@ class PostControllerTest {
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isForbidden());
             mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
+            // 공지사항은 인트라넷 전용이라 전체 공지도 비회원은 못 본다
+            mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/posts/" + allPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
 
-            // 목록: 비회원·다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
+            // 목록: 비회원에게는 아무것도, 다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
             String list = "/api/posts/page";
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50"))
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
-                    .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(allPost)).isNotEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + otherToken))
-                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + token))
                     .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
@@ -655,7 +658,7 @@ class PostControllerTest {
             mockMvc.perform(put("/api/posts/" + teamPost).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"title\": \"우리 팀 공지\", \"team\": null, \"content\": \"내용\", \"summary\": null}"))
                     .andExpect(status().isNoContent());
-            mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
         } finally {
             createdPostIds.forEach(postRepository::deleteById);
             createdPostIds.clear();
