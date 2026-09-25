@@ -594,7 +594,25 @@ class PostControllerTest {
             long teamPost = createNotice(token, notice.getId(), "우리 팀 공지", "테스트부서");
             long allPost = createNotice(token, notice.getId(), "전체 공지", null);
 
-            // 상세: 같은 부서와 관리자는 보고, 다른 부서 직원과 비회원은 못 본다
+            // 알림 카드: 아직 열어 보지 않은 최근 공지가 "새 공지"/"팀 공지"로 보인다. 팀 공지는 같은 부서·관리자에게만, 본인 글은 빠진다
+            String notifications = "/api/intranet/notifications";
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(allPost)).value("새 공지"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].body".formatted(allPost)).value("전체 공지"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].link".formatted(allPost)).value("/board/" + allPost))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(teamPost)).isEmpty());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(teamPost)).value("팀 공지 · 테스트부서"))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isNotEmpty());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
+            // 알림을 누르면(읽음 기록) 카드에서 빠진다
+            mockMvc.perform(post(notifications + "/notice/" + allPost + "/read").header("Authorization", "Bearer " + otherToken))
+                    .andExpect(status().isNoContent());
+            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
+
+            // 상세: 같은 부서와 관리자는 보고, 다른 부서 직원과 비회원은 못 본다 (열어 보면 읽음 기록이 남아 알림에서 빠진다)
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.team").value("테스트부서"));
@@ -623,24 +641,7 @@ class PostControllerTest {
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
 
-            // 알림 카드: 아직 열어 보지 않은 최근 공지가 "새 공지"/"팀 공지"로 보인다. 팀 공지는 같은 부서·관리자에게만, 본인 글은 빠진다
-            String notifications = "/api/intranet/notifications";
-            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
-                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(allPost)).value("새 공지"))
-                    .andExpect(jsonPath("$[?(@.postId == %d)].body".formatted(allPost)).value("전체 공지"))
-                    .andExpect(jsonPath("$[?(@.postId == %d)].link".formatted(allPost)).value("/board/" + allPost))
-                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(teamPost)).isEmpty());
-            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
-                    .andExpect(jsonPath("$[?(@.postId == %d)].title".formatted(teamPost)).value("팀 공지 · 테스트부서"))
-                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isNotEmpty());
-            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + token))
-                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
-            // 알림을 누르면(읽음 기록) 카드에서 빠지고, 공지를 열어 봐도 마찬가지다
-            mockMvc.perform(post(notifications + "/notice/" + allPost + "/read").header("Authorization", "Bearer " + otherToken))
-                    .andExpect(status().isNoContent());
-            mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
-                    .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
-            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
+            // 알림 카드 뒷정리: 위에서 관리자가 팀 공지 상세를 열어 봤으니(읽음 기록) 그 알림은 빠지고 전체 공지만 남는다
             mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
                     .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(teamPost)).isEmpty())
                     .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isNotEmpty());
