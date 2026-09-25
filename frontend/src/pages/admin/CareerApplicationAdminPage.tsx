@@ -197,15 +197,9 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
           ) : (
             <SelectMenu ariaLabel={`${row.applicantName} 상태`} value={row.status} onChange={onStatus} disabled={busy} minWidth={110} options={STATUSES.map((s) => ({ value: s, label: APPLICATION_STATUS_LABEL[s], color: APPLICATION_STATUS_COLOR[s] }))} />
           )}
-          {/* 적성검사 가산점: 서류 검토 때 비교용 (필수는 통과한 지원서라면 모두 맞힌 것) */}
-          {row.test && !isTestStage(row.status) && (
-            <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
-              가산점 {row.test.bonusScore}/{row.test.bonusTotal}
-            </span>
-          )}
         </td>
         <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-          {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 안내만 */}
+          {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 버튼 자리를 점선 빈 칸으로 */}
           {row.notifiedAt ? (
             <>
               {/* 휴가 승인의 상태 칩과 같은 알약 표시 */}
@@ -215,13 +209,13 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
               <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
             </>
           ) : resultDecided ? (
-            // 휴가 승인의 "최종 승인" 버튼과 같은 모양. 글자는 합격·불합격 줄이 같은 크기가 되도록 고정하고(어느 결과인지는 상태 칸에 있다),
-            // 높이는 옆 상태 드롭다운(padding 8px)과 맞춘다
-            <button type="button" onClick={onNotify} disabled={busy} aria-label={`${row.applicantName}에게 ${APPLICATION_STATUS_LABEL[row.status]} 메일 보내기`} style={{ ...smallButton, padding: "8px 12px", width: 110, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
+            // 휴가 승인의 "최종 승인" 버튼과 같은 모양. 글자는 합격·불합격 줄이 같은 크기가 되도록 고정한다 (어느 결과인지는 상태 칸에 있다)
+            <button type="button" onClick={onNotify} disabled={busy} aria-label={`${row.applicantName}에게 ${APPLICATION_STATUS_LABEL[row.status]} 메일 보내기`} style={{ ...smallButton, ...mailSlotStyle, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
               메일 보내기
             </button>
           ) : (
-            <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>결과 확정 후</span>
+            // 버튼과 같은 크기의 점선 빈 칸: 결과가 정해지면 여기에 버튼이 생긴다
+            <span style={{ ...mailSlotStyle, border: "1px dashed var(--color-border)", color: "var(--color-text-muted)", fontSize: 12, fontWeight: 500 }}>결과 확정 후</span>
           )}
         </td>
       </tr>
@@ -332,6 +326,8 @@ const tdStyle: CSSProperties = { padding: "10px 14px", color: "var(--color-text)
 // 펼친 카드의 항목 이름(작은 회색 대문자 느낌)과 값
 const detailLabelStyle: CSSProperties = { margin: "0 0 4px", fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", color: "var(--color-text-muted)" };
 const detailValueStyle: CSSProperties = { margin: 0, color: "var(--color-text)" };
+// 결과 메일 칸의 자리: 버튼과 빈 칸이 같은 크기·같은 높이(옆 상태 드롭다운과 맞춤)
+const mailSlotStyle: CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", width: 110, height: 36, padding: "0 12px", borderRadius: 6, whiteSpace: "nowrap" };
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", color: "var(--color-primary)", fontWeight: 600, cursor: "pointer", fontFamily: "inherit", fontSize: 13, textAlign: "left" };
 // 펼친 내용의 적성검사 한 줄: 필수 맞힌 수 · 가산점 · 걸린 시간 (불합격이면 사유)
 function testSummary(row: CareerApplication): string {
