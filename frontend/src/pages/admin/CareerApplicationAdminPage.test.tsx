@@ -97,7 +97,7 @@ describe("CareerApplicationAdminPage", () => {
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "ACCEPTED", false);
 
-    const send = await screen.findByRole("button", { name: "합격 메일 보내기" });
+    const send = await screen.findByRole("button", { name: "홍지원에게 합격 메일 보내기" });
     await userEvent.click(send);
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("홍지원님에게 \"합격\" 결과 안내 메일"));
     expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "ACCEPTED", true);
@@ -112,9 +112,9 @@ describe("CareerApplicationAdminPage", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "홍지원 상태" }));
     await userEvent.click(screen.getByRole("option", { name: "불합격" }));
     expect(api.updateApplicationStatus).toHaveBeenCalledWith(7, "REJECTED", false);
-    await userEvent.click(await screen.findByRole("button", { name: "불합격 메일 보내기" }));
+    await userEvent.click(await screen.findByRole("button", { name: "홍지원에게 불합격 메일 보내기" }));
     expect(api.updateApplicationStatus).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "불합격 메일 보내기" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "홍지원에게 불합격 메일 보내기" })).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 

@@ -212,9 +212,10 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
               <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
             </>
           ) : resultDecided ? (
-            // 휴가 승인의 "최종 승인" 버튼과 같은 모양
-            <button type="button" onClick={onNotify} disabled={busy} style={{ ...smallButton, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
-              {APPLICATION_STATUS_LABEL[row.status]} 메일 보내기
+            // 휴가 승인의 "최종 승인" 버튼과 같은 모양. 글자는 합격·불합격 줄이 같은 크기가 되도록 고정하고(어느 결과인지는 상태 칸에 있다),
+            // 높이는 옆 상태 드롭다운(padding 8px)과 맞춘다
+            <button type="button" onClick={onNotify} disabled={busy} aria-label={`${row.applicantName}에게 ${APPLICATION_STATUS_LABEL[row.status]} 메일 보내기`} style={{ ...smallButton, padding: "8px 12px", width: 110, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
+              메일 보내기
             </button>
           ) : (
             <span style={{ fontSize: 12, color: "var(--color-text-muted)" }}>결과 확정 후</span>
