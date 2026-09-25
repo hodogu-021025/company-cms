@@ -80,7 +80,8 @@ function Section({ title, moreTo, children }: { title: string; moreTo: string; c
 
 function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: string }) {
   if (posts.length === 0) {
-    return <p style={emptyStyle}>{emptyText}</p>;
+    // 일정·왼쪽 카드들과 같은 빈 상태 상자
+    return <EmptyStateCard compact>{emptyText}</EmptyStateCard>;
   }
   return (
     <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
@@ -233,11 +234,4 @@ const rowStyle: CSSProperties = {
   padding: "7px 4px",
   fontSize: 13,
   textDecoration: "none",
-};
-
-const emptyStyle: CSSProperties = {
-  margin: 0,
-  padding: "10px 0",
-  fontSize: 13,
-  color: "var(--color-text-muted)",
 };
