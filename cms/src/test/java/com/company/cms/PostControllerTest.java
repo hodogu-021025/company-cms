@@ -606,22 +606,22 @@ class PostControllerTest {
             // 목록: 비회원·다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
             String list = "/api/posts/page";
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50"))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
-                    .andExpect(jsonPath("1content[?(@.id == %d)].team".formatted(allPost)).isNotEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(allPost)).isNotEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + otherToken))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + token))
-                    .andExpect(jsonPath("1content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + adminToken))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty());
             // scope=team 은 팀 공지만, scope=all 은 전체 공지만
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").header("Authorization", "Bearer " + token))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty())
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "all").header("Authorization", "Bearer " + token))
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
-                    .andExpect(jsonPath("1content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
 
             // 알림 카드: 아직 열어 보지 않은 최근 공지가 "새 공지"/"팀 공지"로 보인다. 팀 공지는 같은 부서·관리자에게만, 본인 글은 빠진다
             String notifications = "/api/intranet/notifications";
