@@ -40,7 +40,12 @@ export async function fetchBoardPosts(size: number, tag?: PostTag): Promise<Post
   return (await fetchPostPage(BOARD_CATEGORY_SLUG, 0, size, tag)).content;
 }
 
-// 공지 미리보기(인트라넷 메인). 고정글 먼저, 그 다음 최신순으로 앞에서 size 개
+// 인트라넷 메인의 공지 미리보기: 전체 공지 / 팀 공지를 따로 앞에서 size 개 (고정글 먼저, 그 다음 최신순)
+export async function fetchNoticePreview(size: number, scope: NoticeScope): Promise<PostSummary[]> {
+  return (await fetchPostPage(NOTICE_CATEGORY_SLUG, 0, size, undefined, scope)).content;
+}
+
+// 공지 미리보기(공개 홈). 고정글 먼저, 그 다음 최신순으로 앞에서 size 개
 export function fetchNotices(size?: number): Promise<PostSummary[]> {
   const sizeParam = size ? `&size=${size}` : "";
   return apiJson<PostSummary[]>(`/posts?categorySlug=${NOTICE_CATEGORY_SLUG}${sizeParam}`);

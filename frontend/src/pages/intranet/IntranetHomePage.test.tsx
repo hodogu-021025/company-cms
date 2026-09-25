@@ -8,11 +8,11 @@ vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => null }));
 vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
 
 const api = vi.hoisted(() => ({
-  fetchNotices: vi.fn(),
+  fetchNoticePreview: vi.fn(),
   fetchBoardPosts: vi.fn(),
   fetchSchedules: vi.fn(),
 }));
-vi.mock("../../api/notices", () => ({ fetchNotices: api.fetchNotices, fetchBoardPosts: api.fetchBoardPosts }));
+vi.mock("../../api/notices", () => ({ fetchNoticePreview: api.fetchNoticePreview, fetchBoardPosts: api.fetchBoardPosts }));
 vi.mock("../../api/schedules", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/schedules")>();
   return { ...actual, fetchSchedules: api.fetchSchedules };
@@ -31,7 +31,7 @@ function renderPage() {
 describe("IntranetHomePage 일정 칸", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchNotices.mockResolvedValue([]);
+    api.fetchNoticePreview.mockResolvedValue([]);
     api.fetchBoardPosts.mockResolvedValue([]);
   });
 
@@ -83,7 +83,7 @@ describe("IntranetHomePage 일정 칸", () => {
 describe("IntranetHomePage 게시판 칸", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchNotices.mockResolvedValue([]);
+    api.fetchNoticePreview.mockResolvedValue([]);
     api.fetchSchedules.mockResolvedValue([]);
     api.fetchBoardPosts.mockImplementation((_size: number, tag: string) =>
       Promise.resolve([
@@ -108,5 +108,41 @@ describe("IntranetHomePage 게시판 칸", () => {
     // 소제목·전체 링크 없이 카드 하나뿐
     expect(screen.queryByRole("heading", { name: /게시판$/ })).toBeNull();
     expect(screen.queryByRole("link", { name: "전체 ›" })).toBeNull();
+  });
+});
+
+describe("IntranetHomePage 공지 칸", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    api.fetchSchedules.mockResolvedValue([]);
+    api.fetchBoardPosts.mockResolvedValue([]);
+    api.fetchNoticePreview.mockImplementation((_size: number, scope: string) =>
+      Promise.resolve(
+        scope === "team"
+          ? [{ id: 12, title: "우리 팀 회식", tag: "NOTICE", team: "플랫폼개발팀", summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "공지사항", categoryAccessLevel: "PUBLIC", unread: false, authorName: "팀장" }]
+          : [{ id: 11, title: "전사 워크숍", tag: "IMPORTANT", team: null, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "공지사항", categoryAccessLevel: "PUBLIC", unread: false, authorName: "관리자" }],
+      ),
+    );
+  });
+
+  it("공지 카드는 왼쪽 전체 공지 / 오른쪽 팀 공지 두 열로 나뉘고, 팀 공지 줄에는 부서 이름이 붙는다", async () => {
+    renderPage();
+    expect(await screen.findByText("전사 워크숍")).toBeInTheDocument();
+    expect(api.fetchNoticePreview).toHaveBeenCalledWith(5, "all");
+    expect(api.fetchNoticePreview).toHaveBeenCalledWith(5, "team");
+    const card = screen.getByRole("heading", { name: "공지사항" }).closest("section")!;
+    expect(within(card).getByRole("link", { name: "더 보기 ›" })).toHaveAttribute("href", "/intranet/notices");
+    const all = within(card).getByLabelText("전체 공지");
+    const team = within(card).getByLabelText("팀 공지");
+    expect(within(all).getByText("전사 워크숍")).toBeInTheDocument();
+    expect(within(team).getByText("우리 팀 회식")).toBeInTheDocument();
+    expect(within(team).getByTestId("post-team")).toHaveTextContent("플랫폼개발팀");
+  });
+
+  it("팀 공지가 없으면 그 열만 빈 상태 카드로 알린다", async () => {
+    api.fetchNoticePreview.mockImplementation((_size: number, scope: string) => Promise.resolve(scope === "team" ? [] : [{ id: 11, title: "전사 워크숍", tag: "NOTICE", team: null, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "공지사항", categoryAccessLevel: "PUBLIC", unread: false, authorName: "관리자" }]));
+    renderPage();
+    expect(await screen.findByText("전사 워크숍")).toBeInTheDocument();
+    expect(screen.getByText("우리 팀 공지가 없습니다.")).toBeInTheDocument();
   });
 });

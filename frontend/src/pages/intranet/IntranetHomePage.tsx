@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { formatDate } from "../../lib/format";
 import { Link } from "react-router-dom";
-import { fetchBoardPosts, fetchNotices } from "../../api/notices";
+import { fetchBoardPosts, fetchNoticePreview } from "../../api/notices";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
@@ -16,7 +16,9 @@ import { panelCardStyle } from "../../styles/shared";
 const PREVIEW_COUNT = 5;
 
 export function IntranetHomePage() {
+  // 공지는 전체 공지 / 우리 팀 공지를 따로 보여준다 (팀 공지는 서버가 본인 부서 것만 준다)
   const [notices, setNotices] = useState<PostSummary[] | null>(null);
+  const [teamNotices, setTeamNotices] = useState<PostSummary[] | null>(null);
   // 게시판은 일반게시판 / 익명게시판을 따로 보여준다
   const [generalPosts, setGeneralPosts] = useState<PostSummary[] | null>(null);
   const [anonymousPosts, setAnonymousPosts] = useState<PostSummary[] | null>(null);
@@ -24,10 +26,11 @@ export function IntranetHomePage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchNotices(PREVIEW_COUNT), fetchBoardPosts(PREVIEW_COUNT, "GENERAL"), fetchBoardPosts(PREVIEW_COUNT, "ANONYMOUS")])
-      .then(([noticeList, generalList, anonymousList]) => {
+    Promise.all([fetchNoticePreview(PREVIEW_COUNT, "all"), fetchNoticePreview(PREVIEW_COUNT, "team"), fetchBoardPosts(PREVIEW_COUNT, "GENERAL"), fetchBoardPosts(PREVIEW_COUNT, "ANONYMOUS")])
+      .then(([noticeList, teamList, generalList, anonymousList]) => {
         if (cancelled) return;
         setNotices(noticeList);
+        setTeamNotices(teamList);
         setGeneralPosts(generalList);
         setAnonymousPosts(anonymousList);
       })
@@ -44,8 +47,18 @@ export function IntranetHomePage() {
       <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
         {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
+        {/* 공지는 카드 하나 안에서 왼쪽 전체 공지 / 오른쪽 팀 공지 두 열. 게시글 카드와 같은 얼개이되, 두 열이 무엇인지 소제목으로 알린다 */}
         <Section title="공지사항" moreTo="/intranet/notices">
-          {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
+            <div aria-label="전체 공지">
+              <h3 style={columnTitleStyle}>전체 공지</h3>
+              {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
+            </div>
+            <div aria-label="팀 공지">
+              <h3 style={columnTitleStyle}>팀 공지</h3>
+              {teamNotices === null ? <LogoLoader /> : <PostRows posts={teamNotices} emptyText="우리 팀 공지가 없습니다." />}
+            </div>
+          </div>
         </Section>
 
         {/* 게시글은 카드 하나 안에서 왼쪽 일반 / 오른쪽 익명 두 열로 나눈다. 글마다 태그 배지가 붙어 소제목은 두지 않는다 */}
@@ -226,6 +239,9 @@ function WeekSchedule() {
     </div>
   );
 }
+
+// 공지 카드 안의 두 열 소제목 (전체 공지 / 팀 공지)
+const columnTitleStyle: CSSProperties = { margin: "0 0 6px", fontSize: 13, fontWeight: 700, color: "var(--color-text-muted)" };
 
 const rowStyle: CSSProperties = {
   display: "flex",
