@@ -101,7 +101,7 @@ describe("CareerApplicationAdminPage", () => {
     await userEvent.click(send);
     expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("홍지원님에게 \"합격\" 결과 안내 메일"));
     expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "ACCEPTED", true);
-    await waitFor(() => expect(screen.getByText("발송 완료")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("발송 완료 09.23")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /메일 보내기/ })).not.toBeInTheDocument();
     confirmSpy.mockRestore();
   });

@@ -201,13 +201,10 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
         <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
           {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 버튼 자리를 점선 빈 칸으로 */}
           {row.notifiedAt ? (
-            <>
-              {/* 휴가 승인의 상태 칩과 같은 알약 표시 */}
-              <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 999, fontSize: 12, fontWeight: 600, color: "var(--color-success)", border: "1px solid var(--color-success)", backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)" }}>
-                발송 완료
-              </span>
-              <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>{formatDate(row.notifiedAt)}</span>
-            </>
+            // 버튼·빈 칸과 같은 크기의 초록 칸. 날짜는 월.일만 넣고 전체 날짜는 툴팁으로
+            <span title={`${formatDate(row.notifiedAt)} 발송`} style={{ ...mailSlotStyle, border: "1px solid var(--color-success)", backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)", color: "var(--color-success)", fontSize: 12, fontWeight: 600 }}>
+              발송 완료 {formatDate(row.notifiedAt).slice(5)}
+            </span>
           ) : resultDecided ? (
             // 휴가 승인의 "최종 승인" 버튼과 같은 모양. 글자는 합격·불합격 줄이 같은 크기가 되도록 고정한다 (어느 결과인지는 상태 칸에 있다)
             <button type="button" onClick={onNotify} disabled={busy} aria-label={`${row.applicantName}에게 ${APPLICATION_STATUS_LABEL[row.status]} 메일 보내기`} style={{ ...smallButton, ...mailSlotStyle, border: "none", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", opacity: busy ? 0.6 : 1 }}>
