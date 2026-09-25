@@ -37,10 +37,15 @@ describe("PostComments", () => {
     api.deleteComment.mockResolvedValue(undefined);
   });
 
-  it("댓글이 없으면 빈 상태 카드를 보여주고, 입력해 등록하면 목록을 다시 읽는다", async () => {
+  it("댓글이 없으면 빈 상태 카드를 보여주고, 누르면 입력 칸이 열리며, 등록하면 목록을 다시 읽는다", async () => {
     api.fetchComments.mockResolvedValueOnce([]).mockResolvedValueOnce([comment({ id: 99, content: "첫 댓글", mine: true, editable: true, deletable: true })]);
     render(<PostComments postId={5} />);
-    expect(await screen.findByText("첫 댓글을 남겨 보세요.")).toBeInTheDocument();
+    // 처음에는 입력 칸이 없고, 빈 카드를 누르면 그 아래에 열린다 (바로 입력할 수 있게 포커스)
+    const empty = await screen.findByRole("button", { name: "첫 댓글을 남겨 보세요." });
+    expect(screen.queryByRole("textbox", { name: "댓글을 입력하세요" })).toBeNull();
+    await userEvent.click(empty);
+    expect(screen.queryByRole("button", { name: "첫 댓글을 남겨 보세요." })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "댓글을 입력하세요" })).toHaveFocus();
 
     const submit = screen.getByRole("button", { name: "등록" });
     expect(submit).toBeDisabled();

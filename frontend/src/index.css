@@ -1526,3 +1526,12 @@ body {
     transition: none;
   }
 }
+
+/* 눌러서 다음 동작으로 이어지는 빈 상태 카드 (예: 첫 댓글 쓰기): 올리면 테두리가 파랗게 */
+.empty-state-button {
+  transition: border-color 0.2s;
+}
+.empty-state-button:hover,
+.empty-state-button:focus-visible {
+  border-color: var(--color-primary) !important;
+}

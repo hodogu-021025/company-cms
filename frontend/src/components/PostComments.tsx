@@ -19,6 +19,8 @@ export function PostComments({ postId }: { postId: number }) {
   // 답글을 쓰는 중인 원 댓글, 고치는 중인 댓글
   const [replyingTo, setReplyingTo] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // 댓글이 없을 때는 입력 칸을 숨겨 두고, "첫 댓글을 남겨 보세요." 카드를 누르면 연다 (댓글이 있으면 늘 보인다)
+  const [composing, setComposing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,7 +133,11 @@ export function PostComments({ postId }: { postId: number }) {
 
       {error && <p role="alert" style={{ margin: "0 0 12px", fontSize: 13, color: "var(--color-danger)" }}>{error}</p>}
       {comments === null && !error && <LogoLoader size={20} style={{ padding: "8px 0" }} />}
-      {comments !== null && topLevel.length === 0 && <EmptyStateCard compact>첫 댓글을 남겨 보세요.</EmptyStateCard>}
+      {comments !== null && topLevel.length === 0 && !composing && (
+        <EmptyStateCard compact onClick={() => setComposing(true)}>
+          첫 댓글을 남겨 보세요.
+        </EmptyStateCard>
+      )}
 
       {topLevel.length > 0 && (
         <div aria-label="댓글 목록" style={{ marginBottom: 16 }}>
@@ -154,9 +160,11 @@ export function PostComments({ postId }: { postId: number }) {
         </div>
       )}
 
-      <div style={{ marginTop: 16 }}>
-        <CommentForm placeholder="댓글을 입력하세요" submitLabel="등록" onSubmit={(text) => add(text, null)} />
-      </div>
+      {(topLevel.length > 0 || composing) && (
+        <div style={{ marginTop: 16 }}>
+          <CommentForm placeholder="댓글을 입력하세요" submitLabel="등록" onSubmit={(text) => add(text, null)} autoFocus={composing && topLevel.length === 0} />
+        </div>
+      )}
     </section>
   );
 }
