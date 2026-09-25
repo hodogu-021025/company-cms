@@ -597,11 +597,11 @@ class PostControllerTest {
             // 상세: 같은 부서와 관리자는 보고, 다른 부서 직원과 비회원은 못 본다
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("1team").value("테스트부서"));
+                    .andExpect(jsonPath("$.team").value("테스트부서"));
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isForbidden());
             mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isOk()).andExpect(jsonPath("1team").isEmpty());
+            mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
 
             // 목록: 비회원·다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
             String list = "/api/posts/page";
@@ -654,7 +654,7 @@ class PostControllerTest {
             mockMvc.perform(put("/api/posts/" + teamPost).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"title\": \"우리 팀 공지\", \"team\": null, \"content\": \"내용\", \"summary\": null}"))
                     .andExpect(status().isNoContent());
-            mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isOk()).andExpect(jsonPath("1team").isEmpty());
+            mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
         } finally {
             createdPostIds.forEach(postRepository::deleteById);
             createdPostIds.clear();
