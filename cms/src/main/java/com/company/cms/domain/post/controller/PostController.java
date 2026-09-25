@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -111,6 +112,10 @@ public class PostController {
     public ResponseEntity<Map<String, Long>> create(
             @Valid @RequestBody PostCreateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        // 공지사항은 직원·관리자만 쓴다 (화면은 직원에게만 "공지 작성"을 보이지만 서버가 최종 확인). 회원은 게시판 글만
+        if (!currentUser.isEmployee() && postService.categoryIdBySlug(PostService.NOTICE_CATEGORY_SLUG).filter(id -> id.equals(request.categoryId())).isPresent()) {
+            throw new AccessDeniedException("공지사항은 직원만 쓸 수 있습니다.");
+        }
         Long postId = postService.createPost(currentUser.userId(), currentUser.isAdmin(), request.categoryId(),
                 request.title(), request.tag(), request.team(), request.content(), request.summary(), request.status());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("postId", postId));

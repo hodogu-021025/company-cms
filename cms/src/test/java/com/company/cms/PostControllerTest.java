@@ -74,6 +74,7 @@ class PostControllerTest {
     private User employee;
     private User otherEmployee;
     private User admin;
+    private User member;
     private Category category;
     private Category employeeCategory;
     private final List<Long> createdPostIds = new ArrayList<>();
@@ -88,6 +89,9 @@ class PostControllerTest {
         employee = createUser("post_ctrl_employee", employeeRole);
         otherEmployee = createUser("post_ctrl_other", employeeRole);
         admin = createUser("post_ctrl_admin", adminRole);
+        Role memberRole = roleRepository.findByRoleName("ROLE_MEMBER")
+                .orElseGet(() -> roleRepository.save(Role.builder().roleName("ROLE_MEMBER").description("회원").build()));
+        member = createUser("post_ctrl_member", memberRole);
 
         category = categoryRepository.save(Category.builder()
                 .name("공지사항")
@@ -113,6 +117,7 @@ class PostControllerTest {
         deleteUser(employee);
         deleteUser(otherEmployee);
         deleteUser(admin);
+        deleteUser(member);
     }
 
     @Test
@@ -575,7 +580,12 @@ class PostControllerTest {
             String otherToken = login(otherEmployee.getUsername());
             String adminToken = login(admin.getUsername());
 
-            // 직원은 본인 부서에만 팀 공지를 올릴 수 있다
+            // 회원(비직원)은 공지를 쓸 수 없다. 직원은 본인 부서에만 팀 공지를 올릴 수 있다
+            mockMvc.perform(post("/api/posts").header("Authorization", "Bearer " + login(member.getUsername())).contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"categoryId": %d, "title": "회원 공지", "tag": "NOTICE", "content": "내용", "status": "PUBLISHED"}
+                                    """.formatted(notice.getId())))
+                    .andExpect(status().isForbidden());
             mockMvc.perform(post("/api/posts").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"categoryId": %d, "title": "다른 팀 공지", "tag": "NOTICE", "team": "post_ctrl_other_dept", "content": "내용", "status": "PUBLISHED"}
