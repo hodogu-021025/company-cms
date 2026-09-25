@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useLocation } from "react-router-dom";
 import { fetchUnreadCounts, type UnreadCounts } from "../../api/messenger";
-import { isAdmin, isEmployee } from "../../api/types";
+import { isAdmin, isEmployee, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
 import chatIcon from "../../image/chatting_icon.webp";
@@ -274,7 +274,7 @@ export function IntranetChatButton() {
             pointerEvents: closing ? "none" : "auto",
           }}
         >
-          <IntranetChatPanel onUnreadChange={applyUnread} admin={isAdmin(user)} />
+          <IntranetChatPanel onUnreadChange={applyUnread} admin={isAdmin(user)} announcer={isAdmin(user) || isManager(user)} />
         </section>
       )}
     </>

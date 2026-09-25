@@ -121,7 +121,7 @@ public class MessengerController {
             @PathVariable Long roomId,
             @Valid @RequestBody SendMessageRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), currentUser.isAdmin(), request.content(), request.replyToId()));
+        return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), canAnnounce(currentUser), request.content(), request.replyToId()));
     }
 
     // 파일 보내기(multipart). content 는 파일과 함께 적는 글로, 없어도 된다.
@@ -132,7 +132,7 @@ public class MessengerController {
             @RequestParam(value = "content", required = false) String content,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(messengerService.sendAttachment(roomId, currentUser.userId(), currentUser.isAdmin(), file, content));
+                .body(messengerService.sendAttachment(roomId, currentUser.userId(), canAnnounce(currentUser), file, content));
     }
 
     @GetMapping("/attachments/{messageId}/download")
@@ -153,5 +153,10 @@ public class MessengerController {
     public ResponseEntity<Map<String, Long>> unread(@AuthenticationPrincipal AuthenticatedUser currentUser) {
         long count = messengerService.unreadCount(currentUser.userId());
         return ResponseEntity.ok(Map.of("unread", count, "messages", count));
+    }
+
+    // 전체(공지) 방에 글을 쓸 수 있는 사람: 관리자와 팀장
+    private static boolean canAnnounce(AuthenticatedUser user) {
+        return user.isAdmin() || user.isManager();
     }
 }

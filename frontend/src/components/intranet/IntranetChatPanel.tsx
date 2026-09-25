@@ -93,11 +93,13 @@ export function IntranetChatPanel({
   messagesPollMs = DEFAULT_MESSAGES_POLL_MS,
   onUnreadChange,
   admin = false,
+  announcer = admin,
 }: {
   roomsPollMs?: number;
   messagesPollMs?: number;
-  // 관리자만 공지 방에 글을 쓸 수 있고, 봇 방에는 아무도 쓸 수 없다 (서버도 같은 규칙으로 거절한다)
+  // 관리자: 모든 메시지를 지울 수 있다. announcer(관리자·팀장): 공지 방에 글을 쓸 수 있다. 봇 방에는 아무도 쓸 수 없다 (서버도 같은 규칙으로 거절한다)
   admin?: boolean;
+  announcer?: boolean;
   // 방 목록을 읽을 때마다 안 읽은 수(일반/공지)를 알려 준다 (버튼 배지용)
   onUnreadChange?: (counts: UnreadCounts) => void;
 }) {
@@ -233,7 +235,7 @@ export function IntranetChatPanel({
         key={openRoom.id}
         room={openRoom}
         pollMs={connected ? Math.max(messagesPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : messagesPollMs}
-        canWrite={(openRoom.type !== "COMPANY" || admin) && !openRoom.bot}
+        canWrite={(openRoom.type !== "COMPANY" || announcer) && !openRoom.bot}
         admin={admin}
         // 목록으로 돌아가면 위 effect 가 목록을 다시 읽는다
         onBack={() => setOpenRoom(null)}
@@ -995,7 +997,7 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
       {error && <p style={{ margin: 0, padding: "4px 12px", fontSize: 12, color: "var(--color-danger)" }}>{error}</p>}
       {!canWrite && (
         <p style={{ ...mutedText, margin: 0, padding: "12px 14px", borderTop: "1px solid var(--color-border)", textAlign: "center" }}>
-          {room.bot ? "STAR Bot 이 보내는 알림 방입니다. 답장은 할 수 없습니다." : "공지 방에는 관리자만 글을 쓸 수 있습니다."}
+          {room.bot ? "STAR Bot 이 보내는 알림 방입니다. 답장은 할 수 없습니다." : "공지 방에는 관리자·팀장만 글을 쓸 수 있습니다."}
         </p>
       )}
       {canWrite && replyTarget && (

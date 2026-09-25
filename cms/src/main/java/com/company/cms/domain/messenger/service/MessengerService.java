@@ -87,6 +87,7 @@ public class MessengerService {
     private static final Logger log = LoggerFactory.getLogger(MessengerService.class);
     // 메시지 수정은 보낸 지 5분 안에만 (삭제는 제한 없음). 화면도 같은 기준으로 수정 메뉴를 감춘다
     public static final Duration EDIT_WINDOW = Duration.ofMinutes(5);
+    public static final String COMPANY_ROOM_WRITE_MESSAGE = "공지 방에는 관리자·팀장만 글을 쓸 수 있습니다.";
 
     // 내 방 목록: 공지 방이 맨 위, 그다음 STAR Bot 방, 그다음 고정한 방(고정한 순서), 나머지는 마지막 메시지가 최근인 순.
     // 공지 방과 STAR Bot 방은 처음 볼 때 자동으로 만들어져 늘 보인다.
@@ -395,16 +396,17 @@ public class MessengerService {
         return message;
     }
 
-    public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content) {
-        return send(roomId, userId, admin, content, null);
+    public ChatMessageResponse send(Long roomId, Long userId, boolean announcer, String content) {
+        return send(roomId, userId, announcer, content, null);
     }
 
-    // replyToId 가 있으면 그 메시지에 대한 답장으로 보낸다. 원본은 같은 방의 살아 있는 메시지여야 한다
-    public ChatMessageResponse send(Long roomId, Long userId, boolean admin, String content, Long replyToId) {
+    // replyToId 가 있으면 그 메시지에 대한 답장으로 보낸다. 원본은 같은 방의 살아 있는 메시지여야 한다.
+    // announcer: 관리자 또는 팀장 (전체 방에 글을 쓸 수 있는 사람)
+    public ChatMessageResponse send(Long roomId, Long userId, boolean announcer, String content, Long replyToId) {
         ChatRoomMember membership = requireMembership(roomId, userId);
-        // 전체(공지) 방은 관리자만 글을 쓴다. 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
-        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
-            throw new AccessDeniedException("공지 방에는 관리자만 글을 쓸 수 있습니다.");
+        // 전체(공지) 방은 관리자·팀장만 글을 쓴다. 그 밖의 직원은 읽기만 한다 (화면도 입력창을 감추지만 서버가 최종 확인)
+        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !announcer) {
+            throw new AccessDeniedException(COMPANY_ROOM_WRITE_MESSAGE);
         }
         if (isBotRoom(membership.getRoom())) {
             throw new AccessDeniedException("STAR Bot 알림 방에는 글을 쓸 수 없습니다.");
@@ -427,10 +429,10 @@ public class MessengerService {
     }
 
     // 파일이 붙은 메시지. 글(content)은 없어도 된다. 게시글·문의 첨부와 같은 정책(20MB, 허용 확장자)·저장소를 쓴다.
-    public ChatMessageResponse sendAttachment(Long roomId, Long userId, boolean admin, MultipartFile file, String content) {
+    public ChatMessageResponse sendAttachment(Long roomId, Long userId, boolean announcer, MultipartFile file, String content) {
         ChatRoomMember membership = requireMembership(roomId, userId);
-        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !admin) {
-            throw new AccessDeniedException("공지 방에는 관리자만 글을 쓸 수 있습니다.");
+        if (membership.getRoom().getType() == ChatRoomType.COMPANY && !announcer) {
+            throw new AccessDeniedException(COMPANY_ROOM_WRITE_MESSAGE);
         }
         if (isBotRoom(membership.getRoom())) {
             throw new AccessDeniedException("STAR Bot 알림 방에는 글을 쓸 수 없습니다.");

@@ -281,7 +281,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     renderPanel(undefined, false);
     await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     await screen.findByText("회의 10시");
-    expect(screen.getByText("공지 방에는 관리자만 글을 쓸 수 있습니다.")).toBeInTheDocument();
+    expect(screen.getByText("공지 방에는 관리자·팀장만 글을 쓸 수 있습니다.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "메시지 입력" })).toBeNull();
 
     await userEvent.click(screen.getByRole("button", { name: "대화 목록으로" }));
@@ -628,7 +628,17 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     renderPanel(undefined, true);
     await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
-    expect(screen.queryByText("공지 방에는 관리자만 글을 쓸 수 있습니다.")).toBeNull();
+    expect(screen.queryByText("공지 방에는 관리자·팀장만 글을 쓸 수 있습니다.")).toBeNull();
+  });
+
+  it("팀장(announcer)에게도 공지 방 입력창이 보인다", async () => {
+    render(
+      <MemoryRouter>
+        <IntranetChatPanel roomsPollMs={1e9} messagesPollMs={1e9} admin={false} announcer />
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
+    expect(await screen.findByRole("textbox", { name: "메시지 입력" })).toBeInTheDocument();
   });
 });
 
