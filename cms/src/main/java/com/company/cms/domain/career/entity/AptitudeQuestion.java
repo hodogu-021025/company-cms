@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
 import java.util.Arrays;
 import java.util.List;
 
-// 적성검사 문항 (V37). 필수 문항은 틀리면 불합격, 선택 문항은 맞히면 points 만큼 가산점.
-// postingGroup 이 null 이면 모든 직군 공통. 보기는 줄바꿈으로 나눠 한 칸에 둔다
+// 적성검사 문항 (V37, V42). 필수 문항은 틀리면 불합격, 선택 문항은 맞히면 points 만큼 가산점.
+// postingGroup 이 null 이면 모든 직군 공통, postingId 가 null 이면 그 직군 공통, 값이 있으면 그 공고 지원자에게만. 보기는 줄바꿈으로 나눠 한 칸에 둔다
 @Entity
 @Table(name = "aptitude_questions")
 @Getter
@@ -29,6 +29,9 @@ public class AptitudeQuestion extends BaseTimeEntity {
 
     @Column(name = "posting_group", length = 20)
     private String postingGroup;
+
+    @Column(name = "posting_id", length = 80)
+    private String postingId;
 
     @Column(name = "required", nullable = false)
     private boolean required;
@@ -50,6 +53,30 @@ public class AptitudeQuestion extends BaseTimeEntity {
 
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
+
+    public AptitudeQuestion(String postingGroup, String postingId, boolean required, String question, String choices, int answerIndex, int points, boolean active, int sortOrder) {
+        this.postingGroup = postingGroup;
+        this.postingId = postingId;
+        this.required = required;
+        this.question = question;
+        this.choices = choices;
+        this.answerIndex = answerIndex;
+        this.points = points;
+        this.active = active;
+        this.sortOrder = sortOrder;
+    }
+
+    public void update(String postingGroup, String postingId, boolean required, String question, String choices, int answerIndex, int points, boolean active, int sortOrder) {
+        this.postingGroup = postingGroup;
+        this.postingId = postingId;
+        this.required = required;
+        this.question = question;
+        this.choices = choices;
+        this.answerIndex = answerIndex;
+        this.points = points;
+        this.active = active;
+        this.sortOrder = sortOrder;
+    }
 
     public List<String> choiceList() {
         return Arrays.asList(choices.split("\n"));

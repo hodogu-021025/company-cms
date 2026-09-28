@@ -56,7 +56,8 @@ export function Header() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const intranet = isIntranetPath(pathname);
-  const menus = intranet ? INTRANET_MENUS : NAV_MENUS;
+  // 역할이 붙은 상단 메뉴(예: 인트라넷의 채용)는 그 역할이 있는 사용자에게만 보인다
+  const menus = (intranet ? INTRANET_MENUS : NAV_MENUS).filter((menu) => !menu.roles || menu.roles.some((r) => user?.roles.includes(r)));
   // 역할이 붙은 하위 링크(예: 휴가 승인)는 그 역할이 있는 사용자에게만 보인다
   const visibleSubLinks = (menu: NavMenu) => menu.subLinks.filter((sub) => !sub.roles || sub.roles.some((r) => user?.roles.includes(r)));
   // 인트라넷 종료: 확인을 받은 뒤 회사 홈페이지로 돌아간다

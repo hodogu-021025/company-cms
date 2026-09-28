@@ -55,7 +55,7 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
     e.preventDefault();
     if (!file || !canSubmit) return;
     // 제출과 동시에 서버에서 30분 타이머가 시작되므로 한 번 확인한다
-    if (!window.confirm("제출하면 적성검사(객관식, 30분)가 바로 시작되고 멈추지 않습니다.\n한 번만 응시할 수 있습니다. 지금 제출할까요?")) return;
+    if (!window.confirm("제출하면 30분 간의 적성 검사가 진행됩니다. 해당 공고의 채용 기간 내에 한번만 가능합니다. 제출하시겠습니까?")) return;
     setSubmitting(true);
     setError(null);
     try {

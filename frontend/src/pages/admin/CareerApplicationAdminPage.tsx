@@ -4,6 +4,7 @@ import {
   APPLICATION_STATUS_COLOR,
   APPLICATION_STATUS_LABEL,
   TEST_FAIL_REASON_LABEL,
+  deleteApplication,
   isTestStage,
   fetchApplications,
   fetchTestReview,
@@ -88,6 +89,21 @@ export function CareerApplicationAdminPage() {
     }
   }
 
+  // 결과 메일까지 보낸 지원서를 지운다 (발송 완료 표시에 커서를 올리면 나오는 삭제). 이력서 파일도 함께 지워진다
+  async function remove(row: CareerApplication) {
+    if (!window.confirm(`${row.applicantName}님의 지원서와 이력서를 지울까요? 되돌릴 수 없습니다.`)) return;
+    setBusyId(row.id);
+    setError(null);
+    try {
+      await deleteApplication(row.id);
+      setRows((current) => current?.filter((r) => r.id !== row.id) ?? null);
+    } catch (err) {
+      setError(errorMessage(err, "지원서를 지우지 못했습니다."));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function download(row: CareerApplication) {
     setBusyId(row.id);
     setError(null);
@@ -145,7 +161,7 @@ export function CareerApplicationAdminPage() {
                 </thead>
                 <tbody>
                   {rows.map((row) => (
-                    <RowGroup key={row.id} row={row} busy={busyId === row.id} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} onDownload={() => void download(row)} onStatus={(s) => void changeStatus(row, s)} onNotify={() => void sendResultMail(row)} />
+                    <RowGroup key={row.id} row={row} busy={busyId === row.id} open={openId === row.id} onToggle={() => setOpenId(openId === row.id ? null : row.id)} onDownload={() => void download(row)} onStatus={(s) => void changeStatus(row, s)} onNotify={() => void sendResultMail(row)} onRemove={() => void remove(row)} />
                   ))}
                 </tbody>
               </table>
@@ -158,7 +174,7 @@ export function CareerApplicationAdminPage() {
 }
 
 // 한 지원서: 요약 줄과, 펼치면 보이는 하고 싶은 말
-function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }: { row: CareerApplication; busy: boolean; open: boolean; onToggle: () => void; onDownload: () => void; onStatus: (status: ApplicationStatus) => void; onNotify: () => void }) {
+function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify, onRemove }: { row: CareerApplication; busy: boolean; open: boolean; onToggle: () => void; onDownload: () => void; onStatus: (status: ApplicationStatus) => void; onNotify: () => void; onRemove: () => void }) {
   const resultDecided = row.status === "ACCEPTED" || row.status === "REJECTED";
   // 줄 어디를 눌러도 펼치고 접는다. 이력서 받기·상태 드롭다운·이름 버튼은 제 역할이 있으니 그 클릭은 빼놓는다
   function onRowClick(e: MouseEvent<HTMLTableRowElement>) {
@@ -201,9 +217,22 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify }:
         <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
           {/* 결과 메일 칸: 보냈으면 발송 날짜, 결과가 정해졌는데 안 보냈으면 보내기 버튼, 아직 결과 전이면 버튼 자리를 점선 빈 칸으로 */}
           {row.notifiedAt ? (
-            // 버튼·빈 칸과 같은 크기의 초록 칸. 날짜는 월.일만 넣고 전체 날짜는 툴팁으로
-            <span title={`${formatDate(row.notifiedAt)} 발송`} style={{ ...mailSlotStyle, border: "1px solid var(--color-success)", backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)", color: "var(--color-success)", fontSize: 12, fontWeight: 600 }}>
-              발송 완료 {formatDate(row.notifiedAt).slice(5)}
+            // 버튼·빈 칸과 같은 크기의 초록 칸. 날짜는 월.일만 넣고 전체 날짜는 툴팁으로.
+            // 커서를 올리면(키보드로 들어가도) 같은 자리에 빨간 "지원서 삭제"가 덮여 나온다 (index.css .mail-done-slot)
+            <span className="mail-done-slot" style={{ position: "relative", display: "inline-flex" }}>
+              <span title={`${formatDate(row.notifiedAt)} 발송`} style={{ ...mailSlotStyle, border: "1px solid var(--color-success)", backgroundColor: "color-mix(in srgb, var(--color-success) 10%, transparent)", color: "var(--color-success)", fontSize: 12, fontWeight: 600 }}>
+                발송 완료 {formatDate(row.notifiedAt).slice(5)}
+              </span>
+              <button
+                type="button"
+                className="mail-done-delete"
+                onClick={onRemove}
+                disabled={busy}
+                aria-label={`${row.applicantName} 지원서 삭제`}
+                style={{ ...mailSlotStyle, position: "absolute", inset: 0, width: "100%", border: "1px solid var(--color-danger)", backgroundColor: "var(--color-danger)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}
+              >
+                지원서 삭제
+              </button>
             </span>
           ) : resultDecided ? (
             // 휴가 승인의 "최종 승인" 버튼과 같은 모양. 글자는 합격·불합격 줄이 같은 크기가 되도록 고정한다 (어느 결과인지는 상태 칸에 있다)

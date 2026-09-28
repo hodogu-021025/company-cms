@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, fetchMyPendingLeaves, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
+import { fetchApplications, type CareerApplication } from "../../api/careers";
 import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNoticeRead, markNotificationRead, notificationKey, onNotificationsChanged, type AppNotification } from "../../api/notifications";
 import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -15,7 +16,14 @@ const REFRESH_MS = 30_000;
 const APPROVALS_PATH = "/intranet/attendance/approvals";
 const LEAVE_PATH = "/intranet/attendance/leave";
 
-type Row = { kind: "approval"; leave: LeaveRequest } | { kind: "notification"; notification: AppNotification } | { kind: "mine"; leave: LeaveRequest };
+type Row =
+  | { kind: "approval"; leave: LeaveRequest }
+  | { kind: "notification"; notification: AppNotification }
+  | { kind: "mine"; leave: LeaveRequest }
+  // 채용 관리가 필요한 지원서(검토 대기)를 한 줄로 묶는다. 팀장은 자기 부서 직군, 관리자는 전부
+  | { kind: "career"; applications: CareerApplication[] };
+
+const CAREERS_PATH = "/intranet/careers";
 
 const itemBase = {
   width: "100%",
@@ -45,6 +53,7 @@ export function NotificationCard() {
   const navigate = useNavigate();
   const canDecide = isManager(user) || isAdmin(user);
   const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
+  const [careerPending, setCareerPending] = useState<CareerApplication[]>([]);
   const [myPending, setMyPending] = useState<LeaveRequest[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
@@ -77,12 +86,15 @@ export function NotificationCard() {
       fetchNotifications(),
       // 승인 현황은 부가 정보라 못 읽어도 다른 알림은 보여준다
       fetchMyPendingLeaves().catch(() => [] as LeaveRequest[]),
+      // 검토를 기다리는 지원서(접수 상태). 팀장·관리자만 읽고, 못 읽어도 다른 알림은 보여준다
+      canDecide ? fetchApplications("RECEIVED").catch(() => [] as CareerApplication[]) : Promise.resolve<CareerApplication[]>([]),
     ])
-      .then(([approvalList, notificationList, myPendingList]) => {
+      .then(([approvalList, notificationList, myPendingList, careerList]) => {
         if (cancelled) return;
         setApprovals(approvalList);
         setNotifications(notificationList);
         setMyPending(myPendingList);
+        setCareerPending(careerList);
         setError(false);
       })
       .catch(() => !cancelled && setError(true));
@@ -119,11 +131,12 @@ export function NotificationCard() {
   const unread = (notifications ?? []).filter((n) => !dismissed.has(notificationKey(n)));
   const rows: Row[] = [
     ...approvals.map((leave) => ({ kind: "approval" as const, leave })),
+    ...(careerPending.length > 0 ? [{ kind: "career" as const, applications: careerPending }] : []),
     ...unread.map((notification) => ({ kind: "notification" as const, notification })),
     ...myPending.map((leave) => ({ kind: "mine" as const, leave })),
   ];
-  // 빨간 배지: 처리하거나 확인할 것(결정할 신청·안 읽은 알림)만 센다. 내 신청 진행 현황은 세지 않는다
-  const alertCount = approvals.length + unread.length;
+  // 빨간 배지: 처리하거나 확인할 것(결정할 신청·검토할 지원서·안 읽은 알림)만 센다. 내 신청 진행 현황은 세지 않는다
+  const alertCount = approvals.length + careerPending.length + unread.length;
   const shown = rows.slice(0, MAX_ITEMS);
   const hidden = rows.slice(MAX_ITEMS);
   const loading = notifications === null && !error;
@@ -171,6 +184,17 @@ export function NotificationCard() {
                   </span>
                   <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>
                     {LEAVE_TYPE_LABEL[row.leave.type]} {formatLeaveDays(row.leave.days)} · {formatLeaveRange(row.leave)}
+                  </span>
+                </Link>
+              </li>
+            ) : row.kind === "career" ? (
+              <li key="career-pending">
+                <Link to={CAREERS_PATH} className="today-card-item" style={{ ...itemBase, borderLeft: "3px solid var(--color-danger)" }} aria-label={`검토 대기 지원서 ${row.applications.length}건 보기`}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>채용 관리 필요</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text)" }}>검토 대기 지원서 {row.applications.length}건</span>
+                  <span style={{ fontSize: 11, color: "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {row.applications[0].applicantName} · {row.applications[0].postingTitle}
+                    {row.applications.length > 1 && ` 외 ${row.applications.length - 1}건`}
                   </span>
                 </Link>
               </li>

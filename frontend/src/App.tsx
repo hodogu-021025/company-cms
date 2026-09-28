@@ -2,6 +2,7 @@ import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
+import { RequireManager } from "./auth/RequireManager";
 import { RequireAuth } from "./auth/RequireAuth";
 import { RequireEmployee } from "./auth/RequireEmployee";
 import { HomePage } from "./pages/HomePage";
@@ -52,6 +53,7 @@ const AptitudeTestPage = lazyPage(() => import("./pages/AptitudeTestPage"), "Apt
 const CareerPostingPage = lazyPage(() => import("./pages/CareerPostingPage"), "CareerPostingPage");
 const CareerApplyPage = lazyPage(() => import("./pages/CareerApplyPage"), "CareerApplyPage");
 const CareerApplicationAdminPage = lazyPage(() => import("./pages/admin/CareerApplicationAdminPage"), "CareerApplicationAdminPage");
+const AptitudeQuestionAdminPage = lazyPage(() => import("./pages/admin/AptitudeQuestionAdminPage"), "AptitudeQuestionAdminPage");
 // props 를 받는 페이지라 lazyPage(프롭 없는 컴포넌트 전용) 대신 직접 감싼다
 const IntranetHomePage = lazyPage(() => import("./pages/intranet/IntranetHomePage"), "IntranetHomePage");
 const SchedulePage = lazyPage(() => import("./pages/intranet/SchedulePage"), "SchedulePage");
@@ -171,8 +173,9 @@ function App() {
               />
               {/* 인트라넷 안에서 연 관리 페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
               <Route path="/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
-              <Route path="/admin/careers" element={<RequireAdmin><CareerApplicationAdminPage /></RequireAdmin>} />
-              <Route path="/intranet/admin/careers" element={<RequireAdmin><CareerApplicationAdminPage /></RequireAdmin>} />
+              {/* 채용 관리·문제 관리: 인트라넷 "채용" 메뉴. 팀장은 자기 부서 직군, 관리자는 전부 (관리자 드롭다운에는 두지 않는다) */}
+              <Route path="/intranet/careers" element={<RequireManager><CareerApplicationAdminPage /></RequireManager>} />
+              <Route path="/intranet/careers/questions" element={<RequireManager><AptitudeQuestionAdminPage /></RequireManager>} />
               <Route path="/intranet/admin/users" element={<RequireAdmin><UserAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/inquiries" element={<RequireAdmin><InquiryAdminListPage /></RequireAdmin>} />

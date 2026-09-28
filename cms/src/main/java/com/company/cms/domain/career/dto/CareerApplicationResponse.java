@@ -44,7 +44,7 @@ public record CareerApplicationResponse(
                 a.getId(), a.getPostingGroup(), a.getPostingId(), a.getPostingTitle(), a.getPostingDeadline(),
                 a.getApplicantName(), a.getApplicantEmail(), a.getApplicantPhone(), a.getMessage(),
                 a.getOriginalFilename(), a.getFileSize(), a.getContentType(),
-                "/api/admin/careers/applications/" + a.getId() + "/download",
+                "/api/intranet/careers/applications/" + a.getId() + "/download",
                 a.getStatus(), a.getNotifiedAt(), a.getCreatedAt(),
                 attempt == null || !attempt.isFinished() ? null : TestResult.from(attempt));
     }

@@ -1,6 +1,7 @@
 package com.company.cms.domain.career.service;
 
 import com.company.cms.common.exception.TooManyRequestsException;
+import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.common.util.PhoneNumberFormatter;
@@ -19,6 +20,7 @@ import com.company.cms.domain.user.repository.UserRepository;
 import com.company.cms.domain.user.service.SendRateLimiter;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -125,12 +127,34 @@ public class CareerApplicationService {
         return repository.findMine(userId, email.strip().toLowerCase()).stream().map(MyApplicationResponse::from).toList();
     }
 
+    public static final String NOT_MANAGER_MESSAGE = "채용 관리는 팀장과 관리자만 볼 수 있습니다.";
+    public static final String OUT_OF_SCOPE_MESSAGE = "우리 팀 직군의 지원서만 다룰 수 있습니다.";
+
+    // 채용 관리 범위: 관리자는 전체, 팀장은 자기 부서가 맡은 직군(CareerGroupDepartments), 그 밖에는 접근 불가
+    @Transactional(readOnly = true)
+    public CareerScope scopeFor(AuthenticatedUser user) {
+        if (user == null) throw new AccessDeniedException(NOT_MANAGER_MESSAGE);
+        if (user.isAdmin()) return CareerScope.ALL;
+        if (!user.isManager()) throw new AccessDeniedException(NOT_MANAGER_MESSAGE);
+        String department = userRepository.findById(user.userId()).map(User::getDepartment).orElse(null);
+        return new CareerScope(CareerGroupDepartments.groupsForDepartment(department));
+    }
+
     // 상태를 고르지 않으면 적성검사를 통과한 지원서만 (검사 대기·불합격은 필터로 따로 본다). 응시 결과를 한 번에 붙인다
     @Transactional(readOnly = true)
-    public List<CareerApplicationResponse> list(ApplicationStatus status) {
-        List<CareerApplication> rows = status == null
-                ? repository.findAllByStatusNotInOrderByCreatedAtDesc(TEST_STAGE)
-                : repository.findAllByStatusOrderByCreatedAtDesc(status);
+    public List<CareerApplicationResponse> list(CareerScope scope, ApplicationStatus status) {
+        List<CareerApplication> rows;
+        if (scope.isAll()) {
+            rows = status == null
+                    ? repository.findAllByStatusNotInOrderByCreatedAtDesc(TEST_STAGE)
+                    : repository.findAllByStatusOrderByCreatedAtDesc(status);
+        } else if (scope.groups().isEmpty()) {
+            rows = List.of();
+        } else {
+            rows = status == null
+                    ? repository.findAllByPostingGroupInAndStatusNotInOrderByCreatedAtDesc(scope.groups(), TEST_STAGE)
+                    : repository.findAllByPostingGroupInAndStatusOrderByCreatedAtDesc(scope.groups(), status);
+        }
         Map<Long, AptitudeAttempt> attempts = rows.isEmpty() ? Map.of()
                 : attemptRepository.findAllByApplicationIdIn(rows.stream().map(CareerApplication::getId).toList()).stream()
                         .collect(Collectors.toMap(a -> a.getApplication().getId(), Function.identity()));
@@ -140,8 +164,8 @@ public class CareerApplicationService {
     // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보내고 보낸 시각을 남긴다
     // (같은 상태로 다시 부르며 notify 만 켜면 "나중에 메일 보내기"가 된다)
     @Transactional
-    public CareerApplicationResponse changeStatus(Long id, ApplicationStatus status, boolean notify) {
-        CareerApplication application = find(id);
+    public CareerApplicationResponse changeStatus(CareerScope scope, Long id, ApplicationStatus status, boolean notify) {
+        CareerApplication application = find(scope, id);
         // 적성검사 단계는 검사 결과로만 정해진다 (관리자가 넣거나 빼지 않는다)
         if (status.isTestStage() || application.getStatus().isTestStage()) {
             throw new IllegalArgumentException(TEST_STAGE_MESSAGE);
@@ -155,18 +179,36 @@ public class CareerApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public InquiryAttachmentDownload download(Long id) {
-        CareerApplication application = find(id);
+    public InquiryAttachmentDownload download(CareerScope scope, Long id) {
+        CareerApplication application = find(scope, id);
         return new InquiryAttachmentDownload(
                 fileStorageService.load(application.getStoredUrl()), application.getOriginalFilename(), application.getContentType());
     }
 
-    // 지원서와 이력서 파일을 함께 지운다 (테스트 정리와 관리자 삭제용)
+    // 지원서와 이력서 파일을 함께 지운다 (채용 관리의 삭제)
+    @Transactional
+    public void delete(CareerScope scope, Long id) {
+        delete(find(scope, id).getId());
+    }
+
+    // 범위 검사 없이 지운다 (테스트 정리용)
     @Transactional
     public void delete(Long id) {
         CareerApplication application = find(id);
         repository.delete(application);
         fileStorageService.delete(application.getStoredUrl());
+    }
+
+    // 답안 보기처럼 다른 서비스가 다루기 전에 범위를 확인한다
+    @Transactional(readOnly = true)
+    public void assertInScope(CareerScope scope, Long id) {
+        find(scope, id);
+    }
+
+    private CareerApplication find(CareerScope scope, Long id) {
+        CareerApplication application = find(id);
+        if (!scope.allows(application.getPostingGroup())) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
+        return application;
     }
 
     private CareerApplication find(Long id) {

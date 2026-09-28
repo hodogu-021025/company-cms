@@ -80,12 +80,17 @@ export function submitApplication(fields: ApplicationFields, file: File): Promis
 }
 
 export function fetchApplications(status: ApplicationStatus | null): Promise<CareerApplication[]> {
-  return apiJson<CareerApplication[]>(`/admin/careers/applications${status ? `?status=${status}` : ""}`);
+  return apiJson<CareerApplication[]>(`/intranet/careers/applications${status ? `?status=${status}` : ""}`);
 }
 
 // sendMail: 합격/불합격을 지원자에게 메일로 알린다 (같은 상태로 다시 부르며 켜면 "나중에 보내기")
 export function updateApplicationStatus(id: number, status: ApplicationStatus, sendMail = false): Promise<CareerApplication> {
-  return apiJson<CareerApplication>(`/admin/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, sendMail }) });
+  return apiJson<CareerApplication>(`/intranet/careers/applications/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, sendMail }) });
+}
+
+// 지원서와 이력서 파일을 함께 지운다 (결과 메일까지 보낸 지원서를 정리할 때)
+export function deleteApplication(id: number): Promise<void> {
+  return apiJson<void>(`/intranet/careers/applications/${id}`, { method: "DELETE" });
 }
 
 // 관리자가 보는 문항별 답안. answerIndex 가 null 이면 답하지 않은 문항
@@ -114,7 +119,7 @@ export interface TestReview {
 }
 
 export async function fetchTestReview(id: number): Promise<TestReview> {
-  return apiJson<TestReview>(`/admin/careers/applications/${id}/test`);
+  return apiJson<TestReview>(`/intranet/careers/applications/${id}/test`);
 }
 
 // 지원현황(내 지원서) 한 줄. 이력서 파일은 관리자만 받을 수 있어 이름만 온다
@@ -178,4 +183,66 @@ export function fetchTest(applicationId: number): Promise<AptitudeTest> {
 // answers: 문항 id → 고른 보기 번호(0부터)
 export function submitTest(applicationId: number, answers: Record<number, number>): Promise<AptitudeTest> {
   return apiJson<AptitudeTest>(`/careers/applications/${applicationId}/test/submit`, { method: "POST", body: JSON.stringify({ answers }) });
+}
+
+// ── 채용 관리 범위와 문제 관리(적성검사 문항) ─────────────────────────────────
+// 팀장은 자기 부서가 맡은 직군만(all=false), 관리자는 모든 직군과 공통 문항(all=true)
+export interface CareerScope {
+  all: boolean;
+  groups: string[];
+}
+
+export function fetchCareerScope(): Promise<CareerScope> {
+  return apiJson<CareerScope>("/intranet/careers/scope");
+}
+
+export interface AptitudeQuestion {
+  id: number;
+  // null 이면 모든 직군 공통
+  postingGroup: string | null;
+  // 세부 공고. null 이면 그 직군 공통(직군의 모든 공고에 출제)
+  postingId: string | null;
+  postingTitle: string | null;
+  required: boolean;
+  question: string;
+  choices: string[];
+  answerIndex: number;
+  points: number;
+  active: boolean;
+  sortOrder: number;
+  updatedAt: string;
+}
+
+export interface AptitudeQuestionInput {
+  postingGroup: string | null;
+  postingId: string | null;
+  required: boolean;
+  question: string;
+  choices: string[];
+  answerIndex: number;
+  points: number;
+  active: boolean;
+  sortOrder: number;
+}
+
+// group: null 이면 범위 안의 전부, "common" 은 공통 문항만(관리자), 그 밖에는 직군 slug.
+// posting: 직군을 골랐을 때의 세부. null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만
+export function fetchQuestions(group: string | null, posting: string | null = null): Promise<AptitudeQuestion[]> {
+  const params = new URLSearchParams();
+  if (group) params.set("group", group);
+  if (group && group !== "common" && posting) params.set("posting", posting);
+  const query = params.toString();
+  return apiJson<AptitudeQuestion[]>(`/intranet/careers/questions${query ? `?${query}` : ""}`);
+}
+
+export function createQuestion(input: AptitudeQuestionInput): Promise<AptitudeQuestion> {
+  return apiJson<AptitudeQuestion>("/intranet/careers/questions", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function updateQuestion(id: number, input: AptitudeQuestionInput): Promise<AptitudeQuestion> {
+  return apiJson<AptitudeQuestion>(`/intranet/careers/questions/${id}`, { method: "PUT", body: JSON.stringify(input) });
+}
+
+export function deleteQuestion(id: number): Promise<void> {
+  return apiJson<void>(`/intranet/careers/questions/${id}`, { method: "DELETE" });
 }

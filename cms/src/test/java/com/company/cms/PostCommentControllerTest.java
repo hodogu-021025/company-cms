@@ -28,7 +28,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -112,7 +114,7 @@ class PostCommentControllerTest {
         mockMvc.perform(get(path).header("Authorization", "Bearer " + secondToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)].anonymousLabel".formatted(c1)).value("익명1"))
-                .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(c1)).isEmpty())
+                .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(c1)).value(contains(nullValue())))
                 .andExpect(jsonPath("$[?(@.id == %d)].anonymousLabel".formatted(c2)).value("글쓴이"))
                 .andExpect(jsonPath("$[?(@.id == %d)].anonymousLabel".formatted(c3)).value("익명2"))
                 .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(c3)).value(second.getFullName()))
@@ -159,7 +161,7 @@ class PostCommentControllerTest {
                 .andExpect(jsonPath("$[?(@.id == %d)].parentId".formatted(replyToReply)).value((int) top))
                 // 일반 글은 실명, 익명 표시 없음
                 .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(top)).value(first.getFullName()))
-                .andExpect(jsonPath("$[?(@.id == %d)].anonymousLabel".formatted(top)).isEmpty());
+                .andExpect(jsonPath("$[?(@.id == %d)].anonymousLabel".formatted(top)).value(contains(nullValue())));
 
         // 빈 댓글은 받지 않는다
         mockMvc.perform(post(path).header("Authorization", "Bearer " + firstToken).contentType(MediaType.APPLICATION_JSON)
@@ -191,7 +193,7 @@ class PostCommentControllerTest {
         mockMvc.perform(get(path).header("Authorization", "Bearer " + writerToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].deleted".formatted(top)).value(true))
                 .andExpect(jsonPath("$[?(@.id == %d)].content".formatted(top)).value("삭제된 댓글입니다"))
-                .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(top)).isEmpty());
+                .andExpect(jsonPath("$[?(@.id == %d)].authorName".formatted(top)).value(contains(nullValue())));
         // 지운 댓글에는 답글을 달 수 없다
         mockMvc.perform(post(path).header("Authorization", "Bearer " + secondToken).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\": \"늦은 답글\", \"parentId\": %d}".formatted(top)))

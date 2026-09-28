@@ -6,10 +6,10 @@ import type { CareerApplication } from "../../api/careers";
 
 vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
-const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn(), fetchTestReview: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn(), fetchTestReview: vi.fn(), deleteApplication: vi.fn() }));
 vi.mock("../../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/careers")>();
-  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus, fetchTestReview: api.fetchTestReview };
+  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus, fetchTestReview: api.fetchTestReview, deleteApplication: api.deleteApplication };
 });
 const client = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../api/client", async (importOriginal) => {
@@ -32,7 +32,7 @@ const row: CareerApplication = {
   originalFilename: "이력서.pdf",
   fileSize: 2048,
   contentType: "application/pdf",
-  downloadUrl: "/api/admin/careers/applications/7/download",
+  downloadUrl: "/api/intranet/careers/applications/7/download",
   status: "RECEIVED",
   notifiedAt: null,
   createdAt: "2026-09-22T10:30:00",
@@ -67,7 +67,7 @@ describe("CareerApplicationAdminPage", () => {
     // 첨부 표시는 이모티콘이 아니라 클립 그림
     expect(screen.queryByText(/📎/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "이력서 받기: 이력서.pdf" }));
-    expect(client.downloadFile).toHaveBeenCalledWith("/api/admin/careers/applications/7/download", "이력서.pdf");
+    expect(client.downloadFile).toHaveBeenCalledWith("/api/intranet/careers/applications/7/download", "이력서.pdf");
 
     // 줄(카드) 어디를 눌러도 펼쳐지고, 다시 누르면 접힌다. 이름 버튼으로도 된다
     await userEvent.click(within(table).getByText("백엔드 개발자 (Spring Boot)"));
@@ -103,6 +103,15 @@ describe("CareerApplicationAdminPage", () => {
     expect(api.updateApplicationStatus).toHaveBeenLastCalledWith(7, "ACCEPTED", true);
     await waitFor(() => expect(screen.getByText("발송 완료 09.23")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: /메일 보내기/ })).not.toBeInTheDocument();
+
+    // 발송 완료 위에 커서를 올리면 같은 자리에 지원서 삭제가 나오고, 확인하면 지운다
+    api.deleteApplication.mockResolvedValue(undefined);
+    confirmSpy.mockReturnValue(true);
+    await userEvent.hover(screen.getByText("발송 완료 09.23"));
+    await userEvent.click(screen.getByRole("button", { name: "홍지원 지원서 삭제" }));
+    expect(confirmSpy).toHaveBeenLastCalledWith(expect.stringContaining("홍지원님의 지원서와 이력서를 지울까요"));
+    await waitFor(() => expect(api.deleteApplication).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(screen.queryByText("발송 완료 09.23")).toBeNull());
     confirmSpy.mockRestore();
   });
 

@@ -80,7 +80,8 @@ describe("WorkStatusCard", () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.getByText("4시간 근무 중")).toBeInTheDocument();
-    expect(screen.getByText("09:00 출근 · 18:00 퇴근 예정")).toBeInTheDocument();
+    expect(screen.getByText("09:00 출근")).toBeInTheDocument();
+    expect(screen.queryByText(/퇴근 예정/)).toBeNull();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000);

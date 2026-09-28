@@ -116,7 +116,8 @@ function WorkStatus({ today }: { today: TodayAttendance }) {
       // 자정을 넘겨 일하는 중: 어제 기록이 아직 열려 있다
       detail = `${Number(record.workDate.slice(5, 7))}월 ${Number(record.workDate.slice(8, 10))}일 ${clockIn} 출근, 아직 퇴근 전`;
     } else {
-      detail = today.workday ? `${clockIn} 출근 · ${today.workEnd} 퇴근 예정` : `${clockIn} 출근`;
+      // 퇴근 예정 시각은 적지 않고 출근 시각만
+      detail = `${clockIn} 출근`;
     }
   } else if (record.overtimeOnly) {
     color = DONE_COLOR;

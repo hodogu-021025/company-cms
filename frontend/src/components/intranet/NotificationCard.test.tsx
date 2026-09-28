@@ -20,6 +20,11 @@ vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
   return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals, fetchMyPendingLeaves: api.fetchMyPendingLeaves };
 });
+const careersApi = vi.hoisted(() => ({ fetchApplications: vi.fn(() => Promise.resolve([] as unknown[])) }));
+vi.mock("../../api/careers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/careers")>();
+  return { ...actual, fetchApplications: careersApi.fetchApplications };
+});
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
   return { ...actual, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead, markNoticeRead: api.markNoticeRead };
@@ -116,6 +121,31 @@ describe("NotificationCard", () => {
     const items = screen.getAllByRole("listitem");
     expect(items[0]).toContainElement(approval);
     expect(items[1]).toHaveTextContent("휴가 최종 승인");
+  });
+
+  it("팀장·관리자에게 검토를 기다리는 지원서가 있으면 채용 관리 알림이 뜨고 배지에 센다. 직원은 읽지 않는다", async () => {
+    auth.user = { userId: 1, username: "lead", roles: ["ROLE_EMPLOYEE", "ROLE_MANAGER"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.fetchNotifications.mockResolvedValue([]);
+    careersApi.fetchApplications.mockResolvedValue([
+      { id: 11, applicantName: "홍지원", postingTitle: "백엔드 개발자 (Spring Boot)", status: "RECEIVED" },
+      { id: 12, applicantName: "김지원", postingTitle: "프론트엔드 개발자 (React)", status: "RECEIVED" },
+    ] as unknown[]);
+    renderCard();
+    const row = await screen.findByRole("link", { name: "검토 대기 지원서 2건 보기" });
+    expect(careersApi.fetchApplications).toHaveBeenCalledWith("RECEIVED");
+    expect(row).toHaveAttribute("href", "/intranet/careers");
+    expect(row).toHaveTextContent("채용 관리 필요");
+    expect(row).toHaveTextContent("홍지원 · 백엔드 개발자 (Spring Boot) 외 1건");
+    expect(screen.getByLabelText("2건")).toBeInTheDocument();
+  });
+
+  it("직원에게는 채용 알림을 읽지 않는다", async () => {
+    auth.user = { userId: 2, username: "staff", roles: ["ROLE_EMPLOYEE"] };
+    api.fetchNotifications.mockResolvedValue([]);
+    renderCard();
+    await screen.findByText("현재 알림이 없습니다.");
+    expect(careersApi.fetchApplications).not.toHaveBeenCalled();
   });
 
   it("다섯 건이 넘으면 나머지는 '외 N건 더 보기'로 묶는다", async () => {

@@ -21,6 +21,8 @@ export interface NavMenu {
   panelImage: string;
   panelAlt: string;
   subLinks: NavSubLink[];
+  // 있으면 이 역할 중 하나를 가진 사용자에게만 메뉴 전체가 보인다 (예: 인트라넷의 채용은 팀장·관리자)
+  roles?: string[];
 }
 
 export const NAV_MENUS: NavMenu[] = [
@@ -102,6 +104,20 @@ export const INTRANET_MENUS: NavMenu[] = [
     ],
   },
   { key: "in-approval", label: "결재", to: "/intranet/approval", panelTitle: "결재", panelImage: inquiriesLogo, panelAlt: "전자 결재", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
+  // 채용: 팀장은 자기 부서 직군의 지원서·적성검사 문항을, 관리자는 전부 다룬다
+  {
+    key: "in-careers",
+    label: "채용",
+    to: "/intranet/careers",
+    panelTitle: "채용",
+    panelImage: careersLogo,
+    panelAlt: "채용 관리",
+    roles: ["ROLE_MANAGER", "ROLE_ADMIN"],
+    subLinks: [
+      { label: "채용 관리", to: "/intranet/careers" },
+      { label: "문제 관리", to: "/intranet/careers/questions" },
+    ],
+  },
 ];
 
 // 인트라넷 화면인지(헤더·푸터가 모드를 바꾸는 기준). 사내 게시판(/board)은 인트라넷의 일부다.
@@ -116,7 +132,6 @@ export const ADMIN_MENUS: NavSubLink[] = [
   { label: "부서 관리", to: "/admin/departments" },
   { label: "문의 관리", to: "/admin/inquiries" },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
-  { label: "채용 관리", to: "/admin/careers" },
 ];
 
 export function adminPath(to: string, intranet: boolean): string {

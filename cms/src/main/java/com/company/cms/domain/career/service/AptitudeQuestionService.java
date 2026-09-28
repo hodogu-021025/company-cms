@@ -1,0 +1,109 @@
+package com.company.cms.domain.career.service;
+
+import com.company.cms.domain.career.dto.AptitudeQuestionRequest;
+import com.company.cms.domain.career.dto.AptitudeQuestionResponse;
+import com.company.cms.domain.career.entity.AptitudeQuestion;
+import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
+import jakarta.persistence.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+// 검사 관리: 적성검사 문항의 등록·수정·삭제. 관리자는 모든 직군과 공통 문항, 팀장은 자기 부서 직군의 문항만 다룬다
+@Service
+@RequiredArgsConstructor
+public class AptitudeQuestionService {
+
+    public static final String OUT_OF_SCOPE_MESSAGE = "우리 팀 직군의 문항만 다룰 수 있습니다.";
+
+    private final AptitudeQuestionRepository repository;
+    private final CareerPostingCatalog catalog;
+
+    // group 이 null 이면 범위 안의 전부 (관리자는 공통 문항까지). "common" 은 모든 직군 공통 문항만.
+    // posting 은 직군을 골랐을 때의 세부: null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만
+    @Transactional(readOnly = true)
+    public List<AptitudeQuestionResponse> list(CareerScope scope, String group, String posting) {
+        List<AptitudeQuestion> rows;
+        if ("common".equals(group)) {
+            if (!scope.isAll()) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
+            rows = repository.findAllByPostingGroupIsNullOrderBySortOrderAscIdAsc();
+        } else if (group != null) {
+            if (!scope.allows(group)) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
+            if (posting == null) rows = repository.findAllByPostingGroupOrderBySortOrderAscIdAsc(group);
+            else if ("common".equals(posting)) rows = repository.findAllByPostingGroupAndPostingIdIsNullOrderBySortOrderAscIdAsc(group);
+            else rows = repository.findAllByPostingGroupAndPostingIdOrderBySortOrderAscIdAsc(group, posting);
+        } else if (scope.isAll()) {
+            rows = repository.findAllByOrderBySortOrderAscIdAsc();
+        } else {
+            rows = repository.findAllByPostingGroupInOrderBySortOrderAscIdAsc(scope.groups());
+        }
+        return rows.stream().map(this::toResponse).toList();
+    }
+
+    private AptitudeQuestionResponse toResponse(AptitudeQuestion q) {
+        String title = q.getPostingId() == null ? null
+                : catalog.find(q.getPostingGroup(), q.getPostingId()).map(CareerPostingCatalog.Posting::title).orElse(q.getPostingId());
+        return AptitudeQuestionResponse.from(q, title);
+    }
+
+    @Transactional
+    public AptitudeQuestionResponse create(CareerScope scope, AptitudeQuestionRequest request) {
+        validate(scope, request);
+        AptitudeQuestion saved = repository.save(new AptitudeQuestion(
+                request.postingGroup(), request.postingId(), request.required(), request.question().strip(), joinChoices(request.choices()),
+                request.answerIndex(), pointsOf(request), request.active() == null || request.active(),
+                request.sortOrder() == null ? 0 : request.sortOrder()));
+        return toResponse(saved);
+    }
+
+    @Transactional
+    public AptitudeQuestionResponse update(CareerScope scope, Long id, AptitudeQuestionRequest request) {
+        AptitudeQuestion question = find(scope, id);
+        validate(scope, request);
+        question.update(request.postingGroup(), request.postingId(), request.required(), request.question().strip(), joinChoices(request.choices()),
+                request.answerIndex(), pointsOf(request), request.active() == null || request.active(),
+                request.sortOrder() == null ? question.getSortOrder() : request.sortOrder());
+        return toResponse(question);
+    }
+
+    // 지난 응시 기록은 문항 id 만 갖고 있어, 지운 문항은 답안 보기에서 빠진다 (채점 결과는 이미 저장돼 있어 그대로)
+    @Transactional
+    public void delete(CareerScope scope, Long id) {
+        repository.delete(find(scope, id));
+    }
+
+    private AptitudeQuestion find(CareerScope scope, Long id) {
+        AptitudeQuestion question = repository.findById(id).orElseThrow(() -> new EntityNotFoundException("문항을 찾을 수 없습니다."));
+        if (!scope.allows(question.getPostingGroup())) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
+        return question;
+    }
+
+    private void validate(CareerScope scope, AptitudeQuestionRequest request) {
+        if (request.postingGroup() != null && !CareerGroupDepartments.allGroups().contains(request.postingGroup())) {
+            throw new IllegalArgumentException("직군이 올바르지 않습니다.");
+        }
+        if (!scope.allows(request.postingGroup())) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
+        // 공고는 직군을 골랐을 때만, 그 직군의 실제 공고여야 한다
+        if (request.postingId() != null) {
+            if (request.postingGroup() == null) throw new IllegalArgumentException("모든 직군 공통 문항에는 공고를 붙일 수 없습니다.");
+            if (catalog.find(request.postingGroup(), request.postingId()).isEmpty()) throw new IllegalArgumentException("그 직군에 없는 공고입니다.");
+        }
+        List<String> choices = request.choices().stream().map(String::strip).toList();
+        if (choices.stream().anyMatch(String::isEmpty)) throw new IllegalArgumentException("빈 보기가 있습니다.");
+        if (choices.stream().anyMatch(c -> c.contains("\n"))) throw new IllegalArgumentException("보기에는 줄바꿈을 넣을 수 없습니다.");
+        if (request.answerIndex() >= choices.size()) throw new IllegalArgumentException("정답은 보기 중 하나여야 합니다.");
+    }
+
+    private static String joinChoices(List<String> choices) {
+        return String.join("\n", choices.stream().map(String::strip).toList());
+    }
+
+    // 필수 문항은 점수가 없다(틀리면 불합격). 가산점 문항은 적지 않으면 1점
+    private static int pointsOf(AptitudeQuestionRequest request) {
+        if (request.required()) return 0;
+        return request.points() == null ? 1 : request.points();
+    }
+}

@@ -1540,3 +1540,80 @@ body {
 .post-category-link:hover {
   text-decoration: underline !important;
 }
+
+/* 문제 관리 폼의 보기 추가(+) 버튼: 커서를 올리면 살짝 커지며 90도 돌고 파랗게 물들고, 누르면 눌리는 느낌. 새 줄은 위에서 스르륵 나타난다 */
+.choice-add-button {
+  transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.choice-add-button:hover,
+.choice-add-button:focus-visible {
+  transform: rotate(90deg) scale(1.1);
+  border-color: var(--color-primary);
+  background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+}
+.choice-add-button:active {
+  transform: rotate(90deg) scale(0.92);
+}
+.choice-row {
+  animation: choice-row-in 0.18s ease-out;
+}
+@keyframes choice-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .choice-add-button,
+  .choice-add-button:hover,
+  .choice-add-button:active {
+    transition: none;
+    transform: none;
+  }
+  .choice-row {
+    animation: none;
+  }
+}
+
+/* 문제 관리의 문항 추가·수정 폼: 보기 줄과 같은 움직임으로 열릴 때 위에서 내려오고, 닫힐 때 위로 올라가며 사라진다 */
+.question-form-enter {
+  animation: choice-row-in 0.2s ease-out;
+}
+.question-form-leave {
+  animation: question-form-out 0.2s ease-in forwards;
+  pointer-events: none;
+}
+@keyframes question-form-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .question-form-enter {
+    animation: none;
+  }
+  .question-form-leave {
+    animation-duration: 0.01s;
+  }
+}
+
+/* 채용 관리의 발송 완료 칸: 커서를 올리거나 키보드로 들어가면 같은 자리에 지원서 삭제 버튼이 덮여 나온다 */
+.mail-done-slot .mail-done-delete {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+.mail-done-slot:hover .mail-done-delete,
+.mail-done-slot:focus-within .mail-done-delete {
+  opacity: 1;
+  pointer-events: auto;
+}

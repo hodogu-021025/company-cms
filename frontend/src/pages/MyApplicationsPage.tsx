@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { APPLICATION_STATUS_COLOR, APPLICATION_STATUS_LABEL, fetchMyApplications, type MyApplication } from "../api/careers";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
+import { SelectMenu } from "../components/SelectMenu";
 import { formatDate } from "../lib/format";
 import { linkCardStyle } from "../styles/shared";
 
@@ -12,6 +13,8 @@ export function MyApplicationsPage() {
   const { loading: authLoading, user } = useAuth();
   const [applications, setApplications] = useState<MyApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortKey>("newest");
+  const sorted = useMemo(() => (applications === null ? [] : sortApplications(applications, sort)), [applications, sort]);
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -28,10 +31,13 @@ export function MyApplicationsPage() {
     <div>
       <Header />
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px", minHeight: "calc(100vh - 73px)" }}>
-        <h1 style={{ margin: "0 0 8px", color: "var(--color-text)" }}>지원현황</h1>
-        <p style={{ margin: "0 0 24px", fontSize: 14, color: "var(--color-text-muted)" }}>
-          로그인한 계정으로 접수한 채용 지원서와 진행 상태입니다. 결과는 이메일로도 안내드립니다.
-        </p>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 24, flexWrap: "wrap" }}>
+          <h1 style={{ margin: 0, color: "var(--color-text)" }}>지원현황</h1>
+          {/* 정렬: 최신순이 기본. 목록이 있을 때만 보인다 */}
+          {applications !== null && applications.length > 0 && (
+            <SelectMenu ariaLabel="정렬" value={sort} onChange={setSort} minWidth={130} options={SORT_OPTIONS} />
+          )}
+        </div>
 
         {!authLoading && !user && (
           <div style={emptyBoxStyle}>
@@ -58,7 +64,7 @@ export function MyApplicationsPage() {
 
             {applications !== null && applications.length > 0 && (
               <ul aria-label="내 지원서" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-                {applications.map((application) => (
+                {sorted.map((application) => (
                   <li key={application.id}>
                     {/* 적성검사 전이면 검사 화면으로, 그 밖에는 공고 상세로 이어진다 (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
                     <Link
@@ -102,3 +108,27 @@ const emptyBoxStyle = {
 } as const;
 
 const linkStyle = { color: "var(--color-primary)", fontWeight: 600, textDecoration: "none" } as const;
+
+// 정렬 기준. 상태순은 진행 순서(검사 중 → 접수 → 합격 → 불합격 → 검사 불합격)
+type SortKey = "newest" | "oldest" | "status";
+
+const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+  { value: "newest", label: "최신순" },
+  { value: "oldest", label: "오래된순" },
+  { value: "status", label: "상태순" },
+];
+
+const STATUS_ORDER: Record<MyApplication["status"], number> = { TEST_IN_PROGRESS: 0, RECEIVED: 1, ACCEPTED: 2, REJECTED: 3, TEST_FAILED: 4 };
+
+function sortApplications(list: MyApplication[], sort: SortKey): MyApplication[] {
+  const byNewest = (a: MyApplication, b: MyApplication) => b.createdAt.localeCompare(a.createdAt);
+  const copy = [...list];
+  switch (sort) {
+    case "oldest":
+      return copy.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    case "status":
+      return copy.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || byNewest(a, b));
+    default:
+      return copy.sort(byNewest);
+  }
+}

@@ -17,6 +17,11 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
     // 관리자 기본 목록: 적성검사 단계(대기·불합격)를 뺀 지원서
     List<CareerApplication> findAllByStatusNotInOrderByCreatedAtDesc(java.util.Collection<ApplicationStatus> excluded);
 
+    // 팀장용: 자기 부서가 맡은 직군의 지원서만
+    List<CareerApplication> findAllByPostingGroupInAndStatusNotInOrderByCreatedAtDesc(java.util.Collection<String> groups, java.util.Collection<ApplicationStatus> excluded);
+
+    List<CareerApplication> findAllByPostingGroupInAndStatusOrderByCreatedAtDesc(java.util.Collection<String> groups, ApplicationStatus status);
+
     // 같은 공고·같은 채용 기간(게시일)에 이미 낸 지원서가 있는지 (재지원은 다음 채용 기간에)
     boolean existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(Long userId, String postingGroup, String postingId, java.time.LocalDate postedOn);
 

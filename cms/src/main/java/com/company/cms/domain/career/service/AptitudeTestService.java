@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,13 +80,15 @@ public class AptitudeTestService {
         begin(application, LocalDateTime.now(clock));
     }
 
-    // 응시 시작: 문항을 섞어 출제하고 만료 시각을 정한다 (30분, 공고 마감이 더 이르면 그때까지)
+    // 응시 시작: 문항을 섞어 출제하되 필수 문항을 앞에, 가산점 문항을 뒤에 둔다. 만료 시각은 30분 뒤 (공고 마감이 더 이르면 그때까지)
     private AptitudeAttempt begin(CareerApplication application, LocalDateTime now) {
-        List<AptitudeQuestion> questions = new ArrayList<>(questionRepository.findActiveForGroup(application.getPostingGroup()));
+        List<AptitudeQuestion> questions = new ArrayList<>(questionRepository.findActiveForPosting(application.getPostingGroup(), application.getPostingId()));
         if (questions.isEmpty()) {
             throw new IllegalArgumentException("출제할 적성검사 문항이 없습니다. 채용 담당자에게 문의해주세요.");
         }
         Collections.shuffle(questions);
+        // 섞은 순서는 무리 안에서만 유지하고(안정 정렬), 필수를 위로 올린다
+        questions.sort(Comparator.comparing(AptitudeQuestion::isRequired).reversed());
         LocalDateTime expiresAt = now.plusMinutes(TIME_LIMIT_MINUTES);
         LocalDateTime deadlineEnd = deadlineEnd(application);
         if (deadlineEnd != null && deadlineEnd.isBefore(expiresAt)) {
@@ -195,7 +198,7 @@ public class AptitudeTestService {
 
     // 응시 기록 없이 끝난 지원서: 기한 내 미응시로 불합격했거나, 적성검사 도입 전에 접수된 옛 지원서(검사 없이 통과한 것으로 본다)
     private AptitudeTestView notTaken(CareerApplication application, LocalDateTime now) {
-        List<AptitudeQuestion> questions = questionRepository.findActiveForGroup(application.getPostingGroup());
+        List<AptitudeQuestion> questions = questionRepository.findActiveForPosting(application.getPostingGroup(), application.getPostingId());
         int required = (int) questions.stream().filter(AptitudeQuestion::isRequired).count();
         boolean failed = application.getStatus() == ApplicationStatus.TEST_FAILED;
         return new AptitudeTestView(failed ? "FAILED" : "PASSED", application.getPostingTitle(), application.getPostingDeadline(), TIME_LIMIT_MINUTES,

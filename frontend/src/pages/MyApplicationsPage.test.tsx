@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -54,6 +55,30 @@ describe("MyApplicationsPage", () => {
     expect(within(items[0]).getByRole("link")).toHaveAttribute("href", "/careers/develop/backend-engineer");
     expect(within(items[0]).getByText(/이력서: 이력서\.pdf/)).toBeInTheDocument();
     expect(within(items[1]).getByText("불합격")).toBeInTheDocument();
+  });
+
+  it("우측 상단 정렬 드롭다운으로 오래된순·상태순으로 바꿀 수 있다", async () => {
+    auth.user = { userId: 7 };
+    api.fetchMyApplications.mockResolvedValue([
+      { id: 2, postingGroup: "develop", postingId: "backend-engineer", postingTitle: "백엔드 개발자 (Spring Boot)", postingDeadline: null, originalFilename: "a.pdf", status: "RECEIVED", createdAt: "2026-09-20T10:00:00" },
+      { id: 3, postingGroup: "business", postingId: "partnership-marketing", postingTitle: "제휴·마케팅 담당자", postingDeadline: null, originalFilename: "b.pdf", status: "TEST_IN_PROGRESS", createdAt: "2026-09-24T09:00:00" },
+      { id: 1, postingGroup: "operate", postingId: "cs-manager", postingTitle: "고객지원 매니저", postingDeadline: null, originalFilename: "c.pdf", status: "REJECTED", createdAt: "2026-09-10T09:00:00" },
+    ]);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "내 지원서" });
+    const titles = () => within(list).getAllByRole("listitem").map((li) => within(li).getByRole("link").querySelector("strong")?.textContent);
+    // 기본은 최신순
+    expect(titles()).toEqual(["제휴·마케팅 담당자", "백엔드 개발자 (Spring Boot)", "고객지원 매니저"]);
+    const sortMenu = screen.getByRole("combobox", { name: "정렬" });
+    await userEvent.click(sortMenu);
+    await userEvent.click(screen.getByRole("option", { name: "오래된순" }));
+    expect(titles()).toEqual(["고객지원 매니저", "백엔드 개발자 (Spring Boot)", "제휴·마케팅 담당자"]);
+    await userEvent.click(sortMenu);
+    await userEvent.click(screen.getByRole("option", { name: "상태순" }));
+    expect(titles()).toEqual(["제휴·마케팅 담당자", "백엔드 개발자 (Spring Boot)", "고객지원 매니저"]);
+    await userEvent.click(sortMenu);
+    expect(screen.queryByRole("option", { name: "공고명순" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
   });
 
   it("지원서가 없으면 채용공고로 안내한다", async () => {
