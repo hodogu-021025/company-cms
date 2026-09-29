@@ -1,5 +1,6 @@
 package com.company.cms.domain.career.controller;
 
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.career.dto.AptitudeQuestionRequest;
 import com.company.cms.domain.career.dto.AptitudeQuestionResponse;
@@ -39,10 +40,12 @@ public class AptitudeQuestionAdminController {
         return ResponseEntity.ok(CareerScopeResponse.from(applicationService.scopeFor(user)));
     }
 
+    // 한 페이지씩 (page 는 0부터, 기본 10개, 최대 50개)
     @GetMapping("/questions")
-    public ResponseEntity<List<AptitudeQuestionResponse>> list(@RequestParam(required = false) String group, @RequestParam(required = false) String posting,
-                                                                @AuthenticationPrincipal AuthenticatedUser user) {
-        return ResponseEntity.ok(questionService.list(applicationService.scopeFor(user), group, posting));
+    public ResponseEntity<PageResponse<AptitudeQuestionResponse>> list(@RequestParam(required = false) String group, @RequestParam(required = false) String posting,
+                                                                        @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
+                                                                        @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(questionService.list(applicationService.scopeFor(user), group, posting, page, Math.min(Math.max(size, 1), 50)));
     }
 
     @PostMapping("/questions")

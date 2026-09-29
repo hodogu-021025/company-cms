@@ -1,0 +1,57 @@
+-- 공휴일을 DB 로 옮긴다. 지금까지는 코드(Holidays.java)에 2026~2027년 표로만 있어 해가 바뀔 때마다 배포가 필요했다.
+-- 이제 관리자가 "공휴일 관리"에서 더하고 빼거나, 공공데이터포털 특일정보 API 로 해마다 가져온다 (source = API).
+-- 서버는 켜질 때와 바뀔 때 이 표를 읽어 근무일·휴가 일수 계산과 달력 표시에 쓴다
+CREATE TABLE holidays (
+    holiday_date DATE        NOT NULL,
+    name         VARCHAR(50) NOT NULL,
+    source       VARCHAR(10) NOT NULL DEFAULT 'MANUAL' COMMENT 'MANUAL: 관리자 입력 / API: 공공데이터포털에서 가져옴',
+    created_at   DATETIME(6) NOT NULL,
+    updated_at   DATETIME(6) NOT NULL,
+    PRIMARY KEY (holiday_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- 지금까지 코드에 있던 2026~2027년 공휴일
+INSERT INTO holidays (holiday_date, name, source, created_at, updated_at) VALUES
+('2026-01-01', '신정', 'MANUAL', NOW(6), NOW(6)),
+('2026-02-16', '설날 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2026-02-17', '설날', 'MANUAL', NOW(6), NOW(6)),
+('2026-02-18', '설날 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2026-03-01', '삼일절', 'MANUAL', NOW(6), NOW(6)),
+('2026-03-02', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2026-05-05', '어린이날', 'MANUAL', NOW(6), NOW(6)),
+('2026-05-24', '부처님오신날', 'MANUAL', NOW(6), NOW(6)),
+('2026-05-25', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2026-06-03', '지방선거일', 'MANUAL', NOW(6), NOW(6)),
+('2026-06-06', '현충일', 'MANUAL', NOW(6), NOW(6)),
+('2026-07-17', '제헌절', 'MANUAL', NOW(6), NOW(6)),
+('2026-08-15', '광복절', 'MANUAL', NOW(6), NOW(6)),
+('2026-08-17', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2026-09-24', '추석 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2026-09-25', '추석', 'MANUAL', NOW(6), NOW(6)),
+('2026-09-26', '추석 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2026-10-03', '개천절', 'MANUAL', NOW(6), NOW(6)),
+('2026-10-05', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2026-10-09', '한글날', 'MANUAL', NOW(6), NOW(6)),
+('2026-12-25', '성탄절', 'MANUAL', NOW(6), NOW(6)),
+('2027-01-01', '신정', 'MANUAL', NOW(6), NOW(6)),
+('2027-02-06', '설날 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2027-02-07', '설날', 'MANUAL', NOW(6), NOW(6)),
+('2027-02-08', '설날 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2027-02-09', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2027-03-01', '삼일절', 'MANUAL', NOW(6), NOW(6)),
+('2027-05-05', '어린이날', 'MANUAL', NOW(6), NOW(6)),
+('2027-05-13', '부처님오신날', 'MANUAL', NOW(6), NOW(6)),
+('2027-06-06', '현충일', 'MANUAL', NOW(6), NOW(6)),
+('2027-06-07', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2027-07-17', '제헌절', 'MANUAL', NOW(6), NOW(6)),
+('2027-08-15', '광복절', 'MANUAL', NOW(6), NOW(6)),
+('2027-08-16', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2027-09-14', '추석 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2027-09-15', '추석', 'MANUAL', NOW(6), NOW(6)),
+('2027-09-16', '추석 연휴', 'MANUAL', NOW(6), NOW(6)),
+('2027-10-03', '개천절', 'MANUAL', NOW(6), NOW(6)),
+('2027-10-04', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2027-10-09', '한글날', 'MANUAL', NOW(6), NOW(6)),
+('2027-10-11', '대체공휴일', 'MANUAL', NOW(6), NOW(6)),
+('2027-12-25', '성탄절', 'MANUAL', NOW(6), NOW(6)),
+('2027-12-27', '대체공휴일', 'MANUAL', NOW(6), NOW(6));

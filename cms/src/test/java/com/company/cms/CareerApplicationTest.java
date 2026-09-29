@@ -133,20 +133,20 @@ class CareerApplicationTest {
                 .andExpect(status().isForbidden());
         String adminToken = login(admin.getUsername());
         mockMvc.perform(get("/api/intranet/careers/applications").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "TEST_IN_PROGRESS").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("TEST_IN_PROGRESS"));
+                .andExpect(jsonPath("$.content[?(@.id == %d)].status".formatted(id)).value("TEST_IN_PROGRESS"));
         // 팀장은 자기 부서 직군만: 개발팀 팀장에게는 보이고 파일도 받지만, 운영팀 팀장에게는 목록에 없고 파일도 403
         String devManagerToken = login(devManager.getUsername());
         String opsManagerToken = login(opsManager.getUsername());
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "TEST_IN_PROGRESS").header("Authorization", "Bearer " + devManagerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("TEST_IN_PROGRESS"));
+                .andExpect(jsonPath("$.content[?(@.id == %d)].status".formatted(id)).value("TEST_IN_PROGRESS"));
         mockMvc.perform(get("/api/intranet/careers/applications/" + id + "/download").header("Authorization", "Bearer " + devManagerToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "TEST_IN_PROGRESS").header("Authorization", "Bearer " + opsManagerToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/intranet/careers/applications/" + id + "/download").header("Authorization", "Bearer " + opsManagerToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.message").value(CareerApplicationService.OUT_OF_SCOPE_MESSAGE));
@@ -181,6 +181,20 @@ class CareerApplicationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("develop"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("PASSED"));
+        // 알림 카드용 요약: 개발팀 팀장에게는 검토 대기 1건 이상과 최근 지원자, 운영팀 팀장에게는 0건
+        mockMvc.perform(get("/api/intranet/careers/applications/pending").header("Authorization", "Bearer " + devManagerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.count").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.latestPostingTitle").value("백엔드 개발자 (Spring Boot)"));
+        mockMvc.perform(get("/api/intranet/careers/applications/pending").header("Authorization", "Bearer " + opsManagerToken))
+                .andExpect(jsonPath("$.count").value(0))
+                .andExpect(jsonPath("$.latestApplicantName").isEmpty());
+        // 목록은 한 페이지씩: 크기 1로 읽으면 한 건과 페이지 정보가 온다
+        mockMvc.perform(get("/api/intranet/careers/applications").param("size", "1").header("Authorization", "Bearer " + devManagerToken))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalElements").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
         assertTrue(mailer.receivedMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && "백엔드 개발자 (Spring Boot)".equals(m.postingTitle())));
 
         // 관리자는 문항별 답안(지원자의 답·정답)을 본다. 지원자 본인은 못 본다 (/api/admin/**)
@@ -198,14 +212,14 @@ class CareerApplicationTest {
         // 이제 관리자 기본 목록에 접수로 보인다. 지원자 이름·이메일·연락처는 계정의 것, 검사 결과(필수 전부·가산점 만점)가 붙는다
         mockMvc.perform(get("/api/intranet/careers/applications").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == %d)].applicantName".formatted(id)).value(employee.getFullName()))
-                .andExpect(jsonPath("$[?(@.id == %d)].applicantEmail".formatted(id)).value(EMAIL))
-                .andExpect(jsonPath("$[?(@.id == %d)].applicantPhone".formatted(id)).value("010-1234-5678"))
-                .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"))
-                .andExpect(jsonPath("$[?(@.id == %d)].test.requiredCorrect".formatted(id)).value(3))
-                .andExpect(jsonPath("$[?(@.id == %d)].test.requiredTotal".formatted(id)).value(3))
-                .andExpect(jsonPath("$[?(@.id == %d)].test.bonusScore".formatted(id)).value(5));
+                .andExpect(jsonPath("$.content[?(@.id == %d)].applicantName".formatted(id)).value(employee.getFullName()))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].applicantEmail".formatted(id)).value(EMAIL))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].applicantPhone".formatted(id)).value("010-1234-5678"))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].status".formatted(id)).value("RECEIVED"))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].test.requiredCorrect".formatted(id)).value(3))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].test.requiredTotal".formatted(id)).value(3))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].test.bonusScore".formatted(id)).value(5));
 
         // 상태를 바꾸면 목록의 필터에도 반영된다. sendMail 을 켜지 않으면 결과 메일은 나가지 않는다
         mockMvc.perform(patch("/api/intranet/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
@@ -214,9 +228,9 @@ class CareerApplicationTest {
                 .andExpect(jsonPath("$.status").value("REJECTED"));
         assertTrue(mailer.resultMails().stream().noneMatch(m -> EMAIL.equals(m.to())));
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "REJECTED").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REJECTED"));
+                .andExpect(jsonPath("$.content[?(@.id == %d)].status".formatted(id)).value("REJECTED"));
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
 
         // 지원현황: 지원한 본인만 자기 지원서를 본다 (바뀐 상태 그대로). 다른 계정에는 없고, 로그인 없이는 못 본다
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, fetchMyPendingLeaves, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
-import { fetchApplications, type CareerApplication } from "../../api/careers";
+import { fetchPendingSummary, type CareerPendingSummary } from "../../api/careers";
+import { fetchCorrectionApprovals, type AttendanceCorrection } from "../../api/attendance";
 import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNoticeRead, markNotificationRead, notificationKey, onNotificationsChanged, type AppNotification } from "../../api/notifications";
 import { isAdmin, isManager } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
@@ -21,9 +22,18 @@ type Row =
   | { kind: "notification"; notification: AppNotification }
   | { kind: "mine"; leave: LeaveRequest }
   // 채용 관리가 필요한 지원서(검토 대기)를 한 줄로 묶는다. 팀장은 자기 부서 직군, 관리자는 전부
-  | { kind: "career"; applications: CareerApplication[] };
+  | { kind: "career"; summary: CareerPendingSummary }
+  // 결정할 근태 정정 요청 (팀장: 같은 부서, 관리자: 전부) → 팀 근태 화면 아래 목록
+  | { kind: "correction"; correction: AttendanceCorrection };
 
 const CAREERS_PATH = "/intranet/careers";
+const TEAM_ATTENDANCE_PATH = "/intranet/attendance/team";
+
+// 무엇을 고치는 요청인지 (초과 근무만 한 날은 출퇴근 없이 초과 근무 종료만)
+function correctionKind(c: AttendanceCorrection): string {
+  if (!c.clockIn) return "초과 근무 정정";
+  return c.overtimeEnd ? "출퇴근·초과 근무 정정" : "출퇴근 정정";
+}
 
 const itemBase = {
   width: "100%",
@@ -53,7 +63,8 @@ export function NotificationCard() {
   const navigate = useNavigate();
   const canDecide = isManager(user) || isAdmin(user);
   const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
-  const [careerPending, setCareerPending] = useState<CareerApplication[]>([]);
+  const [careerPending, setCareerPending] = useState<CareerPendingSummary | null>(null);
+  const [corrections, setCorrections] = useState<AttendanceCorrection[]>([]);
   const [myPending, setMyPending] = useState<LeaveRequest[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
@@ -86,15 +97,18 @@ export function NotificationCard() {
       fetchNotifications(),
       // 승인 현황은 부가 정보라 못 읽어도 다른 알림은 보여준다
       fetchMyPendingLeaves().catch(() => [] as LeaveRequest[]),
-      // 검토를 기다리는 지원서(접수 상태). 팀장·관리자만 읽고, 못 읽어도 다른 알림은 보여준다
-      canDecide ? fetchApplications("RECEIVED").catch(() => [] as CareerApplication[]) : Promise.resolve<CareerApplication[]>([]),
+      // 검토를 기다리는 지원서(접수 상태)는 건수와 최근 한 건만. 팀장·관리자만 읽고, 못 읽어도 다른 알림은 보여준다
+      canDecide ? fetchPendingSummary().catch(() => null) : Promise.resolve<CareerPendingSummary | null>(null),
+      // 결정할 근태 정정 요청. 못 읽어도 다른 알림은 보여준다
+      canDecide ? fetchCorrectionApprovals().catch(() => [] as AttendanceCorrection[]) : Promise.resolve<AttendanceCorrection[]>([]),
     ])
-      .then(([approvalList, notificationList, myPendingList, careerList]) => {
+      .then(([approvalList, notificationList, myPendingList, careerList, correctionList]) => {
         if (cancelled) return;
         setApprovals(approvalList);
         setNotifications(notificationList);
         setMyPending(myPendingList);
         setCareerPending(careerList);
+        setCorrections(correctionList);
         setError(false);
       })
       .catch(() => !cancelled && setError(true));
@@ -131,12 +145,13 @@ export function NotificationCard() {
   const unread = (notifications ?? []).filter((n) => !dismissed.has(notificationKey(n)));
   const rows: Row[] = [
     ...approvals.map((leave) => ({ kind: "approval" as const, leave })),
-    ...(careerPending.length > 0 ? [{ kind: "career" as const, applications: careerPending }] : []),
+    ...corrections.map((correction) => ({ kind: "correction" as const, correction })),
+    ...(careerPending && careerPending.count > 0 ? [{ kind: "career" as const, summary: careerPending }] : []),
     ...unread.map((notification) => ({ kind: "notification" as const, notification })),
     ...myPending.map((leave) => ({ kind: "mine" as const, leave })),
   ];
   // 빨간 배지: 처리하거나 확인할 것(결정할 신청·검토할 지원서·안 읽은 알림)만 센다. 내 신청 진행 현황은 세지 않는다
-  const alertCount = approvals.length + careerPending.length + unread.length;
+  const alertCount = approvals.length + corrections.length + (careerPending?.count ?? 0) + unread.length;
   const shown = rows.slice(0, MAX_ITEMS);
   const hidden = rows.slice(MAX_ITEMS);
   const loading = notifications === null && !error;
@@ -187,15 +202,33 @@ export function NotificationCard() {
                   </span>
                 </Link>
               </li>
+            ) : row.kind === "correction" ? (
+              <li key={`correction-${row.correction.id}`}>
+                <Link
+                  to={TEAM_ATTENDANCE_PATH}
+                  className="today-card-item"
+                  style={{ ...itemBase, borderLeft: "3px solid var(--color-danger)" }}
+                  aria-label={`${row.correction.requesterName} 근태 정정 요청 보기`}
+                >
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>근태 정정 승인 필요</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {row.correction.requesterName}
+                    {row.correction.department && <span style={{ fontWeight: 500, color: "var(--color-text-muted)" }}> · {row.correction.department}</span>}
+                  </span>
+                  <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{row.correction.workDate.replaceAll("-", ".")} {correctionKind(row.correction)}</span>
+                </Link>
+              </li>
             ) : row.kind === "career" ? (
               <li key="career-pending">
-                <Link to={CAREERS_PATH} className="today-card-item" style={{ ...itemBase, borderLeft: "3px solid var(--color-danger)" }} aria-label={`검토 대기 지원서 ${row.applications.length}건 보기`}>
+                <Link to={CAREERS_PATH} className="today-card-item" style={{ ...itemBase, borderLeft: "3px solid var(--color-danger)" }} aria-label={`검토 대기 지원서 ${row.summary.count}건 보기`}>
                   <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>채용 관리 필요</span>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text)" }}>검토 대기 지원서 {row.applications.length}건</span>
-                  <span style={{ fontSize: 11, color: "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {row.applications[0].applicantName} · {row.applications[0].postingTitle}
-                    {row.applications.length > 1 && ` 외 ${row.applications.length - 1}건`}
-                  </span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text)" }}>검토 대기 지원서 {row.summary.count}건</span>
+                  {row.summary.latestApplicantName && (
+                    <span style={{ fontSize: 11, color: "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {row.summary.latestApplicantName} · {row.summary.latestPostingTitle}
+                      {row.summary.count > 1 && ` 외 ${row.summary.count - 1}건`}
+                    </span>
+                  )}
                 </Link>
               </li>
             ) : row.kind === "mine" ? (

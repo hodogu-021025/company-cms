@@ -16,6 +16,7 @@ import {
 import { CareerBadge } from "../../components/CareerBadge";
 import { ChatIcon } from "../../components/intranet/ChatIcon";
 import { Header } from "../../components/Header";
+import { Pagination } from "../../components/Pagination";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
 import { panelCardStyle, smallButtonStyle as smallButton } from "../../styles/shared";
@@ -49,6 +50,10 @@ function formatBytes(bytes: number): string {
 export function CareerApplicationAdminPage() {
   const [filter, setFilter] = useState<ApplicationStatus | "">("");
   const [rows, setRows] = useState<CareerApplication[] | null>(null);
+  // 한 페이지 10건 (공용 페이지네이션). 필터를 바꾸면 첫 페이지로
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
@@ -56,13 +61,27 @@ export function CareerApplicationAdminPage() {
   useEffect(() => {
     let cancelled = false;
     setRows(null);
-    fetchApplications(filter === "" ? null : filter)
-      .then((list) => !cancelled && setRows(list))
+    fetchApplications(filter === "" ? null : filter, page)
+      .then((result) => {
+        if (cancelled) return;
+        // 지워서 마지막 페이지가 비었으면 한 페이지 앞으로
+        if (result.content.length === 0 && page > 0) {
+          setPage(page - 1);
+          return;
+        }
+        setRows(result.content);
+        setTotalPages(result.totalPages);
+      })
       .catch((err) => !cancelled && setError(errorMessage(err, "지원서 목록을 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, [filter]);
+  }, [filter, page, reloadKey]);
+
+  function changeFilter(next: ApplicationStatus | "") {
+    setFilter(next);
+    setPage(0);
+  }
 
   // 상태는 메일 없이 저장만 한다. 결과 메일은 "결과 메일" 칸의 버튼으로 따로 보낸다 (상태를 바꾸는 손과 메일을 보내는 손을 나눈다)
   async function changeStatus(row: CareerApplication, status: ApplicationStatus) {
@@ -97,6 +116,8 @@ export function CareerApplicationAdminPage() {
     try {
       await deleteApplication(row.id);
       setRows((current) => current?.filter((r) => r.id !== row.id) ?? null);
+      // 다음 페이지 첫 건이 올라오도록 이 페이지를 다시 읽는다
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setError(errorMessage(err, "지원서를 지우지 못했습니다."));
     } finally {
@@ -125,7 +146,7 @@ export function CareerApplicationAdminPage() {
           <SelectMenu
             ariaLabel="상태별 보기"
             value={filter}
-            onChange={setFilter}
+            onChange={changeFilter}
             minWidth={140}
             options={[
               { value: "", label: "전체 (접수 이후)" },
@@ -168,6 +189,7 @@ export function CareerApplicationAdminPage() {
             </div>
           )}
         </section>
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </div>
     </div>
   );

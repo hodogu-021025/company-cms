@@ -108,10 +108,10 @@ class AptitudeQuestionAdminTest {
         // 목록: 개발팀 팀장에게는 보이고 운영팀 팀장에게는 없다. 운영팀 팀장은 고치거나 지울 수도 없다
         mockMvc.perform(get("/api/intranet/careers/questions").header("Authorization", "Bearer " + devToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == %d)].question".formatted(id)).value(MARK + "SQL 에서 중복을 없애는 키워드는?"));
+                .andExpect(jsonPath("$.content[?(@.id == %d)].question".formatted(id)).value(MARK + "SQL 에서 중복을 없애는 키워드는?"));
         mockMvc.perform(get("/api/intranet/careers/questions").header("Authorization", "Bearer " + opsToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/intranet/careers/questions").param("group", "develop").header("Authorization", "Bearer " + opsToken))
                 .andExpect(status().isForbidden());
         mockMvc.perform(put("/api/intranet/careers/questions/" + id).header("Authorization", "Bearer " + opsToken)
@@ -142,15 +142,15 @@ class AptitudeQuestionAdminTest {
                 .andExpect(jsonPath("$.postingGroup").isEmpty())
                 .andReturn();
         long commonId = objectMapper.readTree(common.getResponse().getContentAsString()).get("id").asLong();
-        mockMvc.perform(get("/api/intranet/careers/questions").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].question".formatted(id)).isNotEmpty())
-                .andExpect(jsonPath("$[?(@.id == %d)].question".formatted(commonId)).isNotEmpty());
+        mockMvc.perform(get("/api/intranet/careers/questions").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].question".formatted(id)).isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.id == %d)].question".formatted(commonId)).isNotEmpty());
         mockMvc.perform(get("/api/intranet/careers/questions").param("group", "common").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(commonId)).isNotEmpty())
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(commonId)).isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
         // 공통 문항은 팀장 목록에 없다
         mockMvc.perform(get("/api/intranet/careers/questions").header("Authorization", "Bearer " + devToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(commonId)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(commonId)).isEmpty());
 
         // 세부: 특정 공고에만 붙는 문항. 목록의 세부 필터로 나뉘고, 없는 공고나 모든 직군 공통에는 붙일 수 없다
         MvcResult forPosting = mockMvc.perform(post("/api/intranet/careers/questions").header("Authorization", "Bearer " + devToken)
@@ -162,11 +162,11 @@ class AptitudeQuestionAdminTest {
                 .andReturn();
         long postingQuestionId = objectMapper.readTree(forPosting.getResponse().getContentAsString()).get("id").asLong();
         mockMvc.perform(get("/api/intranet/careers/questions").param("group", "develop").param("posting", "backend-engineer").header("Authorization", "Bearer " + devToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(postingQuestionId)).isNotEmpty())
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(postingQuestionId)).isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/intranet/careers/questions").param("group", "develop").param("posting", "common").header("Authorization", "Bearer " + devToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isNotEmpty())
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(postingQuestionId)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isNotEmpty())
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(postingQuestionId)).isEmpty());
         mockMvc.perform(post("/api/intranet/careers/questions").header("Authorization", "Bearer " + devToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(question("develop", "no-such-posting", false, "없는 공고", "가\n나", 0, 1)))
@@ -176,11 +176,17 @@ class AptitudeQuestionAdminTest {
                         .content(question(null, "backend-engineer", false, "공통인데 공고", "가\n나", 0, 1)))
                 .andExpect(status().isBadRequest());
 
+        // 목록은 한 페이지씩: 크기 1로 읽으면 한 개와 페이지 정보가 온다
+        mockMvc.perform(get("/api/intranet/careers/questions").param("size", "1").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.totalPages").value(org.hamcrest.Matchers.greaterThanOrEqualTo(2)));
+
         // 개발팀 팀장이 자기 문항을 지운다
         mockMvc.perform(delete("/api/intranet/careers/questions/" + id).header("Authorization", "Bearer " + devToken))
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/api/intranet/careers/questions").header("Authorization", "Bearer " + devToken))
-                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+                .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
     }
 
     private String question(String group, boolean required, String text, String choicesJoined, int answerIndex, int points) throws Exception {

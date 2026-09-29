@@ -34,6 +34,7 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -248,6 +249,48 @@ class AttendanceControllerTest {
         // API 로도 시작한 초과 근무가 없으면 끝낼 수 없다 (오늘 기록 없음)
         mockMvc.perform(post("/api/intranet/attendance/overtime/end").header("Authorization", "Bearer " + login(employee.getUsername())))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 초과_근무는_자정에_그날_24시로_자동_종료되고_작업이_건너뛰어져도_다음날_끝내거나_출근할_수_있다() {
+        Long userId = employee.getId();
+        LocalDate thursday = WEDNESDAY.plusDays(1);
+        AttendanceRecord record = new AttendanceRecord(employee, WEDNESDAY, WEDNESDAY.atTime(9, 0), false);
+        record.clockOut(WEDNESDAY.atTime(18, 0), false);
+        recordRepository.save(record);
+        attendanceService.startOvertime(userId, WEDNESDAY.atTime(20, 0));
+
+        // 자정 작업: 그 날 24:00 으로 끝난다 (4시간). 한 번 더 돌아도 대상이 없다
+        assertEquals(1, attendanceService.autoEndOvertime(thursday));
+        AttendanceRecord ended = recordRepository.findByUserIdAndWorkDate(userId, WEDNESDAY).orElseThrow();
+        assertEquals(thursday.atStartOfDay(), ended.getOvertimeEnd());
+        assertEquals(240, ended.overtimeMinutes());
+        assertEquals(0, attendanceService.autoEndOvertime(thursday));
+        // 끝난 뒤 새벽에는 어제 기록을 다시 보여주지 않는다 (오늘은 출근 전)
+        assertNull(attendanceService.today(userId, thursday.atTime(0, 30)).record());
+        recordRepository.delete(ended);
+
+        // 자정 작업이 건너뛰어진 경우: 새벽에도 어제의 열린 초과 근무가 보여 끝낼 수 있고, 끝난 시각은 24:00 을 넘지 않는다
+        AttendanceRecord again = new AttendanceRecord(employee, WEDNESDAY, WEDNESDAY.atTime(9, 0), false);
+        again.clockOut(WEDNESDAY.atTime(18, 0), false);
+        recordRepository.save(again);
+        attendanceService.startOvertime(userId, WEDNESDAY.atTime(19, 0));
+        var shown = attendanceService.today(userId, thursday.atTime(1, 0)).record();
+        assertEquals(WEDNESDAY, shown.workDate());
+        assertNull(shown.overtimeEnd());
+        AttendanceRecordResponse closed = attendanceService.endOvertime(userId, thursday.atTime(1, 0));
+        assertEquals(thursday.atStartOfDay(), closed.overtimeEnd());
+        assertEquals(300, closed.overtimeMinutes());
+        recordRepository.delete(recordRepository.findByUserIdAndWorkDate(userId, WEDNESDAY).orElseThrow());
+
+        // 끝내지 않고 다음 날 출근하면: 어제 초과 근무를 24:00 으로 끝내 두고 출근된다
+        AttendanceRecord third = new AttendanceRecord(employee, WEDNESDAY, WEDNESDAY.atTime(9, 0), false);
+        third.clockOut(WEDNESDAY.atTime(18, 0), false);
+        recordRepository.save(third);
+        attendanceService.startOvertime(userId, WEDNESDAY.atTime(21, 0));
+        attendanceService.clockIn(userId, thursday.atTime(9, 0));
+        assertEquals(thursday.atStartOfDay(), recordRepository.findByUserIdAndWorkDate(userId, WEDNESDAY).orElseThrow().getOvertimeEnd());
+        assertTrue(recordRepository.findByUserIdAndWorkDate(userId, thursday).isPresent());
     }
 
     @Test

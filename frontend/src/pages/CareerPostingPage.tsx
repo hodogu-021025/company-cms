@@ -2,7 +2,9 @@ import type { CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { careerGroupBySlug } from "../data/careerGroups";
-import { careerPostingById, isPostingClosed } from "../data/careerPostings";
+import { isPostingClosed } from "../data/careerPostings";
+import { useCareerPosting } from "../data/useCareerPostings";
+import { LogoLoader } from "../components/LogoLoader";
 import { CareerPostingHeader } from "../components/CareerPostingHeader";
 
 // 전형 절차 (모든 공고 공통)
@@ -12,7 +14,8 @@ const HIRING_STEPS = ["서류 접수", "적성 검사", "서류 검토", "비대
 export function CareerPostingPage() {
   const { group: slug, id } = useParams();
   const group = careerGroupBySlug(slug);
-  const posting = careerPostingById(slug, id);
+  // 공고는 서버에서 읽는다. undefined 면 읽는 중, null 이면 없는 공고
+  const { posting, error } = useCareerPosting(slug, id);
 
   return (
     <div>
@@ -22,7 +25,11 @@ export function CareerPostingPage() {
           ‹ {group ? `${group.name} 공고` : "채용공고"}
         </Link>
 
-        {posting === null ? (
+        {error ? (
+          <p style={{ margin: "16px 0 0", fontSize: 15, color: "var(--color-danger)" }}>공고를 불러오지 못했습니다.</p>
+        ) : posting === undefined ? (
+          <LogoLoader size={28} label="공고 불러오는 중" style={{ padding: "40px 0" }} />
+        ) : posting === null ? (
           <p style={{ margin: "16px 0 0", fontSize: 15, color: "var(--color-text-muted)" }}>없는 공고입니다.</p>
         ) : (
           <>

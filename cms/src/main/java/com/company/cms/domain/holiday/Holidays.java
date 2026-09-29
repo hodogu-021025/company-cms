@@ -8,17 +8,22 @@ import java.util.TreeMap;
 // 관공서 공휴일. 설날·추석·부처님오신날은 음력이라 해마다 날짜가 달라지고 대체공휴일은 요일에 따라 생기므로,
 // 계산하지 않고 표로 둔다. 화면(달력)과 계산(근무일, 휴가 일수)이 같은 표를 보도록 여기 한 곳에만 둔다.
 //
+// 실제 표는 DB(holidays, V45)에 있다. 관리자가 "공휴일 관리"에서 고치거나 공공데이터포털에서 가져오고,
+// 서버가 켜질 때·바뀔 때 HolidayService 가 replaceAll 로 이 표를 통째로 바꿔 끼운다.
+// 아래 static 블록의 2026~2027년 값은 DB 를 읽기 전(단위 테스트 등)에 쓰는 기본값이자 V45 의 초기 데이터다.
+//
 // 출처와 확인 사항
 //  - 2026, 2027년 날짜: time.is 대한민국 달력, publicholidays.co.kr
 //  - 2026-07-17 제헌절: 2026년 5월 11일 시행된 대통령령 개정으로 다시 공휴일이 됐다
 //  - 2026-06-03: 제9회 전국동시지방선거. 공직선거법상 임기만료 선거일은 공휴일이다
 //  - 2027-07-17 제헌절은 토요일이라 대체공휴일이 생길 수 있는데, 아직 확정 고시를 확인하지 못해 넣지 않았다
 //
-// 표의 마지막 해가 지나면 달력에 공휴일이 비고 근무일 계산도 달라진다. 연말에 다음 해를 추가한다
-// (HolidaysTest 가 "올해와 내년이 들어 있는지"를 확인해 잊지 않도록 막아 준다).
+// 표의 마지막 해가 지나면 달력에 공휴일이 비고 근무일 계산도 달라진다. 운영에서는 매달 공공데이터포털에서 올해·내년을 가져오고,
+// 키가 없으면 관리자가 공휴일 관리에서 다음 해를 넣는다.
 public final class Holidays {
 
-    private static final Map<LocalDate, String> BY_DATE = new TreeMap<>();
+    // 읽기는 잠금 없이 하고, 바꿀 때는 새 표를 만들어 통째로 갈아 끼운다
+    private static volatile TreeMap<LocalDate, String> byDate = new TreeMap<>();
 
     static {
         put("2026-01-01", "신정");
@@ -71,29 +76,34 @@ public final class Holidays {
     }
 
     private static void put(String date, String name) {
-        BY_DATE.put(LocalDate.parse(date), name);
+        byDate.put(LocalDate.parse(date), name);
+    }
+
+    // DB 에서 읽은 표로 통째로 바꾼다 (HolidayService)
+    public static void replaceAll(Map<LocalDate, String> holidays) {
+        byDate = new TreeMap<>(holidays);
     }
 
     public static boolean isHoliday(LocalDate date) {
-        return BY_DATE.containsKey(date);
+        return byDate.containsKey(date);
     }
 
     // 공휴일 이름 (공휴일이 아니면 null)
     public static String nameOf(LocalDate date) {
-        return BY_DATE.get(date);
+        return byDate.get(date);
     }
 
     // start~end 사이의 공휴일 (달력 한 화면이 여러 달에 걸치므로 기간으로 받는다)
     public static List<Holiday> between(LocalDate start, LocalDate end) {
-        return BY_DATE.entrySet().stream()
-                .filter(e -> !e.getKey().isBefore(start) && !e.getKey().isAfter(end))
+        return byDate.subMap(start, true, end, true).entrySet().stream()
                 .map(e -> new Holiday(e.getKey(), e.getValue()))
                 .toList();
     }
 
-    // 표에 들어 있는 마지막 날 (연말에 다음 해를 넣었는지 확인용)
+    // 표에 들어 있는 마지막 날 (다음 해가 들어 있는지 확인용). 표가 비었으면 null
     public static LocalDate lastKnownDate() {
-        return ((TreeMap<LocalDate, String>) BY_DATE).lastKey();
+        TreeMap<LocalDate, String> current = byDate;
+        return current.isEmpty() ? null : current.lastKey();
     }
 
     public record Holiday(LocalDate date, String name) {

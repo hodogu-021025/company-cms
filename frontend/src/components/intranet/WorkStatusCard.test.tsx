@@ -97,6 +97,14 @@ describe("WorkStatusCard", () => {
     expect(screen.getByText("18:00 시작")).toBeInTheDocument();
   });
 
+  it("자정이 지나도 초과 근무 시간은 그 날 24:00 에서 멈춘다 (서버가 24:00 까지만 기록한다)", async () => {
+    // 21:00 에 시작해 다음 날 01:00 에 화면을 본다 → 3시간에서 멈춘다
+    const running: AttendanceRecord = { ...working, clockOut: at(18, 0), workedMinutes: 480, overtimeStart: at(21, 0) };
+    api.fetchTodayAttendance.mockResolvedValue({ ...base, date: "2026-09-18", now: "2026-09-18T01:00:00", record: running });
+    renderCard();
+    expect(await screen.findByText("3시간 초과 근무 중")).toBeInTheDocument();
+  });
+
   it("퇴근했으면 출근·퇴근 시각과 초과 근무를 한 줄로 보여준다", async () => {
     const done: AttendanceRecord = { ...working, clockIn: at(9, 12), clockOut: at(18, 0), status: "LATE", workedMinutes: 468, overtimeStart: at(18, 0), overtimeEnd: at(20, 30), overtimeMinutes: 150 };
     api.fetchTodayAttendance.mockResolvedValue({ ...base, now: at(21, 0), record: done });

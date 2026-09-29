@@ -128,4 +128,16 @@ public class AttendanceRecord extends BaseTimeEntity {
         this.overtimeEnd = at;
     }
 
+    // 근태 정정 승인: 끝난 초과 근무의 종료 시각을 고친다 (자정 자동 종료를 실제 끝난 시각으로)
+    public void correctOvertimeEnd(LocalDateTime at) {
+        this.overtimeEnd = at;
+    }
+
+    // 근태 정정 승인: 출근·퇴근 시각과 판정을 고친다 (초과 근무 구간은 그대로)
+    public void correct(LocalDateTime clockIn, LocalDateTime clockOut, boolean late, boolean earlyLeave) {
+        this.clockIn = clockIn;
+        this.clockOut = clockOut;
+        this.status = AttendanceStatus.of(late, earlyLeave);
+    }
+
 }

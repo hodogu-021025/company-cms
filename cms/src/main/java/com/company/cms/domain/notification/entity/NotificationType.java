@@ -14,7 +14,11 @@ public enum NotificationType {
     // 아직 열어 보지 않은 최근 공지 (저장하지 않고 글·읽음 기록에서 그때그때 계산한다: NotificationService)
     NOTICE,
     // 내 글에 댓글이 달림 / 내 댓글에 답글이 달림 (CommentNotifier)
-    COMMENT, REPLY;
+    COMMENT, REPLY,
+    // 근태 정정 요청이 승인됨 / 반려됨 (AttendanceCorrectionService)
+    CORRECTION_APPROVED, CORRECTION_REJECTED,
+    // 끝내지 않은 초과 근무를 자정(24:00)에 자동 종료함. 누르면 그 날짜의 정정 요청 양식으로 간다
+    OVERTIME_AUTO_ENDED;
 
     // 휴가 알림. 같은 내용이 STAR Bot 방에도 가므로 읽음 상태를 봇 방과 맞춘다
     public static final Set<NotificationType> LEAVE = EnumSet.of(LEAVE_TEAM_APPROVED, LEAVE_APPROVED, LEAVE_REJECTED);

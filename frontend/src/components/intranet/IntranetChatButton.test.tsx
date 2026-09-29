@@ -68,7 +68,21 @@ describe("IntranetChatButton", () => {
     expect(screen.queryByRole("button", { name: "사내 채팅 열기" })).toBeNull();
   });
 
+  it("좁은 창(1240px 미만)에서는 옮긴 적이 없으면 오른쪽 아래에 두어 페이지 우측 상단을 가리지 않는다", () => {
+    window.innerWidth = 830;
+    window.innerHeight = 900;
+    renderAt("/intranet");
+    const button = screen.getByRole("button", { name: "사내 채팅 열기" });
+    // 900 - 버튼 60 - 여백 8
+    expect(button.style.top).toBe("832px");
+    // 창이 넓어지면 기본 자리(헤더 아래)로 돌아간다
+    window.innerWidth = 1400;
+    fireEvent(window, new Event("resize"));
+    expect(button.style.top).toBe("84px");
+  });
+
   it("클릭하면 안내 패널이 열리고, 위아래로 끌면 버튼이 따라오며 위치가 저장된다", () => {
+    window.innerWidth = 1400;
     renderAt("/intranet");
     const button = screen.getByRole("button", { name: "사내 채팅 열기" });
     expect(button.style.top).toBe("84px");
@@ -108,6 +122,7 @@ describe("IntranetChatButton", () => {
   });
 
   it("헤더 안으로는 들어가지 않고, 저장된 높이로 다시 나타난다", () => {
+    window.innerWidth = 1400;
     localStorage.setItem("intranetChatButtonTop", "300");
     renderAt("/intranet");
     const button = screen.getByRole("button", { name: "사내 채팅 열기" });

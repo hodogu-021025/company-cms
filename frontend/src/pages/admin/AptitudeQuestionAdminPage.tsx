@@ -13,10 +13,12 @@ import {
 import { CareerBadge } from "../../components/CareerBadge";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
+import { Pagination } from "../../components/Pagination";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
 import { careerGroupBySlug } from "../../data/careerGroups";
-import { careerPostingsByGroup } from "../../data/careerPostings";
+import type { CareerPosting } from "../../data/careerPostings";
+import { useCareerPostings } from "../../data/useCareerPostings";
 import { inputStyle, labelStyle, panelCardStyle } from "../../styles/shared";
 
 // 목록 필터 값. "all" 은 범위 안의 전부, "common" 은 공통 문항(관리자만), 그 밖에는 직군 slug
@@ -25,8 +27,8 @@ type GroupFilter = "all" | "common" | string;
 type PostingFilter = "all" | "common" | string;
 
 // 직군의 세부 선택지: 직군 공통 + 그 직군의 공고들
-function postingOptions(group: string): { value: string; label: string }[] {
-  return [{ value: "common", label: "직군 공통" }, ...careerPostingsByGroup(group).map((p) => ({ value: p.id, label: p.title }))];
+function postingOptions(postings: CareerPosting[] | null, group: string): { value: string; label: string }[] {
+  return [{ value: "common", label: "직군 공통" }, ...(postings ?? []).filter((p) => p.group === group).map((p) => ({ value: p.id, label: p.title }))];
 }
 
 function errorMessage(err: unknown, fallback: string) {
@@ -43,7 +45,12 @@ function groupLabel(group: string | null): string {
 export function AptitudeQuestionAdminPage() {
   const [scope, setScope] = useState<CareerScope | null>(null);
   const [filter, setFilter] = useState<GroupFilter>("all");
+  // 세부(공고) 선택지를 만들 전 직군 공고
+  const { postings: allPostings } = useCareerPostings(null);
   const [postingFilter, setPostingFilter] = useState<PostingFilter>("all");
+  // 한 페이지 10개 (공용 페이지네이션). 필터를 바꾸면 첫 페이지로
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [rows, setRows] = useState<AptitudeQuestion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ mode: "create" } | { mode: "edit"; question: AptitudeQuestion } | null>(null);
@@ -78,17 +85,32 @@ export function AptitudeQuestionAdminPage() {
   useEffect(() => {
     let cancelled = false;
     setRows(null);
-    fetchQuestions(filter === "all" ? null : filter, postingFilterActive && postingFilter !== "all" ? postingFilter : null)
-      .then((list) => !cancelled && setRows(list))
+    fetchQuestions(filter === "all" ? null : filter, postingFilterActive && postingFilter !== "all" ? postingFilter : null, page)
+      .then((result) => {
+        if (cancelled) return;
+        // 지워서 마지막 페이지가 비었으면 한 페이지 앞으로
+        if (result.content.length === 0 && page > 0) {
+          setPage(page - 1);
+          return;
+        }
+        setRows(result.content);
+        setTotalPages(result.totalPages);
+      })
       .catch((err) => !cancelled && setError(errorMessage(err, "문항을 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, [filter, postingFilter, postingFilterActive, reloadKey]);
+  }, [filter, postingFilter, postingFilterActive, page, reloadKey]);
 
   function changeGroupFilter(next: GroupFilter) {
     setFilter(next);
     setPostingFilter("all");
+    setPage(0);
+  }
+
+  function changePostingFilter(next: PostingFilter) {
+    setPostingFilter(next);
+    setPage(0);
   }
 
   async function remove(question: AptitudeQuestion) {
@@ -98,6 +120,8 @@ export function AptitudeQuestionAdminPage() {
     try {
       await deleteQuestion(question.id);
       setRows((current) => current?.filter((q) => q.id !== question.id) ?? null);
+      // 다음 페이지 첫 문항이 올라오도록 이 페이지를 다시 읽는다
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setError(errorMessage(err, "문항을 지우지 못했습니다."));
     } finally {
@@ -123,10 +147,10 @@ export function AptitudeQuestionAdminPage() {
             <SelectMenu
               ariaLabel="세부 보기"
               value={postingFilterActive ? postingFilter : "all"}
-              onChange={setPostingFilter}
+              onChange={changePostingFilter}
               minWidth={150}
               disabled={!postingFilterActive}
-              options={[{ value: "all", label: "전체" }, ...(postingFilterActive ? postingOptions(filter) : [])]}
+              options={[{ value: "all", label: "전체" }, ...(postingFilterActive ? postingOptions(allPostings, filter) : [])]}
             />
             {/* 한 번 누르면 폼이 열리고, 열린 채로 다시 누르면 닫힌다. + 는 열려 있는 동안 × 모양으로 돌아간다 */}
             <button
@@ -161,6 +185,7 @@ export function AptitudeQuestionAdminPage() {
           >
             <QuestionForm
               scope={scope}
+              postings={allPostings}
               initial={form.mode === "edit" ? form.question : null}
               defaultGroup={filter !== "all" && filter !== "common" ? filter : scope.all ? null : (scope.groups[0] ?? null)}
               defaultPosting={postingFilterActive && postingFilter !== "all" ? postingFilter : "common"}
@@ -179,7 +204,8 @@ export function AptitudeQuestionAdminPage() {
           ) : rows.length === 0 ? (
             <EmptyStateCard style={{ border: "none" }}>등록된 문항이 없습니다.</EmptyStateCard>
           ) : (
-            <div className="table-scroll-mobile">
+            <div className="table-scroll-medium">
+              {/* 열이 많아 1000px 미만에서는 표만 카드 안에서 가로로 스크롤한다 (페이지 전체가 옆으로 밀리지 않게) */}
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                 <thead>
                   <tr style={{ color: "var(--color-text-muted)", fontSize: 12 }}>
@@ -196,7 +222,7 @@ export function AptitudeQuestionAdminPage() {
                 <tbody>
                   {rows.map((q, index) => (
                     <tr key={q.id} style={{ borderTop: "1px solid var(--color-border)", opacity: q.active ? 1 : 0.55 }}>
-                      <td style={{ ...tdStyle, whiteSpace: "nowrap", color: "var(--color-text-muted)" }}>{index + 1}</td>
+                      <td style={{ ...tdStyle, whiteSpace: "nowrap", color: "var(--color-text-muted)" }}>{page * 10 + index + 1}</td>
                       <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{groupLabel(q.postingGroup)}</td>
                       <td style={{ ...tdStyle, minWidth: 120, color: q.postingId ? "var(--color-text)" : "var(--color-text-muted)" }}>
                         {q.postingGroup === null ? "-" : q.postingId ? (q.postingTitle ?? q.postingId) : "직군 공통"}
@@ -225,13 +251,14 @@ export function AptitudeQuestionAdminPage() {
             </div>
           )}
         </section>
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
       </div>
     </div>
   );
 }
 
 // 문항 등록·수정 폼. 보기는 한 줄에 하나씩(기본 2개, + 로 8개까지) 적고, 정답은 줄 앞의 동그라미로 고른다
-function QuestionForm({ scope, initial, defaultGroup, defaultPosting, onSaved, onCancel }: { scope: CareerScope; initial: AptitudeQuestion | null; defaultGroup: string | null; defaultPosting: string; onSaved: () => void; onCancel: () => void }) {
+function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, onSaved, onCancel }: { scope: CareerScope; postings: CareerPosting[] | null; initial: AptitudeQuestion | null; defaultGroup: string | null; defaultPosting: string; onSaved: () => void; onCancel: () => void }) {
   const [group, setGroup] = useState<string>(initial ? (initial.postingGroup ?? "common") : (defaultGroup ?? (scope.all ? "common" : "")));
   // 세부: "common" 은 직군 공통, 아니면 공고 id. 직군을 바꾸면 직군 공통으로 돌아간다
   const [posting, setPosting] = useState<string>(initial ? (initial.postingId ?? "common") : defaultPosting);
@@ -302,7 +329,7 @@ function QuestionForm({ scope, initial, defaultGroup, defaultPosting, onSaved, o
             onChange={setPosting}
             minWidth={180}
             disabled={group === "common" || group === ""}
-            options={group === "common" || group === "" ? [{ value: "common", label: "-" }] : postingOptions(group)}
+            options={group === "common" || group === "" ? [{ value: "common", label: "-" }] : postingOptions(postings, group)}
           />
         </div>
         <div>

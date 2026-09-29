@@ -12,6 +12,13 @@ vi.mock("../../api/careers", async (importOriginal) => {
   return { ...actual, ...api };
 });
 
+// 공고는 서버(API)에서 읽는다. 테스트는 옮기기 전 공고 7개로 흉내 낸다
+vi.mock("../../api/careerPostings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/careerPostings")>();
+  const { fixturePostingsApi } = await import("../../test/careerPostingsFixture");
+  return { ...actual, ...fixturePostingsApi };
+});
+
 import { AptitudeQuestionAdminPage } from "./AptitudeQuestionAdminPage";
 
 // 폼 입력이 많아 전체 테스트를 한꺼번에 돌릴 때 기본 5초를 넘길 수 있다
@@ -43,7 +50,7 @@ function renderPage() {
 describe("AptitudeQuestionAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchQuestions.mockResolvedValue([devQuestion]);
+    api.fetchQuestions.mockResolvedValue({ content: [devQuestion], page: 0, size: 10, totalElements: 1, totalPages: 1 });
     api.createQuestion.mockImplementation((input) => Promise.resolve({ ...devQuestion, id: 9, ...input }));
     api.deleteQuestion.mockResolvedValue(undefined);
   });
@@ -51,7 +58,7 @@ describe("AptitudeQuestionAdminPage", () => {
   it("팀장은 자기 직군의 문항만 보고, 새 문항은 자기 직군으로만 추가한다", async () => {
     api.fetchCareerScope.mockResolvedValue({ all: false, groups: ["develop"] });
     renderPage();
-    expect(api.fetchQuestions).toHaveBeenCalledWith(null, null);
+    expect(api.fetchQuestions).toHaveBeenCalledWith(null, null, 0);
     const table = await screen.findByRole("table");
     expect(within(table).getByText("SQL 에서 중복을 없애는 키워드는?")).toBeInTheDocument();
     expect(within(table).getByText("필수")).toBeInTheDocument();
@@ -63,7 +70,7 @@ describe("AptitudeQuestionAdminPage", () => {
     expect(screen.getByRole("option", { name: "Develop" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "공통" })).toBeNull();
     await userEvent.click(screen.getByRole("option", { name: "Develop" }));
-    await waitFor(() => expect(api.fetchQuestions).toHaveBeenLastCalledWith("develop", null));
+    await waitFor(() => expect(api.fetchQuestions).toHaveBeenLastCalledWith("develop", null, 0));
     // 직군을 고르면 왼쪽 세부 드롭다운이 열리고, 직군 공통과 그 직군의 공고들이 나온다
     const detail = screen.getByRole("combobox", { name: "세부 보기" });
     expect(detail).toBeEnabled();
@@ -72,7 +79,7 @@ describe("AptitudeQuestionAdminPage", () => {
     expect(screen.getByRole("option", { name: "백엔드 개발자 (Spring Boot)" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "서비스 운영 매니저" })).toBeNull();
     await userEvent.click(screen.getByRole("option", { name: "백엔드 개발자 (Spring Boot)" }));
-    await waitFor(() => expect(api.fetchQuestions).toHaveBeenLastCalledWith("develop", "backend-engineer"));
+    await waitFor(() => expect(api.fetchQuestions).toHaveBeenLastCalledWith("develop", "backend-engineer", 0));
 
     // 가산점 문항을 추가한다: 보기는 줄마다 하나, 정답은 그중 하나
     // 문항 추가를 누르면 폼이 열리고, 다시 누르면 닫힌다
@@ -127,6 +134,8 @@ describe("AptitudeQuestionAdminPage", () => {
     expect(screen.getByRole("option", { name: "공통" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
 
+    // 지운 뒤 다시 읽으면 빈 페이지가 온다
+    api.fetchQuestions.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
     await userEvent.click(screen.getByRole("button", { name: "문항 5 삭제" }));
     expect(window.confirm).toHaveBeenCalled();
     await waitFor(() => expect(api.deleteQuestion).toHaveBeenCalledWith(5));

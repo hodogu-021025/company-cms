@@ -19,7 +19,7 @@ vi.mock("../../api/leaves", async (importOriginal) => {
 // 위에 붙는 "오늘 근무" 카드가 실제 서버를 부르지 않게 한다 (그 카드는 WorkStatusCard.test 에서 본다)
 vi.mock("../../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/careers")>();
-  return { ...actual, fetchApplications: vi.fn(() => Promise.resolve([])) };
+  return { ...actual, fetchPendingSummary: vi.fn(() => Promise.resolve({ count: 0, latestApplicantName: null, latestPostingTitle: null })) };
 });
 vi.mock("../../api/attendance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/attendance")>();

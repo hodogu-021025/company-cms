@@ -23,6 +23,10 @@ admin:
 app:
   # refreshToken 쿠키의 Secure 플래그. 휴대폰 등에서 사설 IP(http://192.168.x.x)로 붙는 로컬 테스트는 false.
   cookie-secure: false
+  # 공휴일 자동 가져오기 (선택): 공공데이터포털 "한국천문연구원_특일 정보" 활용 신청 뒤 받은 인증키.
+  # 비워 두면 관리자가 공휴일 관리 화면에서 직접 넣는다
+  holidays:
+    api-key: ""
 
 # 첨부파일 저장소. 운영 서버와 같은 오브젝트 스토리지(S3 호환) 버킷을 써야 다른 PC·서버에서 올린 파일이 보인다.
 # 값은 손으로 적지 말고 `wsl bash deploy/scripts/sync-local-storage.sh` 로 서버 .env 에서 가져온다.

@@ -20,10 +20,15 @@ vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();
   return { ...actual, fetchLeaveApprovals: api.fetchLeaveApprovals, fetchMyPendingLeaves: api.fetchMyPendingLeaves };
 });
-const careersApi = vi.hoisted(() => ({ fetchApplications: vi.fn(() => Promise.resolve([] as unknown[])) }));
+const careersApi = vi.hoisted(() => ({ fetchPendingSummary: vi.fn(() => Promise.resolve({ count: 0, latestApplicantName: null, latestPostingTitle: null } as unknown)) }));
 vi.mock("../../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/careers")>();
-  return { ...actual, fetchApplications: careersApi.fetchApplications };
+  return { ...actual, fetchPendingSummary: careersApi.fetchPendingSummary };
+});
+const attendanceApi = vi.hoisted(() => ({ fetchCorrectionApprovals: vi.fn(() => Promise.resolve([] as unknown[])) }));
+vi.mock("../../api/attendance", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/attendance")>();
+  return { ...actual, fetchCorrectionApprovals: attendanceApi.fetchCorrectionApprovals };
 });
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
@@ -127,17 +132,31 @@ describe("NotificationCard", () => {
     auth.user = { userId: 1, username: "lead", roles: ["ROLE_EMPLOYEE", "ROLE_MANAGER"] };
     api.fetchLeaveApprovals.mockResolvedValue([]);
     api.fetchNotifications.mockResolvedValue([]);
-    careersApi.fetchApplications.mockResolvedValue([
-      { id: 11, applicantName: "홍지원", postingTitle: "백엔드 개발자 (Spring Boot)", status: "RECEIVED" },
-      { id: 12, applicantName: "김지원", postingTitle: "프론트엔드 개발자 (React)", status: "RECEIVED" },
-    ] as unknown[]);
+    careersApi.fetchPendingSummary.mockResolvedValue({ count: 2, latestApplicantName: "홍지원", latestPostingTitle: "백엔드 개발자 (Spring Boot)" });
     renderCard();
     const row = await screen.findByRole("link", { name: "검토 대기 지원서 2건 보기" });
-    expect(careersApi.fetchApplications).toHaveBeenCalledWith("RECEIVED");
+    // 목록 전체가 아니라 건수 요약만 읽는다
+    expect(careersApi.fetchPendingSummary).toHaveBeenCalled();
     expect(row).toHaveAttribute("href", "/intranet/careers");
     expect(row).toHaveTextContent("채용 관리 필요");
     expect(row).toHaveTextContent("홍지원 · 백엔드 개발자 (Spring Boot) 외 1건");
     expect(screen.getByLabelText("2건")).toBeInTheDocument();
+  });
+
+  it("팀장·관리자에게 결정할 근태 정정 요청이 있으면 팀 근태로 가는 알림이 뜨고 배지에 센다", async () => {
+    auth.user = { userId: 1, username: "lead", roles: ["ROLE_EMPLOYEE", "ROLE_MANAGER"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.fetchNotifications.mockResolvedValue([]);
+    careersApi.fetchPendingSummary.mockResolvedValue({ count: 0, latestApplicantName: null, latestPostingTitle: null });
+    attendanceApi.fetchCorrectionApprovals.mockResolvedValueOnce([
+      { id: 5, userId: 3, requesterName: "김직원", department: "개발팀", workDate: "2026-09-14", clockIn: "2026-09-14T09:00:00", clockOut: "2026-09-14T18:00:00", reason: "누락", status: "PENDING", deciderName: null, decidedAt: null, decisionNote: null, createdAt: "2026-09-15T09:00:00", before: null },
+    ]);
+    renderCard();
+    const row = await screen.findByRole("link", { name: "김직원 근태 정정 요청 보기" });
+    expect(row).toHaveAttribute("href", "/intranet/attendance/team");
+    expect(row).toHaveTextContent("근태 정정 승인 필요");
+    expect(row).toHaveTextContent("2026.09.14 출퇴근 정정");
+    expect(screen.getByLabelText("1건")).toBeInTheDocument();
   });
 
   it("직원에게는 채용 알림을 읽지 않는다", async () => {
@@ -145,7 +164,7 @@ describe("NotificationCard", () => {
     api.fetchNotifications.mockResolvedValue([]);
     renderCard();
     await screen.findByText("현재 알림이 없습니다.");
-    expect(careersApi.fetchApplications).not.toHaveBeenCalled();
+    expect(careersApi.fetchPendingSummary).not.toHaveBeenCalled();
   });
 
   it("다섯 건이 넘으면 나머지는 '외 N건 더 보기'로 묶는다", async () => {

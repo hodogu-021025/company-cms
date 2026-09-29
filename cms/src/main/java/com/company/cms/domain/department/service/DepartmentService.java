@@ -12,6 +12,8 @@ import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import com.company.cms.domain.user.service.UserDepartmentLookup;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -108,7 +110,9 @@ public class DepartmentService {
     }
 
     // 이름 변경: 그 부서 사람들의 부서 문자열도 함께 바꾼다 (휴가 승인의 부서 비교가 계속 맞도록)
+    // 부서 이름이 바뀌면 그 부서 사용자 전원의 부서 값이 바뀌므로 부서 캐시를 통째로 지운다
     @Transactional
+    @CacheEvict(cacheNames = UserDepartmentLookup.CACHE, allEntries = true)
     public DepartmentResponse rename(Long id, String name, boolean isAdmin) {
         assertAdmin(isAdmin);
         Department department = find(id);
@@ -139,6 +143,7 @@ public class DepartmentService {
 
     // 사용자 부서 배정. departmentId 가 null 이면 미배정
     @Transactional
+    @CacheEvict(cacheNames = UserDepartmentLookup.CACHE, key = "#userId")
     public void assign(Long userId, Long departmentId, boolean isAdmin) {
         assertAdmin(isAdmin);
         User user = userRepository.findById(userId).orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));

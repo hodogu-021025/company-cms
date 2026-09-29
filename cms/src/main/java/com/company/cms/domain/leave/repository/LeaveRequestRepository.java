@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -77,6 +78,15 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
         ORDER BY l.startDate ASC
         """)
     List<LeaveRequest> findApprovedBetween(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // 팀 근태: 여러 사람의 승인된 휴가를 한 번에
+    @Query("""
+        SELECT l FROM LeaveRequest l
+        WHERE l.user.id IN :userIds AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
+          AND l.startDate <= :to AND l.endDate >= :from
+        """)
+    List<LeaveRequest> findApprovedBetweenForUsers(@Param("userIds") Collection<Long> userIds,
+                                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     // 일정표 달력에 얹을 휴가: 내 것은 대기 중인 것까지, 같은 부서 사람은 승인된 것만
     @Query("""

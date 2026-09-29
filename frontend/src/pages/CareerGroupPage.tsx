@@ -2,13 +2,15 @@ import { Link, useParams } from "react-router-dom";
 import { Header } from "../components/Header";
 import { careerGroupBySlug } from "../data/careerGroups";
 import { CareerPostingCard } from "../components/CareerPostingCard";
-import { careerPostingsByGroup } from "../data/careerPostings";
+import { LogoLoader } from "../components/LogoLoader";
+import { useCareerPostings } from "../data/useCareerPostings";
 
 // 직군별 공고 목록(/careers/develop 등). 공고 카드를 누르면 상세(/careers/:group/:id)로 간다
 export function CareerGroupPage() {
   const { group: slug } = useParams();
   const group = careerGroupBySlug(slug);
-  const postings = group === null ? [] : careerPostingsByGroup(group.slug);
+  // 공고는 서버에서 읽는다 (없는 직군이면 읽지 않는다)
+  const { postings, error } = useCareerPostings(group === null ? undefined : group.slug);
 
   return (
     <div>
@@ -26,7 +28,11 @@ export function CareerGroupPage() {
             <h1 style={{ margin: "12px 0 8px", fontSize: 30, color: "var(--color-text)" }}>{group.name}</h1>
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>{group.description}</p>
 
-            {postings.length === 0 ? (
+            {error ? (
+              <p style={{ margin: "28px 0 0", fontSize: 14, color: "var(--color-danger)" }}>공고를 불러오지 못했습니다.</p>
+            ) : postings === null ? (
+              <LogoLoader size={28} label="공고 불러오는 중" style={{ padding: "28px 0" }} />
+            ) : postings.length === 0 ? (
               <p style={{ margin: "28px 0 0", fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
                 현재 진행 중인 {group.name} 공고가 없습니다. 새로운 공고는 이 페이지에 올라옵니다.
               </p>

@@ -4,27 +4,33 @@ import {
   clockIn,
   clockOut,
   fetchMonthlyAttendance,
+  fetchMyCorrections,
   formatClock,
   formatMinutes,
   monthKey,
   OVERTIME_COLOR,
   workedMinutesSoFar,
+  type AttendanceCorrection,
   type AttendanceRecord,
   type AttendanceStatus,
   type MonthlyAttendance,
   type TodayAttendance,
 } from "../../api/attendance";
 import { ApiError } from "../../api/client";
+import { useLocation, useNavigate } from "react-router-dom";
 import { endOvertime, startOvertime } from "../../api/attendance";
 import { holidayName, useHolidays } from "../../api/holidays";
 import { LEAVE_TYPE_LABEL, type LeaveType } from "../../api/leaves";
 import { loadTodayAttendance } from "../../components/intranet/attendanceCache";
 import { onAttendanceChanged } from "../../lib/intranetStream";
+import { onNotificationsChanged } from "../../api/notifications";
 import { useStreamConnected } from "../../lib/useIntranetStream";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
 import { panelCardStyle } from "../../styles/shared";
+import type { PageResponse } from "../../api/types";
+import { CorrectionForm, MyCorrections } from "./AttendanceCorrections";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 // 월별 표는 한 페이지에 11일씩 (한 달이 최대 3페이지)
@@ -41,6 +47,15 @@ const PUNCH_ERROR: Record<PunchKind, string> = {
 
 function errorMessage(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.message : fallback;
+}
+
+// 버튼을 눌러 다시 읽은 직후 같은 변경의 서버 신호가 도착하기까지 넉넉히 잡은 시간
+const SIGNAL_ECHO_MS = 3000;
+
+// 서버 신호로 바뀔 수 있는 기록이 든 달: 오늘과 어제(자정을 넘긴 근무·초과 근무)
+function monthsWithRecentRecords(now: Date = new Date()): string[] {
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  return [monthKey(now), monthKey(yesterday)];
 }
 
 // 근태 1단계: 오늘 출근/퇴근 버튼 + 이번 달 기록 표. 판정(지각·조퇴)은 서버가 한다.
@@ -84,14 +99,60 @@ export function AttendancePage() {
     void loadToday();
   }, [loadToday]);
   useEffect(() => loadMonth(), [loadMonth]);
-  // 서버에서 근태 기록이 바뀌면 다시 읽는다: 18:00 자동 퇴근, 다른 탭·휴대폰에서 누른 출퇴근과 초과 근무
+  // 근태 정정: 요청 양식을 연 날짜와 내 요청 목록
+  const [correcting, setCorrecting] = useState<{ date: string; record: AttendanceRecord | null; isToday: boolean } | null>(null);
+  const [corrections, setCorrections] = useState<PageResponse<AttendanceCorrection> | null>(null);
+  const [correctionPage, setCorrectionPage] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  // 알림(자정 초과 근무 자동 종료)을 누르면 ?correct=YYYY-MM-DD 로 들어온다: 그 달로 옮기고 그 날의 정정 요청 양식을 연다
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [correctTarget, setCorrectTarget] = useState<string | null>(null);
+  useEffect(() => {
+    const target = new URLSearchParams(location.search).get("correct");
+    if (!target || !/^\d{4}-\d{2}-\d{2}$/.test(target)) return;
+    const [y, m] = target.split("-").map(Number);
+    setMonth(new Date(y, m - 1, 1));
+    setCorrectTarget(target);
+    // 새로고침·뒤로 가기로 양식이 다시 열리지 않게 주소에서 뺀다
+    navigate(location.pathname, { replace: true });
+  }, [location.search, location.pathname, navigate]);
+  useEffect(() => {
+    if (!correctTarget || !monthly || monthly.month !== correctTarget.slice(0, 7)) return;
+    setCorrecting({ date: correctTarget, record: monthly.records.find((r) => r.workDate === correctTarget) ?? null, isToday: correctTarget === today?.date });
+    setNotice(null);
+    setCorrectTarget(null);
+  }, [correctTarget, monthly, today]);
+
+  const loadCorrections = useCallback(() => {
+    fetchMyCorrections(correctionPage)
+      .then(setCorrections)
+      .catch(() => setCorrections(null));
+  }, [correctionPage]);
+  useEffect(() => loadCorrections(), [loadCorrections]);
+  // 요청을 보내거나 팀장이 결정하면 알림 신호가 온다: 요청 목록을 다시 읽는다
+  useEffect(() => onNotificationsChanged(loadCorrections), [loadCorrections]);
+  // 새로 승인된 요청이 보이면 그 날 기록이 바뀌었으므로 보고 있는 달을 다시 읽는다 (처음 읽을 때는 제외)
+  const approvedIdsRef = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (!corrections) return;
+    const approved = new Set(corrections.content.filter((c) => c.status === "APPROVED").map((c) => c.id));
+    const before = approvedIdsRef.current;
+    approvedIdsRef.current = approved;
+    if (before && [...approved].some((id) => !before.has(id))) loadMonth();
+  }, [corrections, loadMonth]);
+  // 이 화면에서 버튼을 눌러 방금 다시 읽은 시각. 곧 같은 변경의 서버 신호가 오므로 그때는 또 읽지 않는다
+  const punchReloadedAtRef = useRef(0);
+  // 서버에서 근태 기록이 바뀌면 다시 읽는다: 18:00 자동 퇴근, 자정 초과 근무 종료, 다른 탭·휴대폰에서 누른 출퇴근과 초과 근무
   useEffect(
     () =>
       onAttendanceChanged(() => {
+        if (Date.now() - punchReloadedAtRef.current < SIGNAL_ECHO_MS) return;
         void loadToday();
-        loadMonth();
+        // 바뀌는 기록은 오늘이나 어제(자정을 넘긴 근무·초과 근무) 것이라, 그 날이 든 달을 볼 때만 월별 표를 다시 읽는다
+        if (monthsWithRecentRecords().includes(key)) loadMonth();
       }),
-    [loadToday, loadMonth],
+    [loadToday, loadMonth, key],
   );
 
   // 근무 종료 시각이 지나 자동 퇴근을 반영하려고 다시 읽는 것은 기록마다 한 번만 한다.
@@ -124,6 +185,7 @@ export function AttendancePage() {
       await loadToday();
       // 오늘이 든 달을 보고 있으면 표도 새로 읽는다
       if (today && monthKey(new Date(today.date)) === key) loadMonth();
+      punchReloadedAtRef.current = Date.now();
     } catch (err) {
       setError(errorMessage(err, PUNCH_ERROR[kind]));
     } finally {
@@ -132,10 +194,12 @@ export function AttendancePage() {
   }
 
   function moveMonth(delta: number) {
+    setCorrecting(null);
     setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
   }
   function goThisMonth() {
     const now = new Date();
+    setCorrecting(null);
     setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
   }
 
@@ -145,6 +209,7 @@ export function AttendancePage() {
       <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 24px 48px" }}>
         <h1 style={{ margin: "0 0 16px", fontSize: 22, color: "var(--color-text)" }}>근태</h1>
         {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+        {notice && <p role="status" style={{ margin: "0 0 12px", color: "var(--color-primary)", fontSize: 14 }}>{notice}</p>}
 
         {today === null && !error ? (
           <LogoLoader />
@@ -169,11 +234,37 @@ export function AttendancePage() {
           ) : (
             <>
               <SummaryRow monthly={monthly} />
+              {correcting && (
+                <CorrectionForm
+                  key={correcting.date}
+                  date={correcting.date}
+                  record={correcting.record}
+                  isToday={correcting.isToday}
+                  onCancel={() => setCorrecting(null)}
+                  onDone={() => {
+                    setCorrecting(null);
+                    setNotice("정정 요청을 보냈습니다.");
+                    loadCorrections();
+                  }}
+                />
+              )}
               {/* key 로 달이 바뀌면 페이지를 처음부터 다시 잡는다 */}
-              <RecordsTable key={key} month={month} monthly={monthly} todayDate={today?.date ?? null} />
+              <RecordsTable
+                key={key}
+                month={month}
+                monthly={monthly}
+                todayDate={today?.date ?? null}
+                pendingDates={new Set((corrections?.content ?? []).filter((c) => c.status === "PENDING").map((c) => c.workDate))}
+                onRequest={(date, record, isToday) => {
+                  setNotice(null);
+                  setCorrecting({ date, record, isToday });
+                }}
+              />
             </>
           )}
         </div>
+
+        <MyCorrections data={corrections} onPage={setCorrectionPage} onChanged={loadCorrections} />
       </div>
     </div>
   );
@@ -544,7 +635,20 @@ function SummaryRow({ monthly }: { monthly: MonthlyAttendance }) {
 // 그 달의 날짜를 모두 줄로 놓고 기록을 채운다. 오늘 이후는 비워 두고, 입사 뒤 지난 근무일에 기록·휴가가 없으면 "결근".
 // 입사 전 날짜는 "-" 로 둔다.
 // 11일씩 페이지로 나누고, 이번 달이면 오늘이 든 페이지를 먼저 보여준다.
-function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: MonthlyAttendance; todayDate: string | null }) {
+function RecordsTable({
+  month,
+  monthly,
+  todayDate,
+  pendingDates,
+  onRequest,
+}: {
+  month: Date;
+  monthly: MonthlyAttendance;
+  todayDate: string | null;
+  // 승인 대기 중인 정정 요청이 있는 날짜 (다시 요청할 수 없다)
+  pendingDates: ReadonlySet<string>;
+  onRequest: (date: string, record: AttendanceRecord | null, isToday: boolean) => void;
+}) {
   const byDate = new Map(monthly.records.map((r) => [r.workDate, r]));
   const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const leaveOf = (iso: string): LeaveType | null => monthly.leaves.find((l) => l.startDate <= iso && iso <= l.endDate)?.type ?? null;
@@ -570,7 +674,7 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
         <thead>
           <tr style={{ color: "var(--color-text-muted)", fontSize: 13 }}>
-            {["날짜", "출근", "퇴근", "근무시간", "초과 근무", "상태"].map((h) => (
+            {["날짜", "출근", "퇴근", "근무시간", "초과 근무", "상태", ""].map((h) => (
               <th
                 key={h}
                 scope="col"
@@ -649,6 +753,17 @@ function RecordsTable({ month, monthly, todayDate }: { month: Date; monthly: Mon
                     ) : (
                       <AbsentBadge />
                     )}
+                  </td>
+                  {/* 정정 요청: 입사 뒤의 근무일(또는 기록이 있는 날). 기록 없는 휴가 날과 아직 끝나지 않은 초과 근무만 한 날은 빼고,
+                      대기 중이면 표시만. 초과 근무만 한 날은 초과 근무 종료 시각만 고친다 */}
+                  <td style={{ ...cellStyle, textAlign: "right", width: 72 }}>
+                    {pendingDates.has(iso) ? (
+                      <span style={{ fontSize: 12, fontWeight: 600, color: OVERTIME_COLOR }}>정정 대기</span>
+                    ) : iso >= monthly.joinedOn && (record ? !record.overtimeOnly || record.overtimeEnd !== null : !offDay && !leave) ? (
+                      <button type="button" onClick={() => onRequest(iso, record, isToday)} style={correctButtonStyle} aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 정정 요청`}>
+                        정정
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               );
@@ -742,6 +857,18 @@ const cellStyle: CSSProperties = {
   borderBottom: "1px solid var(--color-border)",
   whiteSpace: "nowrap",
   fontVariantNumeric: "tabular-nums",
+};
+
+// 표 끝의 "정정" 버튼: 매일 줄마다 있어 눈에 띄지 않게 글자만
+const correctButtonStyle: CSSProperties = {
+  padding: 0,
+  border: "none",
+  background: "transparent",
+  fontSize: 12,
+  fontWeight: 600,
+  color: "var(--color-text-muted)",
+  cursor: "pointer",
+  fontFamily: "inherit",
 };
 
 const navButtonStyle: CSSProperties = {

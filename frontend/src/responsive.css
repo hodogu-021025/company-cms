@@ -43,3 +43,10 @@
     overflow-x: auto;
   }
 }
+
+/* 열이 많은 표(문제 관리): 1000px 미만에서 카드 안에서만 가로로 스크롤한다 */
+@media (max-width: 999px) {
+  .table-scroll-medium {
+    overflow-x: auto;
+  }
+}

@@ -1,5 +1,7 @@
 import { apiJson } from "./client";
 import type { LeaveType } from "./leaves";
+import { announceNotificationsChanged } from "./notifications";
+import type { PageResponse } from "./types";
 
 // 근태 1단계: 내 출퇴근 기록 (/api/intranet/attendance, 직원 이상). 시각은 모두 서버(한국 시간) 기준이다.
 export type AttendanceStatus = "NORMAL" | "LATE" | "EARLY_LEAVE" | "LATE_EARLY_LEAVE";
@@ -121,6 +123,16 @@ export function workedMinutesSoFar(record: AttendanceRecord, lunchStart: string,
   return Math.max(0, Math.round((nowMs - from) / 60_000) - lunch);
 }
 
+// 진행 중인 초과 근무의 분. 서버는 그 근무일 24:00 에 자동으로 끝내고 기록도 24:00 까지만 남기므로,
+// 자정이 지나도 화면이 24:00 에서 멈추게 한다 (자정 작업이 반영되기 전에 켜 둔 화면에서 시간이 계속 오르지 않게)
+export function overtimeMinutesSoFar(record: AttendanceRecord, nowMs: number): number {
+  if (!record.overtimeStart) return 0;
+  const [y, m, d] = record.workDate.split("-").map(Number);
+  const cutoffMs = new Date(y, m - 1, d + 1).getTime();
+  const endMs = Math.min(nowMs, cutoffMs);
+  return Math.max(0, (endMs - new Date(record.overtimeStart).getTime()) / 60_000);
+}
+
 // 분 → "8시간 12분" (0분이면 "0분")
 export function formatMinutes(minutes: number): string {
   const m = Math.max(0, Math.floor(minutes));
@@ -133,4 +145,117 @@ export function formatMinutes(minutes: number): string {
 // Date → "2026-09" (월별 조회 파라미터)
 export function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// 팀 근태 (팀장: 자기 부서, 관리자: 전체·부서로 거르기). 사람마다 오늘 상태와 그 달 요약
+export type TeamTodayState = "OFF" | "LEAVE" | "BEFORE" | "WORKING" | "OVERTIME" | "DONE";
+
+export const TEAM_TODAY_LABEL: Record<TeamTodayState, string> = {
+  OFF: "휴무",
+  LEAVE: "휴가",
+  BEFORE: "출근 전",
+  WORKING: "근무 중",
+  OVERTIME: "초과 근무 중",
+  DONE: "퇴근",
+};
+
+export interface TeamAttendanceMember {
+  userId: number;
+  name: string;
+  department: string | null;
+  today: { state: TeamTodayState; clockIn: string | null; clockOut: string | null; status: AttendanceStatus | null };
+  summary: AttendanceSummary;
+}
+
+export interface TeamAttendance {
+  month: string;
+  today: string;
+  // 관리자면 true (부서 고르기를 보여준다)
+  all: boolean;
+  departments: string[];
+  members: TeamAttendanceMember[];
+}
+
+export function fetchTeamAttendance(month: string, department?: string): Promise<TeamAttendance> {
+  const query = new URLSearchParams({ month });
+  if (department) query.set("department", department);
+  return apiJson<TeamAttendance>(`/intranet/attendance/team?${query}`);
+}
+
+// 근태 정정 요청: 출퇴근을 못 찍었거나 잘못 찍은 날의 시각을 고쳐 달라고 요청하고, 같은 부서 팀장이나 관리자가 승인·반려한다
+export type CorrectionStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELED";
+
+export const CORRECTION_STATUS_LABEL: Record<CorrectionStatus, string> = {
+  PENDING: "승인 대기",
+  APPROVED: "승인",
+  REJECTED: "반려",
+  CANCELED: "취소",
+};
+
+export interface AttendanceCorrection {
+  id: number;
+  userId: number;
+  // 결정함에서만 채워진다
+  requesterName: string | null;
+  department: string | null;
+  workDate: string;
+  // 초과 근무만 한 날의 요청이면 비어 있다 (초과 근무 종료만 고친다)
+  clockIn: string | null;
+  // 오늘 날짜의 요청이면 비어 있을 수 있다 (출근만 고칠 때)
+  clockOut: string | null;
+  // 고칠 초과 근무 종료 시각 (고치지 않으면 null)
+  overtimeEnd: string | null;
+  reason: string;
+  status: CorrectionStatus;
+  deciderName: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
+  createdAt: string;
+  // 결정함에서: 지금 그 날 기록 (없으면 null)
+  before: { clockIn: string; clockOut: string | null; overtimeOnly: boolean; overtimeStart: string | null; overtimeEnd: string | null } | null;
+}
+
+export interface CorrectionInput {
+  workDate: string;
+  // "09:00". 초과 근무만 한 날은 출퇴근 없이 overtimeEnd 만 보낸다
+  clockIn: string | null;
+  clockOut: string | null;
+  overtimeEnd: string | null;
+  reason: string;
+}
+
+// 초과 근무 종료 시각 "21:30". 자정 자동 종료(다음 날 00:00)는 "24:00" 으로 보인다
+export function formatOvertimeEnd(iso: string, workDate: string): string {
+  return iso.slice(0, 10) > workDate ? "24:00" : formatClock(iso);
+}
+
+// 요청·취소·결정 뒤에는 알림 카드(결정할 요청 줄)를 바로 다시 읽게 한다
+function changed<T>(value: T): T {
+  announceNotificationsChanged();
+  return value;
+}
+
+export function requestCorrection(input: CorrectionInput): Promise<AttendanceCorrection> {
+  return apiJson<AttendanceCorrection>("/intranet/attendance/corrections", { method: "POST", body: JSON.stringify(input) }).then(changed);
+}
+
+export function fetchMyCorrections(page = 0, size = 10): Promise<PageResponse<AttendanceCorrection>> {
+  return apiJson<PageResponse<AttendanceCorrection>>(`/intranet/attendance/corrections/mine?page=${page}&size=${size}`);
+}
+
+export async function cancelCorrection(id: number): Promise<void> {
+  await apiJson<void>(`/intranet/attendance/corrections/${id}`, { method: "DELETE" });
+  changed(undefined);
+}
+
+export function fetchCorrectionApprovals(): Promise<AttendanceCorrection[]> {
+  return apiJson<AttendanceCorrection[]>("/intranet/attendance/corrections/approvals");
+}
+
+export function approveCorrection(id: number): Promise<AttendanceCorrection> {
+  return apiJson<AttendanceCorrection>(`/intranet/attendance/corrections/${id}/approve`, { method: "POST", body: JSON.stringify({}) }).then(changed);
+}
+
+export function rejectCorrection(id: number, note: string): Promise<AttendanceCorrection> {
+  return apiJson<AttendanceCorrection>(`/intranet/attendance/corrections/${id}/reject`, { method: "POST", body: JSON.stringify({ note }) }).then(changed);
 }

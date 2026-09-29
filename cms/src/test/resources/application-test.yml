@@ -27,6 +27,9 @@ spring:
     password: ""
 
 app:
+  # 테스트는 공공데이터포털을 부르지 않는다 (local 프로필에 키가 있어도 덮어쓴다)
+  holidays:
+    api-key: ""
   mail:
     verification:
       # 여러 테스트가 같은 IP(127.0.0.1)로 보내므로 IP 한도에 걸리지 않게

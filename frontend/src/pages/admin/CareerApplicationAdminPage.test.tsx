@@ -42,7 +42,7 @@ const row: CareerApplication = {
 describe("CareerApplicationAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchApplications.mockResolvedValue([row]);
+    api.fetchApplications.mockResolvedValue({ content: [row], page: 0, size: 10, totalElements: 1, totalPages: 1 });
     api.updateApplicationStatus.mockImplementation((_id: number, status: string, sendMail?: boolean) => Promise.resolve({ ...row, status, notifiedAt: sendMail ? "2026-09-23T09:00:00" : null }));
     client.downloadFile.mockResolvedValue(undefined);
     render(
@@ -53,7 +53,7 @@ describe("CareerApplicationAdminPage", () => {
   });
 
   it("지원서를 표로 보여주고, 이력서를 받고, 상태를 바꾼다", async () => {
-    expect(api.fetchApplications).toHaveBeenCalledWith(null);
+    expect(api.fetchApplications).toHaveBeenCalledWith(null, 0);
     const table = await screen.findByRole("table");
     expect(within(table).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
     // 접수일은 날짜 아래 시간, 지원자는 이름 아래 연락처
@@ -169,6 +169,6 @@ describe("CareerApplicationAdminPage", () => {
     await screen.findByRole("table");
     await userEvent.click(screen.getByRole("combobox", { name: "상태별 보기" }));
     await userEvent.click(screen.getByRole("option", { name: "합격" }));
-    await waitFor(() => expect(api.fetchApplications).toHaveBeenLastCalledWith("ACCEPTED"));
+    await waitFor(() => expect(api.fetchApplications).toHaveBeenLastCalledWith("ACCEPTED", 0));
   });
 });

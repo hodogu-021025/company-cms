@@ -6,7 +6,9 @@ import com.company.cms.common.storage.AttachmentPolicy;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.career.dto.CareerApplicationRequest;
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.domain.career.dto.CareerApplicationResponse;
+import com.company.cms.domain.career.dto.CareerPendingSummary;
 import com.company.cms.domain.career.dto.MyApplicationResponse;
 import com.company.cms.domain.career.entity.ApplicationStatus;
 import com.company.cms.domain.career.entity.AptitudeAttempt;
@@ -18,8 +20,12 @@ import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
 import com.company.cms.domain.user.service.SendRateLimiter;
+import com.company.cms.domain.user.service.UserDepartmentLookup;
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,10 +66,11 @@ public class CareerApplicationService {
     private final AptitudeAttemptRepository attemptRepository;
     private final AptitudeTestService testService;
     private final Clock clock;
+    private final UserDepartmentLookup departmentLookup;
 
     public CareerApplicationService(CareerApplicationRepository repository, UserRepository userRepository, FileStorageService fileStorageService,
                                     CareerMailer mailer, CareerPostingCatalog catalog, AptitudeAttemptRepository attemptRepository,
-                                    AptitudeTestService testService, Clock clock,
+                                    AptitudeTestService testService, Clock clock, UserDepartmentLookup departmentLookup,
                                     @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour) {
         this.repository = repository;
         this.userRepository = userRepository;
@@ -73,6 +80,7 @@ public class CareerApplicationService {
         this.attemptRepository = attemptRepository;
         this.testService = testService;
         this.clock = clock;
+        this.departmentLookup = departmentLookup;
         this.ipLimiter = new SendRateLimiter(maxPerIpPerHour, Duration.ofHours(1));
     }
 
@@ -136,29 +144,46 @@ public class CareerApplicationService {
         if (user == null) throw new AccessDeniedException(NOT_MANAGER_MESSAGE);
         if (user.isAdmin()) return CareerScope.ALL;
         if (!user.isManager()) throw new AccessDeniedException(NOT_MANAGER_MESSAGE);
-        String department = userRepository.findById(user.userId()).map(User::getDepartment).orElse(null);
+        // 부서는 캐시에서 (요청마다 원격 DB 를 다시 읽지 않는다)
+        String department = departmentLookup.departmentOf(user.userId());
         return new CareerScope(CareerGroupDepartments.groupsForDepartment(department));
     }
 
-    // 상태를 고르지 않으면 적성검사를 통과한 지원서만 (검사 대기·불합격은 필터로 따로 본다). 응시 결과를 한 번에 붙인다
+    // 상태를 고르지 않으면 적성검사를 통과한 지원서만 (검사 대기·불합격은 필터로 따로 본다). 최신순으로 한 페이지씩,
+    // 그 페이지의 응시 결과를 한 번에 붙인다
     @Transactional(readOnly = true)
-    public List<CareerApplicationResponse> list(CareerScope scope, ApplicationStatus status) {
-        List<CareerApplication> rows;
+    public PageResponse<CareerApplicationResponse> list(CareerScope scope, ApplicationStatus status, int page, int size) {
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        if (!scope.isAll() && scope.groups().isEmpty()) {
+            return new PageResponse<>(List.of(), pageable.getPageNumber(), size, 0, 0);
+        }
+        Page<CareerApplication> rows;
         if (scope.isAll()) {
-            rows = status == null
-                    ? repository.findAllByStatusNotInOrderByCreatedAtDesc(TEST_STAGE)
-                    : repository.findAllByStatusOrderByCreatedAtDesc(status);
-        } else if (scope.groups().isEmpty()) {
-            rows = List.of();
+            rows = status == null ? repository.findAllByStatusNotIn(TEST_STAGE, pageable) : repository.findAllByStatus(status, pageable);
         } else {
             rows = status == null
-                    ? repository.findAllByPostingGroupInAndStatusNotInOrderByCreatedAtDesc(scope.groups(), TEST_STAGE)
-                    : repository.findAllByPostingGroupInAndStatusOrderByCreatedAtDesc(scope.groups(), status);
+                    ? repository.findAllByPostingGroupInAndStatusNotIn(scope.groups(), TEST_STAGE, pageable)
+                    : repository.findAllByPostingGroupInAndStatus(scope.groups(), status, pageable);
         }
         Map<Long, AptitudeAttempt> attempts = rows.isEmpty() ? Map.of()
-                : attemptRepository.findAllByApplicationIdIn(rows.stream().map(CareerApplication::getId).toList()).stream()
+                : attemptRepository.findAllByApplicationIdIn(rows.getContent().stream().map(CareerApplication::getId).toList()).stream()
                         .collect(Collectors.toMap(a -> a.getApplication().getId(), Function.identity()));
-        return rows.stream().map(a -> CareerApplicationResponse.from(a, attempts.get(a.getId()))).toList();
+        return PageResponse.from(rows, a -> CareerApplicationResponse.from(a, attempts.get(a.getId())));
+    }
+
+    // 알림 카드: 검토를 기다리는(접수 상태) 지원서 건수와 가장 최근 한 건. 없으면 건수만 세고 끝낸다
+    @Transactional(readOnly = true)
+    public CareerPendingSummary pendingSummary(CareerScope scope) {
+        if (!scope.isAll() && scope.groups().isEmpty()) return CareerPendingSummary.NONE;
+        long count = scope.isAll()
+                ? repository.countByStatus(ApplicationStatus.RECEIVED)
+                : repository.countByPostingGroupInAndStatus(scope.groups(), ApplicationStatus.RECEIVED);
+        if (count == 0) return CareerPendingSummary.NONE;
+        return (scope.isAll()
+                ? repository.findFirstByStatusOrderByCreatedAtDesc(ApplicationStatus.RECEIVED)
+                : repository.findFirstByPostingGroupInAndStatusOrderByCreatedAtDesc(scope.groups(), ApplicationStatus.RECEIVED))
+                .map(a -> new CareerPendingSummary(count, a.getApplicantName(), a.getPostingTitle()))
+                .orElse(CareerPendingSummary.NONE);
     }
 
     // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보내고 보낸 시각을 남긴다

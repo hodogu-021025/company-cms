@@ -52,6 +52,8 @@ public class SecurityConfig {
                         // 챗봇 미응답 질문 보고: 비회원도 챗봇을 쓰므로 로그인 없이 허용
                         .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/chat/rules").permitAll()
+                        // 채용공고 조회: 공개 페이지라 로그인 없이 (만들기·고치기는 /api/intranet/careers/postings)
+                        .requestMatchers(HttpMethod.GET, "/api/careers/postings", "/api/careers/postings/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // 인트라넷(일정 등)은 직원·관리자만
                         .requestMatchers("/api/intranet/**").hasAnyRole("EMPLOYEE", "MANAGER", "ADMIN")

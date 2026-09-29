@@ -21,6 +21,9 @@ function unreadLabel(unread: UnreadCounts): string {
 }
 const EDGE_GAP = 8;
 const DEFAULT_TOP = 84;
+// 이보다 좁은 창에서는 페이지 본문(최대 1080px + 여백)이 버튼 자리까지 오므로, 기본 위치를 오른쪽 아래로 내려
+// 채용 관리의 필터처럼 페이지 우측 상단에 놓인 것들을 가리지 않게 한다. 끌어서 옮긴 높이는 그대로 기억된다
+const NARROW_WIDTH = 1240;
 const PANEL_GAP = 8;
 const PANEL_HEIGHT = 480;
 // 패널이 이 높이만큼도 들어가지 않으면 버튼 위로 연다
@@ -44,14 +47,24 @@ function clampTop(top: number): number {
   return Math.min(Math.max(top, min), Math.max(min, max));
 }
 
-function readSavedTop(): number {
+// 저장된 높이가 없을 때의 자리: 넓은 창은 헤더 바로 아래, 좁은 창은 오른쪽 아래
+function defaultTop(): number {
+  return window.innerWidth < NARROW_WIDTH ? clampTop(window.innerHeight - BUTTON_SIZE - EDGE_GAP) : DEFAULT_TOP;
+}
+
+function savedTop(): number | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const parsed = raw === null ? NaN : Number(raw);
-    return Number.isFinite(parsed) ? clampTop(parsed) : DEFAULT_TOP;
+    return Number.isFinite(parsed) ? parsed : null;
   } catch {
-    return DEFAULT_TOP;
+    return null;
   }
+}
+
+function readSavedTop(): number {
+  const saved = savedTop();
+  return saved === null ? defaultTop() : clampTop(saved);
 }
 
 // 인트라넷 오른쪽에 고정되는 사내 채팅 버튼. 직원·관리자에게만, 인트라넷 화면에서만 보인다.
@@ -131,10 +144,10 @@ export function IntranetChatButton() {
     return () => window.clearTimeout(timer);
   }, [closing]);
 
-  // 창 크기가 줄어 버튼이 화면 밖으로 나가지 않게 한다
+  // 창 크기가 바뀌면: 옮긴 적이 없으면 창 폭에 맞는 기본 자리로, 옮겼으면 화면 밖으로 나가지 않게만
   useEffect(() => {
     function onResize() {
-      setTop((current) => clampTop(current));
+      setTop((current) => (savedTop() === null ? defaultTop() : clampTop(current)));
     }
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);

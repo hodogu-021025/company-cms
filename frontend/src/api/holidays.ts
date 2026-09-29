@@ -57,6 +57,50 @@ export function useHolidays(years: number[]): void {
   }, [key]);
 }
 
+// 그 해의 공휴일을 다시 받게 한다 (공휴일 관리에서 고친 뒤)
+export function forgetHolidays(year: number): void {
+  loading.delete(year);
+  for (const key of Object.keys(byDate)) if (key.startsWith(`${year}-`)) delete byDate[key];
+}
+
+// ── 공휴일 관리 (관리자) ─────────────────────────────────────────────
+export interface AdminHoliday {
+  date: string;
+  name: string;
+  // MANUAL: 직접 입력 / API: 공공데이터포털에서 가져옴
+  source: "MANUAL" | "API";
+}
+
+export interface AdminHolidayYear {
+  year: number;
+  // 공공데이터포털 인증키가 있어 가져오기를 쓸 수 있는지
+  apiConfigured: boolean;
+  holidays: AdminHoliday[];
+}
+
+export function fetchAdminHolidays(year: number): Promise<AdminHolidayYear> {
+  return apiJson<AdminHolidayYear>(`/admin/holidays?year=${year}`);
+}
+
+// 한 날을 넣거나(이미 있으면 이름을 바꾼다)
+export async function saveHoliday(date: string, name: string): Promise<AdminHoliday> {
+  const saved = await apiJson<AdminHoliday>(`/admin/holidays/${date}`, { method: "PUT", body: JSON.stringify({ name }) });
+  forgetHolidays(Number(date.slice(0, 4)));
+  return saved;
+}
+
+export async function deleteHoliday(date: string): Promise<void> {
+  await apiJson<void>(`/admin/holidays/${date}`, { method: "DELETE" });
+  forgetHolidays(Number(date.slice(0, 4)));
+}
+
+// 공공데이터포털에서 그 해를 가져온다. 새로 넣거나 고친 수
+export async function importHolidays(year: number): Promise<{ changed: number }> {
+  const result = await apiJson<{ changed: number }>(`/admin/holidays/import?year=${year}`, { method: "POST" });
+  forgetHolidays(year);
+  return result;
+}
+
 // 달력 한 화면은 앞뒤 달까지 걸치므로, 그 달을 그리는 데 필요한 해들
 export function yearsAround(month: Date): number[] {
   const year = month.getFullYear();

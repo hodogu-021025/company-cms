@@ -1,11 +1,15 @@
 package com.company.cms.domain.career.service;
 
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.domain.career.dto.AptitudeQuestionRequest;
 import com.company.cms.domain.career.dto.AptitudeQuestionResponse;
 import com.company.cms.domain.career.entity.AptitudeQuestion;
 import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,24 +27,28 @@ public class AptitudeQuestionService {
     private final CareerPostingCatalog catalog;
 
     // group 이 null 이면 범위 안의 전부 (관리자는 공통 문항까지). "common" 은 모든 직군 공통 문항만.
-    // posting 은 직군을 골랐을 때의 세부: null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만
+    // posting 은 직군을 골랐을 때의 세부: null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만.
+    // 출제 순서, 같은 순서면 등록 순으로 한 페이지씩
     @Transactional(readOnly = true)
-    public List<AptitudeQuestionResponse> list(CareerScope scope, String group, String posting) {
-        List<AptitudeQuestion> rows;
+    public PageResponse<AptitudeQuestionResponse> list(CareerScope scope, String group, String posting, int page, int size) {
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), size, Sort.by("sortOrder", "id"));
+        Page<AptitudeQuestion> rows;
         if ("common".equals(group)) {
             if (!scope.isAll()) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
-            rows = repository.findAllByPostingGroupIsNullOrderBySortOrderAscIdAsc();
+            rows = repository.findAllByPostingGroupIsNull(pageable);
         } else if (group != null) {
             if (!scope.allows(group)) throw new AccessDeniedException(OUT_OF_SCOPE_MESSAGE);
-            if (posting == null) rows = repository.findAllByPostingGroupOrderBySortOrderAscIdAsc(group);
-            else if ("common".equals(posting)) rows = repository.findAllByPostingGroupAndPostingIdIsNullOrderBySortOrderAscIdAsc(group);
-            else rows = repository.findAllByPostingGroupAndPostingIdOrderBySortOrderAscIdAsc(group, posting);
+            if (posting == null) rows = repository.findAllByPostingGroup(group, pageable);
+            else if ("common".equals(posting)) rows = repository.findAllByPostingGroupAndPostingIdIsNull(group, pageable);
+            else rows = repository.findAllByPostingGroupAndPostingId(group, posting, pageable);
         } else if (scope.isAll()) {
-            rows = repository.findAllByOrderBySortOrderAscIdAsc();
+            rows = repository.findAll(pageable);
+        } else if (scope.groups().isEmpty()) {
+            return new PageResponse<>(List.of(), pageable.getPageNumber(), size, 0, 0);
         } else {
-            rows = repository.findAllByPostingGroupInOrderBySortOrderAscIdAsc(scope.groups());
+            rows = repository.findAllByPostingGroupIn(scope.groups(), pageable);
         }
-        return rows.stream().map(this::toResponse).toList();
+        return PageResponse.from(rows, this::toResponse);
     }
 
     private AptitudeQuestionResponse toResponse(AptitudeQuestion q) {

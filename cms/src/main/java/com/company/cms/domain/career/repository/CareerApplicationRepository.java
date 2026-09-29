@@ -17,10 +17,23 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
     // 관리자 기본 목록: 적성검사 단계(대기·불합격)를 뺀 지원서
     List<CareerApplication> findAllByStatusNotInOrderByCreatedAtDesc(java.util.Collection<ApplicationStatus> excluded);
 
-    // 팀장용: 자기 부서가 맡은 직군의 지원서만
-    List<CareerApplication> findAllByPostingGroupInAndStatusNotInOrderByCreatedAtDesc(java.util.Collection<String> groups, java.util.Collection<ApplicationStatus> excluded);
+    // 채용 관리 목록: 한 페이지씩 (정렬은 Pageable 로 최신순). 관리자는 전체, 팀장은 자기 부서가 맡은 직군만
+    org.springframework.data.domain.Page<CareerApplication> findAllByStatusNotIn(java.util.Collection<ApplicationStatus> excluded, org.springframework.data.domain.Pageable pageable);
 
-    List<CareerApplication> findAllByPostingGroupInAndStatusOrderByCreatedAtDesc(java.util.Collection<String> groups, ApplicationStatus status);
+    org.springframework.data.domain.Page<CareerApplication> findAllByStatus(ApplicationStatus status, org.springframework.data.domain.Pageable pageable);
+
+    org.springframework.data.domain.Page<CareerApplication> findAllByPostingGroupInAndStatusNotIn(java.util.Collection<String> groups, java.util.Collection<ApplicationStatus> excluded, org.springframework.data.domain.Pageable pageable);
+
+    org.springframework.data.domain.Page<CareerApplication> findAllByPostingGroupInAndStatus(java.util.Collection<String> groups, ApplicationStatus status, org.springframework.data.domain.Pageable pageable);
+
+    // 알림 카드: 검토 대기 건수와 가장 최근 한 건
+    long countByStatus(ApplicationStatus status);
+
+    long countByPostingGroupInAndStatus(java.util.Collection<String> groups, ApplicationStatus status);
+
+    java.util.Optional<CareerApplication> findFirstByStatusOrderByCreatedAtDesc(ApplicationStatus status);
+
+    java.util.Optional<CareerApplication> findFirstByPostingGroupInAndStatusOrderByCreatedAtDesc(java.util.Collection<String> groups, ApplicationStatus status);
 
     // 같은 공고·같은 채용 기간(게시일)에 이미 낸 지원서가 있는지 (재지원은 다음 채용 기간에)
     boolean existsByApplicantUserIdAndPostingGroupAndPostingIdAndPostingPostedOn(Long userId, String postingGroup, String postingId, java.time.LocalDate postedOn);

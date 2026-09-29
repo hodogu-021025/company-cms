@@ -101,6 +101,7 @@ export const INTRANET_MENUS: NavMenu[] = [
       { label: "출퇴근 기록", to: "/intranet/attendance" },
       { label: "휴가 신청", to: "/intranet/attendance/leave" },
       { label: "휴가 승인", to: "/intranet/attendance/approvals", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
+      { label: "팀 근태", to: "/intranet/attendance/team", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
     ],
   },
   { key: "in-approval", label: "결재", to: "/intranet/approval", panelTitle: "결재", panelImage: inquiriesLogo, panelAlt: "전자 결재", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
@@ -115,6 +116,7 @@ export const INTRANET_MENUS: NavMenu[] = [
     roles: ["ROLE_MANAGER", "ROLE_ADMIN"],
     subLinks: [
       { label: "채용 관리", to: "/intranet/careers" },
+      { label: "공고 관리", to: "/intranet/careers/postings" },
       { label: "문제 관리", to: "/intranet/careers/questions" },
     ],
   },
@@ -130,6 +132,7 @@ export function isIntranetPath(pathname: string): boolean {
 export const ADMIN_MENUS: NavSubLink[] = [
   { label: "계정 관리", to: "/admin/users" },
   { label: "부서 관리", to: "/admin/departments" },
+  { label: "공휴일 관리", to: "/admin/holidays" },
   { label: "문의 관리", to: "/admin/inquiries" },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
 ];

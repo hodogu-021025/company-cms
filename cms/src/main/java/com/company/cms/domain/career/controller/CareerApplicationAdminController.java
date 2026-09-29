@@ -1,6 +1,8 @@
 package com.company.cms.domain.career.controller;
 
+import com.company.cms.common.dto.PageResponse;
 import com.company.cms.common.security.AuthenticatedUser;
+import com.company.cms.domain.career.dto.CareerPendingSummary;
 import com.company.cms.domain.career.dto.ApplicationStatusRequest;
 import com.company.cms.domain.career.dto.AptitudeReviewResponse;
 import com.company.cms.domain.career.dto.CareerApplicationResponse;
@@ -37,9 +39,19 @@ public class CareerApplicationAdminController {
     private final CareerApplicationService service;
     private final AptitudeTestService testService;
 
+    // 한 페이지씩 (page 는 0부터, 기본 10건, 최대 50건)
     @GetMapping
-    public ResponseEntity<List<CareerApplicationResponse>> list(@RequestParam(required = false) ApplicationStatus status, @AuthenticationPrincipal AuthenticatedUser user) {
-        return ResponseEntity.ok(service.list(service.scopeFor(user), status));
+    public ResponseEntity<PageResponse<CareerApplicationResponse>> list(@RequestParam(required = false) ApplicationStatus status,
+                                                                         @RequestParam(defaultValue = "0") int page,
+                                                                         @RequestParam(defaultValue = "10") int size,
+                                                                         @AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(service.list(service.scopeFor(user), status, page, Math.min(Math.max(size, 1), 50)));
+    }
+
+    // 알림 카드용: 검토 대기 건수와 가장 최근 한 건 (목록 전체를 받지 않는다)
+    @GetMapping("/pending")
+    public ResponseEntity<CareerPendingSummary> pending(@AuthenticationPrincipal AuthenticatedUser user) {
+        return ResponseEntity.ok(service.pendingSummary(service.scopeFor(user)));
     }
 
     // 적성검사 답안 (문항별 지원자의 답과 정답)

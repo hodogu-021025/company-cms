@@ -1,4 +1,5 @@
 import { apiJson } from "./client";
+import type { PageResponse } from "./types";
 
 // 채용 지원서 API. 접수는 로그인한 회원이(지원자 이름·이메일·연락처는 서버가 계정에서 채운다), 목록·상태·파일은 관리자만.
 // 흐름: 이력서 제출과 동시에 적성검사 시작(TEST_IN_PROGRESS, 30분) → 통과하면 접수(RECEIVED), 아니면 TEST_FAILED → 이후는 관리자가 합격/불합격으로 바꾼다
@@ -79,8 +80,22 @@ export function submitApplication(fields: ApplicationFields, file: File): Promis
   return apiJson<{ applicationId: number }>("/careers/applications", { method: "POST", body: formData });
 }
 
-export function fetchApplications(status: ApplicationStatus | null): Promise<CareerApplication[]> {
-  return apiJson<CareerApplication[]>(`/intranet/careers/applications${status ? `?status=${status}` : ""}`);
+// 채용 관리 목록: 한 페이지씩 (page 는 0부터, 기본 10건)
+export function fetchApplications(status: ApplicationStatus | null, page = 0, size = 10): Promise<PageResponse<CareerApplication>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (status) params.set("status", status);
+  return apiJson<PageResponse<CareerApplication>>(`/intranet/careers/applications?${params}`);
+}
+
+// 알림 카드용: 검토를 기다리는 지원서 건수와 가장 최근 한 건 (목록 전체를 받지 않는다)
+export interface CareerPendingSummary {
+  count: number;
+  latestApplicantName: string | null;
+  latestPostingTitle: string | null;
+}
+
+export function fetchPendingSummary(): Promise<CareerPendingSummary> {
+  return apiJson<CareerPendingSummary>("/intranet/careers/applications/pending");
 }
 
 // sendMail: 합격/불합격을 지원자에게 메일로 알린다 (같은 상태로 다시 부르며 켜면 "나중에 보내기")
@@ -227,12 +242,12 @@ export interface AptitudeQuestionInput {
 
 // group: null 이면 범위 안의 전부, "common" 은 공통 문항만(관리자), 그 밖에는 직군 slug.
 // posting: 직군을 골랐을 때의 세부. null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만
-export function fetchQuestions(group: string | null, posting: string | null = null): Promise<AptitudeQuestion[]> {
-  const params = new URLSearchParams();
+// 한 페이지씩 (page 는 0부터, 기본 10개)
+export function fetchQuestions(group: string | null, posting: string | null = null, page = 0, size = 10): Promise<PageResponse<AptitudeQuestion>> {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (group) params.set("group", group);
   if (group && group !== "common" && posting) params.set("posting", posting);
-  const query = params.toString();
-  return apiJson<AptitudeQuestion[]>(`/intranet/careers/questions${query ? `?${query}` : ""}`);
+  return apiJson<PageResponse<AptitudeQuestion>>(`/intranet/careers/questions?${params}`);
 }
 
 export function createQuestion(input: AptitudeQuestionInput): Promise<AptitudeQuestion> {

@@ -70,7 +70,7 @@ spring:
   # 비밀번호 변경/계정 잠금해제 시 @CacheEvict로 즉시 무효화하는 것이 주 방어선이고,
   # expireAfterWrite는 그 evict 호출을 어딘가에서 빠뜨렸을 때를 대비한 안전망일 뿐이다.
   cache:
-    cache-names: userSecurityState,categories,categoryIds,chatRules
+    cache-names: userSecurityState,categories,categoryIds,chatRules,userDepartments,userJoinDates
     caffeine:
       # 5분: 채팅 폴링(3~15초)마다 원격 DB 를 다시 읽지 않도록. 잠금·비밀번호 변경은 @CacheEvict 가 즉시 반영한다.
       spec: maximumSize=10000,expireAfterWrite=5m
@@ -90,6 +90,10 @@ spring:
       mail.smtp.writetimeout: 10000
 
 app:
+  # 공휴일: 공공데이터포털 "한국천문연구원_특일 정보" 인증키. 있으면 매달 올해·내년 공휴일을 가져온다(HolidayService).
+  # 없으면 관리자가 공휴일 관리 화면에서 직접 넣는다. 서버는 .env 의 HOLIDAY_API_KEY, 로컬은 application-local.yml 에 둔다
+  holidays:
+    api-key: ${HOLIDAY_API_KEY:}
   mail:
     # 보내는 주소. Resend 에서 인증한 도메인(hdg3383.com)의 주소여야 한다
     from: ${MAIL_FROM:STAR <noreply@hdg3383.com>}

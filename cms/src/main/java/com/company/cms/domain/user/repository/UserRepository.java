@@ -65,6 +65,20 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<DepartmentMemberRow> findStaffMemberRowsByDepartment(@Param("staffRoles") Collection<String> staffRoles,
                                                               @Param("department") String department);
 
+    // 팀 근태: 직원 역할이 있는 사람마다 한 행 (역할이 여러 개여도 한 번만). 이름순
+    String TEAM_MEMBER_ROWS = """
+        SELECT new com.company.cms.domain.attendance.dto.TeamMemberRow(u.id, u.fullName, u.department, u.createdAt)
+        FROM User u
+        WHERE EXISTS (SELECT 1 FROM UserRole ur WHERE ur.user = u AND ur.role.roleName IN :staffRoles)
+        """;
+
+    @Query(TEAM_MEMBER_ROWS + " ORDER BY u.department, u.fullName, u.id")
+    List<com.company.cms.domain.attendance.dto.TeamMemberRow> findTeamMemberRows(@Param("staffRoles") Collection<String> staffRoles);
+
+    @Query(TEAM_MEMBER_ROWS + " AND u.department = :department ORDER BY u.fullName, u.id")
+    List<com.company.cms.domain.attendance.dto.TeamMemberRow> findTeamMemberRowsByDepartment(@Param("staffRoles") Collection<String> staffRoles,
+                                                                                               @Param("department") String department);
+
     // 사내 채팅 폴링 때마다 부른다. 엔티티를 읽어 오지 않고 한 컬럼만 바로 갱신하되, 최근(staleBefore 이후)에
     // 이미 갱신했으면 아무 행도 바꾸지 않아 원격 DB 에 쓰기 비용이 들지 않는다.
     // 부서 이름이 바뀌면 그 부서 사람들의 부서 문자열도 따라간다

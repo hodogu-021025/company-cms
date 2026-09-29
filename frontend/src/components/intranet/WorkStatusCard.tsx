@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { OVERTIME_COLOR, formatClock, formatMinutes, workedMinutesSoFar, type TodayAttendance } from "../../api/attendance";
+import { OVERTIME_COLOR, formatClock, formatMinutes, overtimeMinutesSoFar, workedMinutesSoFar, type TodayAttendance } from "../../api/attendance";
 import { holidayName } from "../../api/holidays";
 import { onAttendanceChanged } from "../../lib/intranetStream";
 import { useStreamConnected } from "../../lib/useIntranetStream";
@@ -106,7 +106,7 @@ function WorkStatus({ today }: { today: TodayAttendance }) {
     }
   } else if (overtimeRunning) {
     color = OVERTIME_COLOR;
-    title = `${formatMinutes((nowMs - new Date(record.overtimeStart!).getTime()) / 60_000)} 초과 근무 중`;
+    title = `${formatMinutes(overtimeMinutesSoFar(record, nowMs))} 초과 근무 중`;
     detail = `${formatClock(record.overtimeStart!)} 시작`;
   } else if (working) {
     color = "var(--color-primary)";

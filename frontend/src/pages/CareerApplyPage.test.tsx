@@ -4,12 +4,21 @@ import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
+// 공고를 읽는 동안 보이는 로고 로딩 (테마 없이 그린다)
+vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
 const auth = vi.hoisted(() => ({ user: null as null | { fullName: string; email: string; phoneNumber: string | null } }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false, login: vi.fn(), logout: vi.fn(), refreshUser: vi.fn() }) }));
 const api = vi.hoisted(() => ({ submitApplication: vi.fn() }));
 vi.mock("../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/careers")>();
   return { ...actual, submitApplication: api.submitApplication };
+});
+
+// 공고는 서버(API)에서 읽는다. 테스트는 옮기기 전 공고 7개로 흉내 낸다
+vi.mock("../api/careerPostings", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../api/careerPostings")>();
+  const { fixturePostingsApi } = await import("../test/careerPostingsFixture");
+  return { ...actual, ...fixturePostingsApi };
 });
 
 import { ApiError } from "../api/client";
@@ -31,6 +40,13 @@ function renderAt(path = "/careers/develop/backend-engineer/apply") {
   );
 }
 
+// 공고를 서버에서 읽은 뒤에 폼이 그려지므로, 폼이 나올 때까지 기다린다
+async function renderLoaded(path?: string) {
+  const view = renderAt(path);
+  await screen.findByRole("region", { name: "지원서 작성" });
+  return view;
+}
+
 describe("CareerApplyPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,8 +57,8 @@ describe("CareerApplyPage", () => {
   });
 
   it("계정의 이름·연락처·이메일을 잠근 채 보여주고, 이력서를 붙여 올리면 곧장 적성검사로 넘어간다", async () => {
-    renderAt();
-    const form = screen.getByRole("region", { name: "지원서 작성" });
+    await renderLoaded();
+    const form = await screen.findByRole("region", { name: "지원서 작성" });
     expect(within(form).getByRole("heading", { name: "백엔드 개발자 (Spring Boot) 지원" })).toBeInTheDocument();
     // 요약 줄은 직군 카드와 같은 양식
     expect(within(form).getByText("플랫폼개발팀")).toBeInTheDocument();
@@ -80,23 +96,23 @@ describe("CareerApplyPage", () => {
 
   it("계정에 연락처가 없으면 마이페이지 안내를 보여주고 제출할 수 없다", async () => {
     auth.user = { fullName: "홍지원", email: "me@star.com", phoneNumber: null };
-    renderAt();
-    expect(screen.getByLabelText("연락처")).toHaveValue("");
+    await renderLoaded();
+    expect(await screen.findByLabelText("연락처")).toHaveValue("");
     expect(screen.getByRole("link", { name: "마이페이지에서 연락처 등록" })).toHaveAttribute("href", "/mypage");
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
     expect(screen.getByRole("button", { name: "제출하고 적성검사 시작" })).toBeDisabled();
   });
 
-  it("공고로 돌아가는 링크가 있고, 없는 공고와 마감된 공고는 안내만 보여준다", () => {
-    renderAt();
-    expect(screen.getByRole("link", { name: "‹ 공고로 돌아가기" })).toHaveAttribute("href", "/careers/develop/backend-engineer");
+  it("공고로 돌아가는 링크가 있고, 없는 공고와 마감된 공고는 안내만 보여준다", async () => {
+    await renderLoaded();
+    expect(await screen.findByRole("link", { name: "‹ 공고로 돌아가기" })).toHaveAttribute("href", "/careers/develop/backend-engineer");
     renderAt("/careers/develop/nope/apply");
-    expect(screen.getByText("없는 공고입니다.")).toBeInTheDocument();
-    // 마감된 공고: 오늘을 마감일 다음날로 둔다
-    vi.useFakeTimers({ now: new Date("2026-11-01T09:00:00") });
+    expect(await screen.findByText("없는 공고입니다.")).toBeInTheDocument();
+    // 마감된 공고: 오늘을 마감일 다음날로 둔다 (날짜만 바꿔야 공고를 기다릴 수 있다)
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-01T09:00:00") });
     try {
       renderAt("/careers/develop/frontend-engineer/apply");
-      expect(screen.getByText("접수가 마감된 공고입니다.")).toBeInTheDocument();
+      expect(await screen.findByText("접수가 마감된 공고입니다.")).toBeInTheDocument();
       expect(screen.getAllByRole("region", { name: "지원서 작성" })).toHaveLength(1);
     } finally {
       vi.useRealTimers();
@@ -105,7 +121,7 @@ describe("CareerApplyPage", () => {
 
   it("이력서 형식이 아닌 파일은 받지 않고 안내하며, 서버가 거절하면 그 문구를 보여준다", async () => {
     api.submitApplication.mockRejectedValue(new ApiError("지원서 접수가 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.", 429));
-    renderAt();
+    await renderLoaded();
     // 브라우저의 accept 는 안내일 뿐이라(다른 파일도 고를 수 있다) 화면 쪽 검사가 막아야 한다. user-event 는 accept 로 거르므로 끈다
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["x"], "photo.png", { type: "image/png" }), { applyAccept: false });
     expect(screen.getByText(/pdf, doc, docx, hwp, hwpx, pptx, zip 파일만 받습니다/)).toBeInTheDocument();
@@ -117,7 +133,7 @@ describe("CareerApplyPage", () => {
   });
 
   it("고른 뒤 입력값을 비워 같은 파일을 다시 고를 수 있고, 점선 상자에 끌어다 놓아도 붙는다", async () => {
-    renderAt();
+    await renderLoaded();
     const input = screen.getByLabelText<HTMLInputElement>("이력서 파일");
     // 브라우저는 값이 같으면 change 를 다시 보내지 않으므로, 지운 뒤 같은 파일을 고르려면 값이 비어 있어야 한다
     await userEvent.upload(input, new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
@@ -133,7 +149,7 @@ describe("CareerApplyPage", () => {
 
   it("확인창에서 취소하면 제출하지 않는다 (검사 타이머가 바로 시작되므로)", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(false);
-    renderAt();
+    await renderLoaded();
     await userEvent.upload(screen.getByLabelText("이력서 파일"), new File(["pdf"], "resume.pdf", { type: "application/pdf" }));
     await userEvent.click(screen.getByRole("button", { name: "제출하고 적성검사 시작" }));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("30분"));
