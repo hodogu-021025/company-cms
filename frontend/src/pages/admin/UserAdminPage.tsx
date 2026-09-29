@@ -5,13 +5,14 @@ import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
-import { selectStyle } from "../../styles/shared";
+import { SelectMenu } from "../../components/SelectMenu";
 
 const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_MANAGER: "팀장", ROLE_ADMIN: "관리자" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "정상", LOCKED: "잠김", INACTIVE: "비활성" };
 
 const thStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, fontWeight: 600, color: "var(--color-text-muted)", textAlign: "left", whiteSpace: "nowrap" };
-const tdStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--color-text)", verticalAlign: "middle" };
+// 짧은 값(아이디·이름·부서·상태)은 줄바꿈하지 않는다. 폭이 모자라면 관리 버튼 칸이 줄을 바꿔 받는다
+const tdStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--color-text)", verticalAlign: "middle", whiteSpace: "nowrap" };
 const smallButton: CSSProperties = {
   padding: "4px 10px",
   fontSize: 12,
@@ -102,19 +103,14 @@ export function UserAdminPage() {
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8 }}>
           <h1 style={{ margin: 0, color: "var(--color-text)" }}>계정 관리</h1>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <select
+            {/* 다른 관리 화면과 같은 드롭다운 (브라우저 기본 select 대신) */}
+            <SelectMenu<RoleTier | "all">
               value={tierFilter}
-              onChange={(e) => setTierFilter(e.target.value as RoleTier | "all")}
-              aria-label="권한별 보기"
-              style={selectStyle}
-            >
-              <option value="all">전체</option>
-              {TIER_ORDER.map((tier) => (
-                <option key={tier} value={tier}>
-                  {TIER_LABEL[tier]}
-                </option>
-              ))}
-            </select>
+              onChange={setTierFilter}
+              ariaLabel="권한별 보기"
+              minWidth={120}
+              options={[{ value: "all", label: "전체" }, ...TIER_ORDER.map((tier) => ({ value: tier, label: TIER_LABEL[tier] }))]}
+            />
           </div>
         </div>
         <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
@@ -127,7 +123,9 @@ export function UserAdminPage() {
 
         {users && (
           <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: 12 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
+            {/* 표는 화면 폭에 맞춰 줄어들고 관리 버튼이 칸 안에서 줄을 바꾼다 (예전에는 최소 폭 820px 에 묶여 좁은 화면에서
+                버튼이 카드 밖으로 밀려났다). 휴대폰처럼 아주 좁을 때만 카드 안에서 가로로 넘긴다 */}
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}>
               <thead>
                 <tr style={{ backgroundColor: "var(--color-button-bg)" }}>
                   <th style={thStyle}>아이디</th>
@@ -158,7 +156,7 @@ export function UserAdminPage() {
                       <td style={{ ...tdStyle, color: u.status === "LOCKED" ? "var(--color-danger)" : "var(--color-text-muted)", fontWeight: u.status === "LOCKED" ? 700 : 500 }}>
                         {STATUS_LABEL[u.status] ?? u.status}
                       </td>
-                      <td style={tdStyle}>
+                      <td style={{ ...tdStyle, whiteSpace: "normal" }}>
                         <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
                           {u.roles.map((r) => (
                             <span
@@ -167,6 +165,7 @@ export function UserAdminPage() {
                                 padding: "2px 8px",
                                 fontSize: 11,
                                 fontWeight: 600,
+                                whiteSpace: "nowrap",
                                 borderRadius: 999,
                                 border: "1px solid var(--color-border)",
                                 color: r === "ROLE_ADMIN" ? "var(--color-primary)" : "var(--color-text)",
@@ -177,7 +176,8 @@ export function UserAdminPage() {
                           ))}
                         </span>
                       </td>
-                      <td style={{ ...tdStyle, textAlign: "right" }}>
+                      {/* 좁은 화면에서도 버튼이 한 줄에 하나씩 쌓이지 않게 두 줄 정도 들어갈 폭은 둔다 */}
+                      <td style={{ ...tdStyle, textAlign: "right", whiteSpace: "normal", minWidth: 250 }}>
                         <span style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                           <button type="button" disabled={busy} onClick={() => toggleRole(u, "ROLE_EMPLOYEE")} style={smallButton}>
                             {isEmployee ? "직원 회수" : "직원 부여"}

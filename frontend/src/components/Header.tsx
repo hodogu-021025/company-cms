@@ -137,8 +137,9 @@ export function Header() {
     <>
       <header
         // 인트라넷 헤더는 항목이 많아(INTRANET 표시·종료 버튼·메뉴 6개·이름) 태블릿 폭에서 서로 겹친다.
-        // responsive.css 가 이 클래스를 보고 1100px 아래에서는 햄버거 메뉴로 바꾼다
-        className={intranet ? "header-intranet" : undefined}
+        // responsive.css 가 이 클래스를 보고 1100px 아래에서는 햄버거 메뉴로 바꾼다.
+        // 공개 헤더도 직원·관리자로 로그인하면 "인트라넷 접속"·관리 메뉴·이름이 더해져 1000px 아래에서 겹치므로 같은 식으로 바꾼다
+        className={intranet ? "header-intranet" : isEmployee(user) || isAdmin(user) ? "header-staff" : undefined}
         style={{
         display: "grid",
         // 좌측 로고와 우측 유저 컨트롤의 너비가 서로 달라도(특히 로그인 여부에 따라 오른쪽 폭이 변함)

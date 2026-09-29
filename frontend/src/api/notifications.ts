@@ -1,4 +1,7 @@
+import type { AttendanceCorrection } from "./attendance";
+import type { CareerPendingSummary } from "./careers";
 import { apiJson } from "./client";
+import type { LeaveRequest } from "./leaves";
 
 // 인트라넷 왼쪽 "알림" 카드 (/api/intranet/notifications, 직원 이상).
 // 휴가 결정 결과(1차 승인·최종 승인·반려)가 신청자에게 쌓이고, 아직 열어 보지 않은 최근 공지(목록의 N 표시와 같은 기준)가
@@ -59,6 +62,19 @@ export function onNotificationsChanged(listener: () => void): () => void {
 // 읽지 않은 알림, 최신이 먼저
 export function fetchNotifications(): Promise<AppNotification[]> {
   return apiJson<AppNotification[]>("/intranet/notifications");
+}
+
+// 알림 카드가 한 번에 읽는 것. 결정함·채용 요약은 서버가 팀장·관리자에게만 채운다 (직원이면 빈 목록, 채용 요약 null)
+export interface AlertSummary {
+  notifications: AppNotification[];
+  leaveApprovals: LeaveRequest[];
+  myPendingLeaves: LeaveRequest[];
+  careerPending: CareerPendingSummary | null;
+  correctionApprovals: AttendanceCorrection[];
+}
+
+export function fetchAlertSummary(): Promise<AlertSummary> {
+  return apiJson<AlertSummary>("/intranet/notifications/summary");
 }
 
 export function markNotificationRead(id: number): Promise<void> {

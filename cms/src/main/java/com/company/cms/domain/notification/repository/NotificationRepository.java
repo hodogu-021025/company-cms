@@ -16,6 +16,11 @@ import java.util.Optional;
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
     // 아직 읽지 않은 알림, 최신이 먼저 (user_id, read_at 인덱스를 탄다)
+    // 읽은 지 오래된 알림 정리 (NotificationService.purgeOldRead). 안 읽은 알림은 남긴다
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("DELETE FROM Notification n WHERE n.readAt IS NOT NULL AND n.readAt < :before")
+    int deleteReadBefore(@Param("before") java.time.LocalDateTime before);
+
     @Query("SELECT n FROM Notification n WHERE n.user.id = :userId AND n.readAt IS NULL ORDER BY n.id DESC")
     List<Notification> findUnread(@Param("userId") Long userId, Pageable pageable);
 

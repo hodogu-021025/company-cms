@@ -4,6 +4,8 @@ import com.company.cms.common.dto.PageResponse;
 import com.company.cms.common.security.AuthenticatedUser;
 import com.company.cms.domain.attendance.AttendanceRules;
 import com.company.cms.domain.attendance.dto.CorrectionDtos;
+import com.company.cms.domain.attendance.dto.TeamRecordRow;
+import com.company.cms.domain.attendance.event.CorrectionDecidedEvent;
 import com.company.cms.domain.attendance.entity.AttendanceCorrection;
 import com.company.cms.domain.attendance.entity.AttendanceRecord;
 import com.company.cms.domain.attendance.entity.CorrectionStatus;
@@ -46,6 +48,7 @@ public class AttendanceCorrectionService {
     public static final String PAGE_LINK = "/intranet/attendance";
     static final String DUPLICATE_MESSAGE = "이 날짜에 처리 중인 정정 요청이 있습니다.";
     static final String NOT_YET_MESSAGE = "아직 지나지 않은 시각으로는 정정할 수 없습니다.";
+    public static final String TOO_OLD_MESSAGE = "지난달 1일 이전 기록은 정정할 수 없습니다.";
     static final String CHANGED_MESSAGE = "요청 뒤에 그 날 기록이 바뀌어 적용할 수 없습니다. 반려해 주세요.";
 
     private final AttendanceCorrectionRepository correctionRepository;
@@ -72,6 +75,8 @@ public class AttendanceCorrectionService {
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
         if (workDate.isAfter(today)) throw new IllegalArgumentException("앞으로 올 날짜는 정정할 수 없습니다.");
+        // 급여 마감을 넘긴 기록은 고치지 않는다: 이번 달과 지난달까지만
+        if (workDate.isBefore(oldestCorrectable(today))) throw new IllegalArgumentException(TOO_OLD_MESSAGE);
         if (workDate.isBefore(joinDateLookup.joinedOn(userId))) throw new IllegalArgumentException("입사 전 날짜는 정정할 수 없습니다.");
         if (correctionRepository.existsByUserIdAndWorkDateAndStatus(userId, workDate, CorrectionStatus.PENDING)) {
             throw new IllegalArgumentException(DUPLICATE_MESSAGE);
@@ -107,7 +112,13 @@ public class AttendanceCorrectionService {
         }
 
         User user = userRepository.getReferenceById(userId);
-        AttendanceCorrection saved = correctionRepository.save(new AttendanceCorrection(user, workDate, clockIn, clockOut, overtimeEnd, reason));
+        AttendanceCorrection saved;
+        try {
+            // 같은 날짜의 대기 요청이 동시에 들어오면 앱의 중복 검사를 둘 다 통과할 수 있어, DB 유니크(대기일 때만 값이 있는 열)가 막는다
+            saved = correctionRepository.saveAndFlush(new AttendanceCorrection(user, workDate, clockIn, clockOut, overtimeEnd, reason));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new IllegalArgumentException(DUPLICATE_MESSAGE);
+        }
         publishToWatchers(userId);
         return CorrectionDtos.Response.of(saved, current, false);
     }
@@ -143,8 +154,8 @@ public class AttendanceCorrectionService {
         Set<Long> ids = pending.stream().map(c -> c.getUser().getId()).collect(Collectors.toSet());
         LocalDate from = pending.stream().map(AttendanceCorrection::getWorkDate).min(LocalDate::compareTo).orElseThrow();
         LocalDate to = pending.stream().map(AttendanceCorrection::getWorkDate).max(LocalDate::compareTo).orElseThrow();
-        Map<String, AttendanceRecord> records = recordRepository.findAllByUserIdInAndWorkDateBetween(ids, from, to).stream()
-                .collect(Collectors.toMap(r -> r.getUser().getId() + "/" + r.getWorkDate(), Function.identity()));
+        Map<String, TeamRecordRow> records = recordRepository.findRowsBetween(ids, from, to).stream()
+                .collect(Collectors.toMap(r -> r.userId() + "/" + r.workDate(), Function.identity()));
         return pending.stream()
                 .map(c -> CorrectionDtos.Response.of(c, records.get(c.getUser().getId() + "/" + c.getWorkDate()), true))
                 .toList();
@@ -154,6 +165,9 @@ public class AttendanceCorrectionService {
     public CorrectionDtos.Response approve(AuthenticatedUser me, Long id, String note) {
         AttendanceCorrection correction = loadForDecision(me, id);
         AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(correction.getUser().getId(), correction.getWorkDate()).orElse(null);
+        // 덮어쓰기 전 값을 남긴다 (엔티티는 아래에서 바뀌므로 지금 값을 복사해 둔다)
+        TeamRecordRow before = record == null ? null : new TeamRecordRow(correction.getUser().getId(), record.getWorkDate(),
+                record.getClockIn(), record.getClockOut(), record.getOvertimeStart(), record.getOvertimeEnd(), record.getStatus(), record.getNote());
         // 요청 뒤에 기록이 바뀌었을 수 있어 결정할 때 다시 본다
         if (correction.getOvertimeEnd() != null) checkOvertimeEnd(record, correction.getOvertimeEnd());
         if (correction.getClockIn() == null) {
@@ -176,12 +190,24 @@ public class AttendanceCorrectionService {
         }
         if (correction.getOvertimeEnd() != null) record.correctOvertimeEnd(correction.getOvertimeEnd());
         LocalDateTime now = LocalDateTime.now(clock);
-        correction.approve(userRepository.getReferenceById(me.userId()), clean(note), now);
+        User decider = userRepository.getReferenceById(me.userId());
+        correction.approve(decider, clean(note), now, before);
         notificationService.notify(correction.getUser().getId(), NotificationType.CORRECTION_APPROVED, "근태 정정 승인",
                 summary(correction), PAGE_LINK);
+        eventPublisher.publishEvent(decidedEvent(correction, decider, true, null));
         eventPublisher.publishEvent(IntranetStreamEvent.attendance(List.of(correction.getUser().getId())));
         publishToWatchers(correction.getUser().getId());
         return CorrectionDtos.Response.of(correction, record, true);
+    }
+
+    // 정정할 수 있는 가장 이른 날: 지난달 1일
+    public static LocalDate oldestCorrectable(LocalDate today) {
+        return today.withDayOfMonth(1).minusMonths(1);
+    }
+
+    private static CorrectionDecidedEvent decidedEvent(AttendanceCorrection c, User decider, boolean approved, String note) {
+        return new CorrectionDecidedEvent(c.getUser().getId(), c.getWorkDate(), c.getClockIn(), c.getClockOut(), c.getOvertimeEnd(),
+                approved, decider.getFullName(), note);
     }
 
     @Transactional
@@ -192,9 +218,11 @@ public class AttendanceCorrectionService {
             throw new IllegalArgumentException("반려 사유는 " + AttendanceCorrection.MAX_NOTE + "자 이하로 입력해 주세요.");
         }
         AttendanceCorrection correction = loadForDecision(me, id);
-        correction.reject(userRepository.getReferenceById(me.userId()), reason, LocalDateTime.now(clock));
+        User decider = userRepository.getReferenceById(me.userId());
+        correction.reject(decider, reason, LocalDateTime.now(clock));
         notificationService.notify(correction.getUser().getId(), NotificationType.CORRECTION_REJECTED, "근태 정정 반려",
                 summary(correction) + "\n사유: " + reason, PAGE_LINK);
+        eventPublisher.publishEvent(decidedEvent(correction, decider, false, reason));
         publishToWatchers(correction.getUser().getId());
         return CorrectionDtos.Response.of(correction, null, true);
     }

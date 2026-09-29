@@ -127,6 +127,12 @@ export function isIntranetPath(pathname: string): boolean {
   return pathname === "/intranet" || pathname.startsWith("/intranet/") || pathname === "/board" || pathname.startsWith("/board/");
 }
 
+// 직원이 일하는 화면(인트라넷과 관리 화면 /admin). 고객용 떠 있는 버튼(문의, STAR ChatBot)은 여기서 숨긴다
+// (관리 화면의 표·드롭다운을 가리지 않게)
+export function isStaffWorkPath(pathname: string): boolean {
+  return isIntranetPath(pathname) || pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
 // 관리자 메뉴("관리 ▾" 드롭다운과 모바일 목록). 같은 페이지가 /admin/... 과 /intranet/admin/... 두 경로에
 // 걸려 있어서, 인트라넷에서 관리 메뉴를 열어도 인트라넷 헤더가 유지된다.
 export const ADMIN_MENUS: NavSubLink[] = [

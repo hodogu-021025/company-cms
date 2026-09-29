@@ -6,18 +6,20 @@ export const LIST_PAGE_SIZE = 10;
 
 // 번호 페이지 목록(GET /api/posts/page). 고정글이 먼저, 그 다음 최신순. tag 를 주면 그 말머리 글만.
 // 카테고리는 slug 로 바로 넘긴다 (id 를 알려고 /categories 를 먼저 부르지 않는다). 서버가 모르는 slug 면 빈 페이지를 준다
-// 공지 범위 탭: 전체 공지(all)만 / 팀 공지(team)만. 없으면 볼 수 있는 것 전부 (팀 공지는 서버가 그 부서 직원·관리자에게만 준다)
+// 공지 범위 탭: 전체 공지(all)만 / 팀 공지(team)만. 없으면 볼 수 있는 것 전부 (팀 공지는 서버가 직원에게만 준다: 모든 팀 것)
 export type NoticeScope = "all" | "team";
 
-function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag, scope?: NoticeScope): Promise<PageResponse<PostSummary>> {
+function fetchPostPage(slug: string, page: number, size = LIST_PAGE_SIZE, tag?: PostTag, scope?: NoticeScope, team?: string): Promise<PageResponse<PostSummary>> {
   const tagParam = tag ? `&tag=${tag}` : "";
   const scopeParam = scope ? `&scope=${scope}` : "";
-  return apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${encodeURIComponent(slug)}&page=${page}&size=${size}${tagParam}${scopeParam}`);
+  const teamParam = team ? `&team=${encodeURIComponent(team)}` : "";
+  return apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${encodeURIComponent(slug)}&page=${page}&size=${size}${tagParam}${scopeParam}${teamParam}`);
 }
 
-// 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체), scope 는 전체 공지 / 팀 공지 탭
-export function fetchNoticePage(page: number, tag?: PostTag, size?: number, scope?: NoticeScope): Promise<PageResponse<PostSummary>> {
-  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size, tag, scope);
+// 공지사항 목록. tag 를 주면 공지 / 중요 / 이벤트 중 그 말머리만 (없으면 전체), scope 는 전체 공지 / 팀 공지 탭,
+// team 은 팀 공지 탭에서 고른 팀 (없으면 모든 팀)
+export function fetchNoticePage(page: number, tag?: PostTag, size?: number, scope?: NoticeScope, team?: string): Promise<PageResponse<PostSummary>> {
+  return fetchPostPage(NOTICE_CATEGORY_SLUG, page, size, tag, scope, team);
 }
 
 // 게시판은 일반게시판 / 익명게시판 탭으로 나뉘어 있어 말머리를 함께 넘긴다
@@ -41,7 +43,11 @@ export async function fetchBoardPosts(size: number, tag?: PostTag): Promise<Post
 }
 
 // 인트라넷 메인의 공지 미리보기: 전체 공지 / 팀 공지를 따로 앞에서 size 개 (고정글 먼저, 그 다음 최신순)
+// 팀 공지는 모든 팀 것을 볼 수 있지만, 홈의 "팀 공지" 칸은 본인 부서 것만 (myTeam=true)
 export async function fetchNoticePreview(size: number, scope: NoticeScope): Promise<PostSummary[]> {
+  if (scope === "team") {
+    return (await apiJson<PageResponse<PostSummary>>(`/posts/page?categorySlug=${NOTICE_CATEGORY_SLUG}&page=0&size=${size}&scope=team&myTeam=true`)).content;
+  }
   return (await fetchPostPage(NOTICE_CATEGORY_SLUG, 0, size, undefined, scope)).content;
 }
 
@@ -49,4 +55,9 @@ export async function fetchNoticePreview(size: number, scope: NoticeScope): Prom
 export function fetchNotices(size?: number): Promise<PostSummary[]> {
   const sizeParam = size ? `&size=${size}` : "";
   return apiJson<PostSummary[]>(`/posts?categorySlug=${NOTICE_CATEGORY_SLUG}${sizeParam}`);
+}
+
+// 팀 공지 탭의 팀 목록 (직원에게는 모든 부서, 이름순)
+export function fetchNoticeTeams(): Promise<string[]> {
+  return apiJson<string[]>("/posts/notice-teams");
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { isIntranetPath } from "../data/navMenus";
+import { isStaffWorkPath } from "../data/navMenus";
 import { apiJson } from "../api/client";
 import type { InquirySummary } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
@@ -40,7 +40,7 @@ export function InquiryFloatingButton() {
   const [unseen, setUnseen] = useState<number[]>([]);
   const [hover, setHover] = useState(false);
   // 인트라넷에서는 버튼을 그리지 않으므로(아래) 목록도 읽지 않는다
-  const hidden = pathname === "/inquiries" || isIntranetPath(pathname);
+  const hidden = pathname === "/inquiries" || isStaffWorkPath(pathname);
 
   useEffect(() => {
     // 로그아웃 상태의 잔여 값은 아래 count 계산에서 user 로 걸러지므로 여기서 state 를 비우지 않는다.
@@ -82,7 +82,7 @@ export function InquiryFloatingButton() {
   }, [loading, user, pathname, hidden]);
 
   // 문의 메인 자신에서는 굳이 보여줄 필요가 없다.
-  // 문의 메인에서는 중복이라, 인트라넷(직원 업무 화면)에서는 고객용 버튼이라 숨긴다
+  // 문의 메인에서는 중복이라, 인트라넷·관리 화면(직원 업무 화면)에서는 고객용 버튼이라 숨긴다
   if (hidden) return null;
 
   const count = user ? unseen.length : 0;

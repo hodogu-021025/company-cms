@@ -30,9 +30,24 @@ vi.mock("../../api/attendance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/attendance")>();
   return { ...actual, fetchCorrectionApprovals: attendanceApi.fetchCorrectionApprovals };
 });
+// 카드는 요약 API 하나(/intranet/notifications/summary)만 부른다. 테스트는 서버가 하는 대로 흉내 낸다:
+// 결정함·채용 요약은 팀장·관리자에게만 채우고, 부가 정보(내 휴가 현황·채용 요약·정정 결정함)는 못 읽어도 나머지는 보낸다
+const fetchAlertSummary = vi.hoisted(() =>
+  vi.fn(async () => {
+    const canDecide = !!auth.user && (auth.user.roles.includes("ROLE_MANAGER") || auth.user.roles.includes("ROLE_ADMIN"));
+    const notifications = await api.fetchNotifications();
+    return {
+      notifications,
+      leaveApprovals: canDecide ? await api.fetchLeaveApprovals() : [],
+      myPendingLeaves: await api.fetchMyPendingLeaves().catch(() => []),
+      careerPending: canDecide ? await careersApi.fetchPendingSummary().catch(() => null) : null,
+      correctionApprovals: canDecide ? await attendanceApi.fetchCorrectionApprovals().catch(() => []) : [],
+    };
+  }),
+);
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
-  return { ...actual, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead, markNoticeRead: api.markNoticeRead };
+  return { ...actual, fetchAlertSummary, fetchNotifications: api.fetchNotifications, markNotificationRead: api.markNotificationRead, markAllNotificationsRead: api.markAllNotificationsRead, markNoticeRead: api.markNoticeRead };
 });
 
 vi.mock("../../lib/intranetStream", async (importOriginal) => {

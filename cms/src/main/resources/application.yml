@@ -90,6 +90,10 @@ spring:
       mail.smtp.writetimeout: 10000
 
 app:
+  # DB 를 고치는 예약 작업(18시 자동 퇴근, 자정 초과 근무 종료, 적성검사 만료, 공휴일·인증·알림 정리)을 돌릴지 (BatchJobs).
+  # 운영은 켠다. 운영 DB 를 함께 쓰는 개발 PC 는 application-local.yml 에서 끈다 (두 번 돌면 메일·알림이 두 번 간다)
+  batch-jobs:
+    enabled: ${BATCH_JOBS_ENABLED:true}
   # 공휴일: 공공데이터포털 "한국천문연구원_특일 정보" 인증키. 있으면 매달 올해·내년 공휴일을 가져온다(HolidayService).
   # 없으면 관리자가 공휴일 관리 화면에서 직접 넣는다. 서버는 .env 의 HOLIDAY_API_KEY, 로컬은 application-local.yml 에 둔다
   holidays:

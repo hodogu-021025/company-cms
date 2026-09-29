@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { LEAVE_TYPE_LABEL, fetchLeaveApprovals, fetchMyPendingLeaves, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
-import { fetchPendingSummary, type CareerPendingSummary } from "../../api/careers";
-import { fetchCorrectionApprovals, type AttendanceCorrection } from "../../api/attendance";
-import { NOTIFICATION_COLOR, fetchNotifications, markAllNotificationsRead, markNoticeRead, markNotificationRead, notificationKey, onNotificationsChanged, type AppNotification } from "../../api/notifications";
-import { isAdmin, isManager } from "../../api/types";
-import { useAuth } from "../../auth/AuthContext";
+import { LEAVE_TYPE_LABEL, formatLeaveDays, formatLeaveRange, leaveStatusLabel, onLeaveApprovalsChanged, type LeaveRequest } from "../../api/leaves";
+import type { CareerPendingSummary } from "../../api/careers";
+import type { AttendanceCorrection } from "../../api/attendance";
+import { NOTIFICATION_COLOR, fetchAlertSummary, markAllNotificationsRead, markNoticeRead, markNotificationRead, notificationKey, onNotificationsChanged, type AppNotification } from "../../api/notifications";
 import { formatDateTime } from "../../lib/format";
 import { STREAM_FALLBACK_NOTIFICATION_REFRESH_MS, useStreamConnected } from "../../lib/useIntranetStream";
 import { EmptyStateCard } from "../EmptyStateCard";
@@ -58,10 +56,8 @@ const itemBase = {
 //  - 신청자: 아직 진행 중인 내 휴가 신청의 승인 현황(팀장/관리자 승인 대기) → 누르면 내 휴가 화면으로.
 //    확인해서 없애는 알림이 아니라 상태 표시라 빨간 개수 배지에는 세지 않고, 최종 결정이 나면 목록에서 빠진다
 export function NotificationCard() {
-  const { user } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const canDecide = isManager(user) || isAdmin(user);
   const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
   const [careerPending, setCareerPending] = useState<CareerPendingSummary | null>(null);
   const [corrections, setCorrections] = useState<AttendanceCorrection[]>([]);
@@ -89,25 +85,18 @@ export function NotificationCard() {
     };
   }, [refreshMs]);
 
-  // 인트라넷 화면을 옮길 때마다 다시 읽는다. 직원은 승인함을 읽지 않는다
+  // 인트라넷 화면을 옮길 때마다 다시 읽는다. 한 번의 요청으로 알림·결정할 휴가·내 휴가 현황·채용 대기·결정할 정정을 받는다
+  // (결정함·채용 요약은 서버가 팀장·관리자에게만 채우고, 부가 정보는 서버에서 못 읽어도 나머지는 온다)
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      canDecide ? fetchLeaveApprovals() : Promise.resolve<LeaveRequest[]>([]),
-      fetchNotifications(),
-      // 승인 현황은 부가 정보라 못 읽어도 다른 알림은 보여준다
-      fetchMyPendingLeaves().catch(() => [] as LeaveRequest[]),
-      // 검토를 기다리는 지원서(접수 상태)는 건수와 최근 한 건만. 팀장·관리자만 읽고, 못 읽어도 다른 알림은 보여준다
-      canDecide ? fetchPendingSummary().catch(() => null) : Promise.resolve<CareerPendingSummary | null>(null),
-      // 결정할 근태 정정 요청. 못 읽어도 다른 알림은 보여준다
-      canDecide ? fetchCorrectionApprovals().catch(() => [] as AttendanceCorrection[]) : Promise.resolve<AttendanceCorrection[]>([]),
-    ])
-      .then(([approvalList, notificationList, myPendingList, careerList, correctionList]) => {
+    fetchAlertSummary()
+      .then((summary) => {
         if (cancelled) return;
-        setApprovals(approvalList);
-        setNotifications(notificationList);
-        setMyPending(myPendingList);
-        setCareerPending(careerList);
+        setApprovals(summary.leaveApprovals);
+        setNotifications(summary.notifications);
+        setMyPending(summary.myPendingLeaves);
+        setCareerPending(summary.careerPending);
+        const correctionList = summary.correctionApprovals;
         setCorrections(correctionList);
         setError(false);
       })
@@ -115,7 +104,7 @@ export function NotificationCard() {
     return () => {
       cancelled = true;
     };
-  }, [canDecide, pathname, version]);
+  }, [pathname, version]);
 
   function dismiss(ids: string[]) {
     setDismissed((current) => new Set([...current, ...ids]));

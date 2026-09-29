@@ -17,8 +17,15 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
 
     List<AttendanceRecord> findAllByUserIdAndWorkDateBetweenOrderByWorkDateAsc(Long userId, LocalDate from, LocalDate to);
 
-    // 팀 근태: 여러 사람의 한 달 기록을 한 번에
-    List<AttendanceRecord> findAllByUserIdInAndWorkDateBetween(java.util.Collection<Long> userIds, LocalDate from, LocalDate to);
+    // 팀 근태·정정 결정함: 여러 사람의 기간 기록을 한 번에. 엔티티를 만들지 않고 요약·표시에 필요한 열만 읽는다
+    @Query("""
+        SELECT new com.company.cms.domain.attendance.dto.TeamRecordRow(
+            r.user.id, r.workDate, r.clockIn, r.clockOut, r.overtimeStart, r.overtimeEnd, r.status, r.note)
+        FROM AttendanceRecord r
+        WHERE r.user.id IN :userIds AND r.workDate BETWEEN :from AND :to
+        """)
+    List<com.company.cms.domain.attendance.dto.TeamRecordRow> findRowsBetween(@Param("userIds") java.util.Collection<Long> userIds,
+                                                                            @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     // 자동 퇴근 처리 대상(그날 근무 종료 전에 출근했고 아직 퇴근 전)의 사용자 id. 실시간 신호를 보낼 사람을 알기 위해 id 만 읽는다
     @Query("SELECT r.user.id FROM AttendanceRecord r WHERE r.workDate = :date AND r.clockOut IS NULL AND r.clockIn <= :at")

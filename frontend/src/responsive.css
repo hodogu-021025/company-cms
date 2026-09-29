@@ -7,7 +7,8 @@
    - tablet:  768px ~ 1023px
    - desktop: 1024px~
 
-   예외: 인트라넷 헤더(.header-intranet)는 항목이 많아 1099px 까지 햄버거 메뉴를 쓴다 (아래 마지막 규칙).
+   예외: 인트라넷 헤더(.header-intranet)는 항목이 많아 1099px 까지, 직원·관리자로 로그인한 공개 헤더(.header-staff)는
+   999px 까지 햄버거 메뉴를 쓴다 (아래 규칙).
 */
 
 /* 데스크탑 전용 요소를 모바일에서 숨긴다 (예: 가로 nav, 데스크탑용 유저 컨트롤) */
@@ -32,6 +33,16 @@
     display: none !important;
   }
   .header-intranet .responsive-hide-desktop {
+    display: revert !important;
+  }
+}
+
+/* 직원·관리자로 로그인한 공개 헤더: "인트라넷 접속"·관리 메뉴·이름이 더해져 768~999px 에서 메뉴가 서로 겹친다 */
+@media (min-width: 768px) and (max-width: 999px) {
+  .header-staff .responsive-hide-mobile {
+    display: none !important;
+  }
+  .header-staff .responsive-hide-desktop {
     display: revert !important;
   }
 }

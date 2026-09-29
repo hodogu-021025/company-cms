@@ -105,6 +105,38 @@ describe("AttendancePage", () => {
     );
   });
 
+  it("지난달 1일 이전 날짜에는 정정 버튼이 없고, 승인된 요청은 덮어쓰기 전 기록을 보여준다", async () => {
+    // 두 달 전 기록: 정정할 수 없다
+    const old = new Date(now.getFullYear(), now.getMonth() - 2, 10);
+    const oldDay = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-10`;
+    const oldRecord: AttendanceRecord = {
+      id: 9, workDate: oldDay, clockIn: `${oldDay}T09:00:00`, clockOut: `${oldDay}T18:00:00`, status: "NORMAL", workedMinutes: 480,
+      overtimeStart: null, overtimeEnd: null, overtimeMinutes: 0, overtimeOnly: false,
+    };
+    api.fetchMonthlyAttendance.mockImplementation((month: string) =>
+      Promise.resolve(month === oldDay.slice(0, 7) ? { ...emptyMonth, month, records: [oldRecord], joinedOn: "2020-01-01" } : emptyMonth),
+    );
+    api.fetchMyCorrections.mockResolvedValue({
+      content: [
+        {
+          id: 3, userId: 1, requesterName: null, department: null, workDate: todayIso, clockIn: at(8, 58), clockOut: at(18, 0), overtimeEnd: null,
+          reason: "외근", status: "APPROVED", deciderName: "개발팀장", decidedAt: at(19, 0), decisionNote: null, createdAt: at(18, 30),
+          before: { clockIn: at(9, 40), clockOut: at(18, 0), overtimeOnly: false, overtimeStart: null, overtimeEnd: null },
+        },
+      ],
+      page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    renderPage();
+    const mine = await screen.findByRole("region", { name: "내 정정 요청" });
+    expect(mine).toHaveTextContent("기존 09:40 ~ 18:00");
+
+    await userEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    await userEvent.click(screen.getByRole("button", { name: "이전 달" }));
+    // 그 달 표가 그려졌는지 (날짜 칸 "M/10")
+    await screen.findByText(`${old.getMonth() + 1}/10`);
+    expect(screen.queryByRole("button", { name: `${old.getMonth() + 1}월 10일 정정 요청` })).toBeNull();
+  });
+
   it("초과 근무만 한 날은 출퇴근 칸 없이 초과 근무 종료만 요청한다", async () => {
     const onlyDay = todayIso;
     const onlyRecord: AttendanceRecord = {

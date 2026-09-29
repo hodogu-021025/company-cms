@@ -54,6 +54,7 @@ public class LeaveService {
     private final LeaveRequestRepository leaveRepository;
     private final LeaveBalanceRepository balanceRepository;
     private final UserRepository userRepository;
+    private final com.company.cms.domain.user.service.UserDepartmentLookup departmentLookup;
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -87,8 +88,8 @@ public class LeaveService {
         if (isAdmin) {
             found = leaveRepository.findCalendarForAdminBetween(userId, from, to);
         } else {
-            // 부서 이름만 읽는다 (사용자 행 전체 대신)
-            String department = userRepository.findDepartmentById(userId).orElse(null);
+            // 부서 이름은 캐시에서 (달력을 옮길 때마다 사용자 행을 읽지 않는다)
+            String department = departmentLookup.departmentOf(userId);
             found = leaveRepository.findCalendarBetween(userId, department, from, to);
         }
         return found.stream().map(l -> LeaveCalendarEntry.of(l, userId)).toList();
@@ -168,7 +169,8 @@ public class LeaveService {
         LocalDate today = LocalDate.now(clock);
         List<LeaveRequest> result = new ArrayList<>();
         if (me.isManager()) {
-            String department = userRepository.findDepartmentById(me.userId()).orElse(null);
+            // 알림 카드가 자주 부르므로 부서는 캐시에서 (사용자 행을 읽지 않는다)
+            String department = departmentLookup.departmentOf(me.userId());
             if (department != null) {
                 leaveRepository.findPendingByStepAndDepartment(LeaveStep.TEAM_LEAD, department).stream()
                         .filter(l -> !l.getUser().getId().equals(me.userId()))

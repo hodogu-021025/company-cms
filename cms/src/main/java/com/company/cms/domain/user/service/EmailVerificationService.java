@@ -10,7 +10,6 @@ import com.company.cms.domain.user.repository.UserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -140,7 +139,6 @@ public class EmailVerificationService {
     }
 
     // 새벽에 하루 넘게 지난 행을 정리한다
-    @Scheduled(cron = "0 20 4 * * *")
     @Transactional
     public void purgeStale() {
         int removed = repository.deleteStale(LocalDateTime.now().minusDays(1));

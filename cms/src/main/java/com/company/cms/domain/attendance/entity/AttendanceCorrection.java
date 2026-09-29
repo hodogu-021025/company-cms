@@ -71,6 +71,19 @@ public class AttendanceCorrection extends BaseTimeEntity {
     @Column(name = "decision_note", length = MAX_NOTE)
     private String decisionNote;
 
+    // 승인할 때 덮어쓰기 전의 그 날 기록 (추적용). hadRecord 가 false 면 기록이 없던 날이라 새로 만들었다. 승인 전에는 비어 있다
+    @Column(name = "had_record")
+    private Boolean hadRecord;
+
+    @Column(name = "before_clock_in")
+    private LocalDateTime beforeClockIn;
+
+    @Column(name = "before_clock_out")
+    private LocalDateTime beforeClockOut;
+
+    @Column(name = "before_overtime_end")
+    private LocalDateTime beforeOvertimeEnd;
+
     public AttendanceCorrection(User user, LocalDate workDate, LocalDateTime clockIn, LocalDateTime clockOut, LocalDateTime overtimeEnd, String reason) {
         this.user = user;
         this.workDate = workDate;
@@ -85,8 +98,15 @@ public class AttendanceCorrection extends BaseTimeEntity {
         return status == CorrectionStatus.PENDING;
     }
 
-    public void approve(User decider, String note, LocalDateTime at) {
+    // before: 승인으로 고치기 직전의 그 날 기록 (없으면 null)
+    public void approve(User decider, String note, LocalDateTime at, com.company.cms.domain.attendance.AttendanceDay before) {
         decide(CorrectionStatus.APPROVED, decider, note, at);
+        this.hadRecord = before != null;
+        if (before != null) {
+            this.beforeClockIn = before.getClockIn();
+            this.beforeClockOut = before.getClockOut();
+            this.beforeOvertimeEnd = before.getOvertimeEnd();
+        }
     }
 
     public void reject(User decider, String note, LocalDateTime at) {

@@ -1,7 +1,7 @@
 package com.company.cms.domain.attendance.entity;
 
 import com.company.cms.common.entity.BaseTimeEntity;
-import com.company.cms.domain.attendance.AttendanceRules;
+import com.company.cms.domain.attendance.AttendanceDay;
 import com.company.cms.domain.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -18,7 +18,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -27,7 +26,7 @@ import java.time.LocalDateTime;
 @Table(name = "attendance_records")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class AttendanceRecord extends BaseTimeEntity {
+public class AttendanceRecord extends BaseTimeEntity implements AttendanceDay {
 
     // 근무일 18:00 뒤에 출근 없이 바로 초과 근무를 시작한 날의 표시 (note 에 남긴다)
     public static final String OVERTIME_ONLY_NOTE = "초과 근무만";
@@ -81,12 +80,9 @@ public class AttendanceRecord extends BaseTimeEntity {
         return record;
     }
 
+    @Override
     public boolean isOvertimeOnly() {
         return OVERTIME_ONLY_NOTE.equals(note);
-    }
-
-    public boolean isClockedOut() {
-        return clockOut != null;
     }
 
     public void clockOut(LocalDateTime at, boolean earlyLeave) {
@@ -94,22 +90,7 @@ public class AttendanceRecord extends BaseTimeEntity {
         this.status = AttendanceStatus.of(status.isLate(), earlyLeave);
     }
 
-    // 출근부터 퇴근까지의 분에서 점심시간(12:00~13:00)을 뺀 값. 아직 퇴근 전이면 null
-    public Long workedMinutes() {
-        if (clockOut == null) return null;
-        long total = Duration.between(clockIn, clockOut).toMinutes();
-        return Math.max(0, total - AttendanceRules.lunchBreakMinutes(workDate, clockIn, clockOut));
-    }
-
-    // 초과 근무 분. 버튼으로 시작해 끝낸 구간만 센다 (진행 중이면 아직 0)
-    public long overtimeMinutes() {
-        if (overtimeStart == null || overtimeEnd == null) return 0;
-        return Math.max(0, Duration.between(overtimeStart, overtimeEnd).toMinutes());
-    }
-
-    public boolean isOvertimeRunning() {
-        return overtimeStart != null && overtimeEnd == null;
-    }
+    // 근무 분·초과 근무 분·퇴근 여부·초과 근무 진행 여부는 AttendanceDay 의 기본 메서드가 계산한다
 
     public void startOvertime(LocalDateTime at) {
         if (clockOut == null) {

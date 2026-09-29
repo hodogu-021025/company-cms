@@ -1,7 +1,7 @@
 package com.company.cms.domain.attendance.dto;
 
 import com.company.cms.domain.attendance.entity.AttendanceCorrection;
-import com.company.cms.domain.attendance.entity.AttendanceRecord;
+import com.company.cms.domain.attendance.AttendanceDay;
 import com.company.cms.domain.attendance.entity.CorrectionStatus;
 
 import java.time.LocalDate;
@@ -22,7 +22,8 @@ public final class CorrectionDtos {
     public record DecideRequest(String note) {
     }
 
-    // before: 요청할 때와 지금의 그 날 기록 (없으면 null). 결정하는 사람이 무엇이 바뀌는지 본다
+    // before: 결정 전이면 지금의 그 날 기록 (결정하는 사람이 무엇이 바뀌는지 본다),
+    //         승인된 요청이면 승인으로 덮어쓰기 전의 기록 (추적용). 기록이 없던 날이면 null
     public record Response(
             Long id,
             Long userId,
@@ -40,18 +41,21 @@ public final class CorrectionDtos {
             LocalDateTime createdAt,
             Before before
     ) {
-        public static Response of(AttendanceCorrection c, AttendanceRecord current, boolean withRequester) {
+        public static Response of(AttendanceCorrection c, AttendanceDay current, boolean withRequester) {
+            Before before = c.getStatus() == CorrectionStatus.APPROVED && c.getHadRecord() != null
+                    ? (c.getHadRecord() ? new Before(c.getBeforeClockIn(), c.getBeforeClockOut(), c.getClockIn() == null, null, c.getBeforeOvertimeEnd()) : null)
+                    : current == null ? null : new Before(current.getClockIn(), current.getClockOut(), current.isOvertimeOnly(),
+                            current.getOvertimeStart(), current.getOvertimeEnd());
             return new Response(c.getId(), c.getUser().getId(),
                     withRequester ? c.getUser().getFullName() : null,
                     withRequester ? c.getUser().getDepartment() : null,
                     c.getWorkDate(), c.getClockIn(), c.getClockOut(), c.getOvertimeEnd(), c.getReason(), c.getStatus(),
                     c.getDecider() == null ? null : c.getDecider().getFullName(), c.getDecidedAt(), c.getDecisionNote(),
-                    c.getCreatedAt(),
-                    current == null ? null : new Before(current.getClockIn(), current.getClockOut(), current.isOvertimeOnly(),
-                            current.getOvertimeStart(), current.getOvertimeEnd()));
+                    c.getCreatedAt(), before);
         }
     }
 
+    // 승인된 요청의 덮어쓰기 전 기록에는 초과 근무 시작을 남기지 않아(정정으로 바뀌지 않는다) overtimeStart 가 비어 있다
     public record Before(LocalDateTime clockIn, LocalDateTime clockOut, boolean overtimeOnly,
                          LocalDateTime overtimeStart, LocalDateTime overtimeEnd) {
     }

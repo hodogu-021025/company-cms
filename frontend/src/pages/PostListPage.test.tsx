@@ -108,7 +108,8 @@ describe("PostListPage 말머리 카드", () => {
     expect(anonymous).toHaveTextContent("익명게시판");
     expect(anonymous.style.borderColor).toBe("rgb(220, 38, 38)");
     expect(anonymous.style.color).toBe("rgb(220, 38, 38)");
-    expect(screen.getByText("익명 · 조회 0")).toBeInTheDocument();
+    // 작성자 · 작성 시각 · 조회수
+    expect(screen.getByText("익명 · 2026-09-11 10:00 · 조회 0")).toBeInTheDocument();
   });
 });
 

@@ -176,6 +176,11 @@ export interface TeamAttendance {
   members: TeamAttendanceMember[];
 }
 
+// 팀 근태 표에서 한 사람을 펼쳤을 때: 그 사람의 그 달 날짜별 기록 (관리자: 누구든, 팀장: 같은 부서)
+export function fetchTeamMemberAttendance(userId: number, month: string): Promise<MonthlyAttendance> {
+  return apiJson<MonthlyAttendance>(`/intranet/attendance/team/${userId}?month=${month}`);
+}
+
 export function fetchTeamAttendance(month: string, department?: string): Promise<TeamAttendance> {
   const query = new URLSearchParams({ month });
   if (department) query.set("department", department);
@@ -222,6 +227,13 @@ export interface CorrectionInput {
   clockOut: string | null;
   overtimeEnd: string | null;
   reason: string;
+}
+
+// 정정할 수 있는 가장 이른 날 (지난달 1일, "YYYY-MM-DD"). 서버도 같은 기준으로 막는다 (급여 마감)
+export function oldestCorrectableDate(todayIso: string): string {
+  const [y, m] = todayIso.split("-").map(Number);
+  const first = new Date(y, m - 2, 1);
+  return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, "0")}-01`;
 }
 
 // 초과 근무 종료 시각 "21:30". 자정 자동 종료(다음 날 00:00)는 "24:00" 으로 보인다

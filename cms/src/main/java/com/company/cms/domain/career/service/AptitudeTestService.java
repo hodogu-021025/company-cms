@@ -12,7 +12,6 @@ import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -126,7 +125,6 @@ public class AptitudeTestService {
     }
 
     // 10분마다: 시간이 지난 미제출 응시와, 마감이 지나도록 시작하지 않은 지원서를 불합격으로 정리한다
-    @Scheduled(cron = "0 */10 * * * *", zone = "Asia/Seoul")
     @Transactional
     public void expireOverdue() {
         LocalDateTime now = LocalDateTime.now(clock);

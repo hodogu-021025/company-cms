@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { fetchNoticePage, type NoticeScope } from "../api/notices";
+import { fetchNoticePage, fetchNoticeTeams, type NoticeScope } from "../api/notices";
 import { isEmployee, type PageResponse, type PostSummary, type PostTag } from "../api/types";
 import { POST_TAGS } from "../data/postTags";
 import { useAuth } from "../auth/AuthContext";
@@ -8,12 +8,14 @@ import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
+import { formatDateTime } from "../lib/format";
 import { CommentCount, NewBadge, PostTagBadge, TeamBadge } from "../components/PostTagBadge";
 
 import { LogoLoader } from "../components/LogoLoader";
 import { EmptyStateCard } from "../components/EmptyStateCard";
-// 공지 탭. 전체가 기본이고 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다. URL 의 ?tab= 에 남는다.
-// 공지 범위 탭 (직원·관리자에게만). 전체 공지는 모두에게, 팀 공지는 본인 부서(관리자는 모든 부서) 것만. URL 의 ?scope= 에 남는다
+// 공지 탭. 전체 공지에서는 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다 (URL 의 ?tab=).
+// 팀 공지에서는 말머리 대신 팀(부서)으로 좁힌다 (URL 의 ?team=). 직원은 모든 팀의 공지를 볼 수 있다.
+// 공지 범위 탭 (직원·관리자에게만): 전체 공지 / 팀 공지. URL 의 ?scope= 에 남는다
 const SCOPE_TABS: { key: NoticeScope; label: string }[] = [
   { key: "all", label: "전체 공지" },
   { key: "team", label: "팀 공지" },
@@ -30,13 +32,39 @@ export function NoticesPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = NOTICE_TABS.find((tab) => tab.key === searchParams.get("tab")) ?? NOTICE_TABS[0];
-  const tag = activeTab.tag;
   // 공지 범위는 직원·관리자에게만 있다. 그 밖(비회원·회원)은 서버가 어차피 전체 공지만 준다
   const scope: NoticeScope | undefined = isEmployee(user) ? (searchParams.get("scope") === "team" ? "team" : "all") : undefined;
+  const teamScope = scope === "team";
+  // 팀 공지에서는 말머리로 거르지 않고 팀으로 거른다
+  const tag = teamScope ? null : activeTab.tag;
+  const team = teamScope ? searchParams.get("team") ?? "" : "";
+  // 팀 공지 탭의 팀 목록 (처음 팀 공지를 열 때 한 번 읽는다)
+  const [teams, setTeams] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!teamScope || teams !== null) return;
+    let cancelled = false;
+    fetchNoticeTeams()
+      .then((names) => !cancelled && setTeams(names))
+      .catch(() => !cancelled && setTeams([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [teamScope, teams]);
   function switchScope(key: NoticeScope) {
     setSearchParams((prev) => {
       if (key === "all") prev.delete("scope");
       else prev.set("scope", key);
+      // 범위를 바꾸면 말머리·팀 선택은 처음부터
+      prev.delete("tab");
+      prev.delete("team");
+      prev.delete("page");
+      return prev;
+    });
+  }
+  function switchTeam(name: string) {
+    setSearchParams((prev) => {
+      if (name === "") prev.delete("team");
+      else prev.set("team", name);
       prev.delete("page");
       return prev;
     });
@@ -56,17 +84,17 @@ export function NoticesPage() {
   // 어떤 탭·페이지의 결과인지 key 를 함께 두어, 탭을 바꾸면 이전 결과 대신 로딩 아이콘을 보인다
   const [loaded, setLoaded] = useState<{ key: string; page: PageResponse<PostSummary> } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const key = `${scope ?? "-"}|${tag ?? "all"}|${page}`;
+  const key = `${scope ?? "-"}|${tag ?? "all"}|${team}|${page}`;
 
   useEffect(() => {
     let cancelled = false;
-    fetchNoticePage(page, tag ?? undefined, undefined, scope)
+    fetchNoticePage(page, tag ?? undefined, undefined, scope, team || undefined)
       .then((res) => !cancelled && setLoaded({ key, page: res }))
       .catch(() => !cancelled && setError("공지사항을 불러오지 못했습니다."));
     return () => {
       cancelled = true;
     };
-  }, [page, tag, scope, key]);
+  }, [page, tag, scope, team, key]);
   const result = loaded?.key === key ? loaded.page : null;
 
   const posts = result?.content ?? null;
@@ -150,7 +178,42 @@ export function NoticesPage() {
           </div>
         )}
 
-        {/* 전체 / 공지 / 중요 / 이벤트 탭 */}
+        {/* 팀 공지: 전체 / 팀별 탭 (말머리 대신, 서버가 정한 부서 순서). 좁은 화면에서는 다음 줄로 넘어간다
+            (가로 스크롤을 두면 탭 밑줄이 1px 삐져나와 세로 스크롤바까지 생긴다) */}
+        {teamScope && (
+          <div role="tablist" aria-label="팀" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 8, borderBottom: "1px solid var(--color-border)" }}>
+            {[{ key: "", label: "전체" }, ...(teams ?? []).map((name) => ({ key: name, label: name }))].map((tab) => {
+              const selected = tab.key === team;
+              return (
+                <button
+                  key={tab.key || "all"}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => switchTeam(tab.key)}
+                  style={{
+                    padding: "10px 16px",
+                    fontSize: 14,
+                    fontWeight: selected ? 700 : 500,
+                    fontFamily: "inherit",
+                    color: selected ? "var(--color-primary)" : "var(--color-text-muted)",
+                    background: "transparent",
+                    border: "none",
+                    borderBottom: `2px solid ${selected ? "var(--color-primary)" : "transparent"}`,
+                    marginBottom: -1,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 전체 공지: 전체 / 공지 / 중요 / 이벤트 탭 */}
+        {!teamScope && (
         <div role="tablist" aria-label="공지 종류" style={{ display: "flex", gap: 4, marginBottom: 8, borderBottom: "1px solid var(--color-border)" }}>
           {NOTICE_TABS.map((tab) => {
             const selected = tab.key === activeTab.key;
@@ -180,6 +243,7 @@ export function NoticesPage() {
             );
           })}
         </div>
+        )}
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
         {posts === null && !error && <LogoLoader />}
@@ -189,9 +253,13 @@ export function NoticesPage() {
             {posts.map((post) => (
               <li key={post.id} style={{ borderBottom: "1px solid var(--color-border)", padding: "12px 0" }}>
                 <Link to={`${detailBase}/${post.id}`} style={{ textDecoration: "none", color: "inherit" }}>
+                  {/* 게시판 목록처럼 말머리 카드(와 팀·고정 표시)는 제목 위 한 줄에 */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                    <PostTagBadge tag={post.tag} />
+                    {post.team && <TeamBadge team={post.team} />}
+                    {post.pinned && <ChatIcon name="pin" size={14} label="고정" />}
+                  </div>
                   <strong>
-                    {post.pinned && <ChatIcon name="pin" size={14} label="고정" style={{ verticalAlign: "-2px", marginRight: 5 }} />}
-                    <PostTagBadge tag={post.tag} /> {post.team && <TeamBadge team={post.team} />}
                     {post.title}
                     <CommentCount count={post.commentCount} />
                     {post.unread && <NewBadge />}
@@ -203,14 +271,15 @@ export function NoticesPage() {
                   )}
                 </Link>
                 <div style={{ fontSize: 13, color: "var(--color-text-muted)", marginTop: 6 }}>
-                  {post.authorName} · 조회 {post.viewCount}
+                  {post.authorName}
+                  {post.publishedAt && ` · ${formatDateTime(post.publishedAt)}`} · 조회 {post.viewCount}
                 </div>
               </li>
             ))}
           </ul>
         )}
         {/* 빈 목록은 다른 화면과 같은 빈 상태 카드 */}
-        {posts !== null && posts.length === 0 && <EmptyStateCard>{scope === "team" ? "우리 팀 공지가 없습니다." : "등록된 공지사항이 없습니다."}</EmptyStateCard>}
+        {posts !== null && posts.length === 0 && <EmptyStateCard>{scope === "team" ? (team ? `${team} 공지가 없습니다.` : "팀 공지가 없습니다.") : "등록된 공지사항이 없습니다."}</EmptyStateCard>}
         {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
       </div>
     </div>

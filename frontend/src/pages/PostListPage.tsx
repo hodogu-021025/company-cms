@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
+import { formatDateTime } from "../lib/format";
 import { hoverLinkCardStyle } from "../styles/shared";
 import { CommentCount, PostTagBadge } from "../components/PostTagBadge";
 import { POST_TAGS, displayAuthor } from "../data/postTags";
@@ -191,7 +192,8 @@ export function PostListPage() {
                   </p>
                 )}
                 <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 10 }}>
-                  {displayAuthor(post.tag, post.authorName)} · 조회 {post.viewCount}
+                  {displayAuthor(post.tag, post.authorName)}
+                  {post.publishedAt && ` · ${formatDateTime(post.publishedAt)}`} · 조회 {post.viewCount}
                 </div>
               </Link>
             </li>

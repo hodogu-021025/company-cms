@@ -210,6 +210,10 @@ export function MyCorrections({
                 <strong>{formatWorkDate(item.workDate)}</strong> <span style={{ marginLeft: 6 }}>{describeRequest({ ...item, before: null })}</span>
               </span>
               <span style={{ fontSize: 12, color: "var(--color-text-muted)", wordBreak: "break-word" }}>{item.reason}</span>
+              {/* 승인된 요청: 덮어쓰기 전 기록 (추적용) */}
+              {item.status === "APPROVED" && item.before && (
+                <span style={{ fontSize: 12, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>기존 {describeRecord(item.before, item.workDate)}</span>
+              )}
               {item.status === "REJECTED" && item.decisionNote && (
                 <span style={{ fontSize: 12, color: "var(--color-danger)" }}>반려 사유: {item.decisionNote}</span>
               )}

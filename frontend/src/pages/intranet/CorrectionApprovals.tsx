@@ -28,6 +28,9 @@ export function describeRecord(before: NonNullable<AttendanceCorrection["before"
   if (!before.overtimeOnly) parts.push(formatSpan(before.clockIn, before.clockOut));
   if (before.overtimeStart) {
     parts.push(`초과 근무 ${formatClock(before.overtimeStart)} ~ ${before.overtimeEnd ? formatOvertimeEnd(before.overtimeEnd, workDate) : ""}`.trimEnd());
+  } else if (before.overtimeEnd) {
+    // 승인된 요청에 남은 덮어쓰기 전 기록은 초과 근무 시작 없이 종료만 있다
+    parts.push(`초과 근무 종료 ${formatOvertimeEnd(before.overtimeEnd, workDate)}`);
   }
   return parts.join(" · ");
 }

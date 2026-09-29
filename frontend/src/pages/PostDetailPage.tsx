@@ -8,7 +8,7 @@ import { isAdmin, type AttachmentResponse, type PostDetailResponse } from "../ap
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
-import { formatBytes, formatDate } from "../lib/format";
+import { formatBytes, formatDateTime } from "../lib/format";
 import { LinkifiedText } from "../components/LinkifiedText";
 import { PostTagBadge, TeamBadge } from "../components/PostTagBadge";
 import { PostComments } from "../components/PostComments";
@@ -148,7 +148,7 @@ export function PostDetailPage() {
           }}
         >
           <div style={{ fontSize: 13, color: "var(--color-text-muted)" }}>
-            {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? formatDate(post.publishedAt) : "미게시"} · 조회{" "}
+            {displayAuthor(post.tag, post.authorName)} · {post.publishedAt ? formatDateTime(post.publishedAt) : "미게시"} · 조회{" "}
             {post.viewCount}
           </div>
           {canManage && (

@@ -12,7 +12,13 @@ const api = vi.hoisted(() => ({
   fetchCorrectionApprovals: vi.fn(),
   approveCorrection: vi.fn(),
   rejectCorrection: vi.fn(),
+  fetchTeamMemberAttendance: vi.fn(),
 }));
+// 펼친 표의 공휴일 표시는 이 테스트와 관계없어 서버를 부르지 않게 한다
+vi.mock("../../api/holidays", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/holidays")>();
+  return { ...actual, useHolidays: () => undefined };
+});
 vi.mock("../../api/attendance", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/attendance")>();
   return { ...actual, ...api };
@@ -99,6 +105,35 @@ describe("TeamAttendancePage", () => {
     await userEvent.click(screen.getByRole("button", { name: "이전 달" }));
     const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     await waitFor(() => expect(api.fetchTeamAttendance).toHaveBeenLastCalledWith(`${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`, undefined));
+  });
+
+  it("줄을 누르면 그 사람의 날짜별 기록이 펼쳐지고, 다시 누르면 접힌다", async () => {
+    api.fetchTeamMemberAttendance.mockResolvedValue({
+      month: monthIso,
+      records: [
+        {
+          id: 1, workDate: todayIso, clockIn: `${todayIso}T09:25:00`, clockOut: null, status: "LATE", workedMinutes: null,
+          overtimeStart: null, overtimeEnd: null, overtimeMinutes: 0, overtimeOnly: false,
+        },
+      ],
+      summary,
+      leaves: [],
+      joinedOn: "2020-01-01",
+    });
+    renderPage();
+    const table = await screen.findByRole("table");
+    const kim = within(table).getByRole("row", { name: "김개발" });
+    expect(kim).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(kim);
+    expect(api.fetchTeamMemberAttendance).toHaveBeenCalledWith(1, monthIso);
+    const detail = await screen.findByRole("row", { name: "김개발 날짜별 기록" });
+    // 내 근태와 같은 표, 정정 칸은 없다
+    expect(await within(detail).findByText("09:25")).toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: /정정 요청/ })).toBeNull();
+    expect(within(table).getByRole("row", { name: "김개발" })).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(within(table).getByRole("row", { name: "김개발" }));
+    expect(screen.queryByRole("row", { name: "김개발 날짜별 기록" })).toBeNull();
   });
 
   it("관리자는 부서를 골라 볼 수 있다", async () => {

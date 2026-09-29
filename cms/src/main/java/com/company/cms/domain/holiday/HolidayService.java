@@ -6,7 +6,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,7 +43,6 @@ public class HolidayService {
     }
 
     // 매달 1일 04:00 에 올해와 내년을 가져온다 (임시공휴일·대체공휴일이 새로 고시되는 것을 따라간다). 키가 없으면 아무것도 하지 않는다
-    @Scheduled(cron = "${app.holidays.sync-cron:0 0 4 1 * *}", zone = "Asia/Seoul")
     public void syncMonthly() {
         if (!apiClient.isConfigured()) return;
         int year = LocalDate.now(clock).getYear();

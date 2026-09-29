@@ -8,10 +8,10 @@ vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
 const auth = vi.hoisted(() => ({ user: null as null | { userId: number; roles: string[] } }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
 
-const api = vi.hoisted(() => ({ fetchNoticePage: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchNoticePage: vi.fn(), fetchNoticeTeams: vi.fn(() => Promise.resolve(["개발팀", "영업팀"])) }));
 vi.mock("../api/notices", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../api/notices")>();
-  return { ...actual, fetchNoticePage: api.fetchNoticePage };
+  return { ...actual, fetchNoticePage: api.fetchNoticePage, fetchNoticeTeams: api.fetchNoticeTeams };
 });
 
 import { NoticesPage } from "./NoticesPage";
@@ -53,12 +53,12 @@ describe("NoticesPage 페이지 나눔", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("공지 11")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(1, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(1, undefined, undefined, undefined, undefined);
     expect(screen.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
 
     await userEvent.click(screen.getByRole("button", { name: "3" }));
     expect(await screen.findByText("공지 21")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2, undefined, undefined, undefined, undefined);
     expect(window.scrollTo).toHaveBeenCalled();
   });
 
@@ -90,18 +90,24 @@ describe("NoticesPage 말머리", () => {
     });
   });
 
-  it("제목 앞에 [중요]·[이벤트]·[공지] 말머리가 붙는다", async () => {
+  it("제목 앞에 중요·이벤트·공지 말머리가 게시판 말머리와 같은 테두리 카드로 붙는다", async () => {
     render(
       <MemoryRouter initialEntries={["/notices"]}>
         <NoticesPage />
       </MemoryRouter>,
     );
     const important = await screen.findByTestId("post-tag-IMPORTANT");
-    expect(important).toHaveTextContent("[중요]");
+    expect(important).toHaveTextContent(/^중요$/);
+    // 속은 비고 테두리·글자에만 색 (일반게시판·익명게시판과 같은 모양)
     expect(important.style.color).toBe("var(--color-danger)");
-    expect(screen.getByTestId("post-tag-EVENT")).toHaveTextContent("[이벤트]");
-    expect(screen.getByTestId("post-tag-NOTICE")).toHaveTextContent("[공지]");
-    expect(screen.getByText("정기 점검").closest("strong")).toHaveTextContent("[중요] 정기 점검");
+    expect(important.style.border).toBe("1px solid var(--color-danger)");
+    expect(important.style.backgroundColor).toBe("transparent");
+    expect(important.style.borderRadius).toBe("6px");
+    expect(screen.getByTestId("post-tag-EVENT")).toHaveTextContent(/^이벤트$/);
+    expect(screen.getByTestId("post-tag-NOTICE")).toHaveTextContent(/^공지$/);
+    // 게시판처럼 말머리 카드는 제목 위 줄에 따로 (제목 글자에 섞이지 않는다)
+    expect(screen.getByText("정기 점검").closest("strong")).toHaveTextContent(/^정기 점검/);
+    expect(important.closest("strong")).toBeNull();
   });
 });
 
@@ -121,11 +127,11 @@ describe("NoticesPage 탭", () => {
     );
     await screen.findByText("공지 11");
     expect(screen.getByRole("tab", { name: "전체" })).toHaveAttribute("aria-selected", "true");
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(1, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(1, undefined, undefined, undefined, undefined);
 
     await userEvent.click(screen.getByRole("tab", { name: "중요" }));
     await screen.findByText("공지 1");
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT", undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT", undefined, undefined, undefined);
     expect(screen.getByRole("tab", { name: "중요" })).toHaveAttribute("aria-selected", "true");
   });
 });
@@ -184,7 +190,9 @@ describe("NoticesPage 공지 범위", () => {
     );
     expect(await screen.findByText("전체 공지 글")).toBeInTheDocument();
     expect(screen.queryByRole("tablist", { name: "공지 범위" })).toBeNull();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, undefined);
+    // 작성자 · 작성 시각 · 조회수
+    expect(screen.getByText("관리자 · 2026-09-11 10:00 · 조회 0")).toBeInTheDocument();
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, undefined, undefined);
   });
 
   it("직원은 전체 공지가 기본이고, 팀 공지 탭을 누르면 scope=team 으로 다시 읽으며 부서 이름이 붙는다", async () => {
@@ -195,14 +203,26 @@ describe("NoticesPage 공지 범위", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("우리 팀 글")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, "all");
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, "all", undefined);
     const tabs = screen.getByRole("tablist", { name: "공지 범위" });
     expect(within(tabs).getByRole("tab", { name: "전체 공지" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("post-team")).toHaveTextContent("플랫폼개발팀");
 
+    // 전체 공지에서는 말머리 탭
+    expect(screen.getByRole("tablist", { name: "공지 종류" })).toBeInTheDocument();
+
     await userEvent.click(within(tabs).getByRole("tab", { name: "팀 공지" }));
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team");
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", undefined);
     expect(within(tabs).getByRole("tab", { name: "팀 공지" })).toHaveAttribute("aria-selected", "true");
+
+    // 팀 공지에서는 말머리 대신 팀 탭: 전체 + 모든 부서 (다른 팀 공지도 볼 수 있다)
+    expect(screen.queryByRole("tablist", { name: "공지 종류" })).toBeNull();
+    const teamTabs = await screen.findByRole("tablist", { name: "팀" });
+    expect(within(teamTabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["전체", "개발팀", "영업팀"]);
+    expect(within(teamTabs).getByRole("tab", { name: "전체" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(within(teamTabs).getByRole("tab", { name: "영업팀" }));
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", "영업팀");
+    expect(within(teamTabs).getByRole("tab", { name: "영업팀" })).toHaveAttribute("aria-selected", "true");
   });
 });
 
@@ -222,7 +242,7 @@ describe("NoticesPage 빈 목록", () => {
       </MemoryRouter>,
     );
     const empty = await screen.findByRole("status");
-    expect(empty).toHaveTextContent("우리 팀 공지가 없습니다.");
+    expect(empty).toHaveTextContent("팀 공지가 없습니다.");
     expect(screen.queryByRole("list")).toBeNull();
   });
 });

@@ -1617,3 +1617,12 @@ body {
   opacity: 1;
   pointer-events: auto;
 }
+
+/* 팀 근태: 줄을 누르면 그 사람의 날짜별 기록이 펼쳐진다 */
+.team-attendance-row:hover {
+  background-color: color-mix(in srgb, var(--color-primary) 4%, transparent);
+}
+.team-attendance-row:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}

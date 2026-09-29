@@ -1,11 +1,11 @@
 spring:
   datasource:
-    # 기본값(application.yml)은 localhost MySQL이다. 여러 기기에서 같은 데이터를 쓰려면 아래 url을
-    # 공유 DB(Aiven 등) 주소로 덮어쓴다. Aiven은 SSL이 필수라 sslMode=REQUIRED가 있어야 하고,
-    # 포트는 3306이 아닌 서비스별 포트를 쓴다. 로컬 MySQL만 쓸 거면 url 줄은 지워도 된다.
-    url: jdbc:mysql://REPLACE_HOST.aivencloud.com:REPLACE_PORT/company_cms?sslMode=REQUIRED&characterEncoding=UTF-8&serverTimezone=Asia/Seoul
-    username: avnadmin
-    password: "REPLACE_WITH_THIS_MACHINE_DB_PASSWORD"
+    # 운영 DB(Oracle 사설망의 DB VM)에 SSH 터널로 붙는다: localhost:3307 → 웹 VM → DB VM 3306.
+    # 터널은 예약 작업 company-cms-db-tunnel 이 연다 (deploy/scripts/db-tunnel.ps1 머리 주석, deploy/db/README.md).
+    # 비밀번호는 운영 서버 .env 의 DB_PASSWORD 와 같다. 로컬에서 만든 데이터가 운영 사이트에 바로 보인다.
+    url: jdbc:mysql://localhost:3307/company_cms?characterEncoding=UTF-8&serverTimezone=Asia/Seoul
+    username: cms_app
+    password: "REPLACE_WITH_DB_PASSWORD"
 
   # 회원가입 인증 메일 (Resend). 비워 두면 메일 대신 서버 로그에 인증코드가 찍힌다.
   # Resend → API Keys 에서 만든 키(re_...)를 넣는다. 저장소에 올라가지 않는 이 파일에만 둔다.
@@ -21,6 +21,10 @@ admin:
     password: "REPLACE_WITH_A_LOCAL_ADMIN_PASSWORD"
 
 app:
+  # 예약 작업(자동 퇴근, 자정 초과 근무 종료, 적성검사 만료 등)은 운영 서버에서만 돈다. 같은 DB 를 쓰므로 여기서도 돌면
+  # 메일·알림이 두 번 간다. 로컬에서 직접 확인할 때만 잠깐 true 로 바꾸고 다시 끈다
+  batch-jobs:
+    enabled: false
   # refreshToken 쿠키의 Secure 플래그. 휴대폰 등에서 사설 IP(http://192.168.x.x)로 붙는 로컬 테스트는 false.
   cookie-secure: false
   # 공휴일 자동 가져오기 (선택): 공공데이터포털 "한국천문연구원_특일 정보" 활용 신청 뒤 받은 인증키.

@@ -21,7 +21,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.company.cms.domain.user.service.UserJoinDateLookup;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -188,7 +187,6 @@ public class AttendanceService {
     // 매일 근무 종료 시각(18:00)에 아직 퇴근하지 않은 기록을 자동으로 마감한다.
     // 더 일할 사람은 "초과 근무" 버튼을 눌러 따로 기록한다. 18시 뒤에 출근한 기록은 건드리지 않는다
     // 쿼리 2개: 대상 사용자 id 조회 + 벌크 UPDATE (기록 수와 무관)
-    @Scheduled(cron = "${attendance.auto-clock-out-cron:0 0 18 * * *}", zone = "Asia/Seoul")
     @Transactional
     public int autoClockOut() {
         LocalDate today = LocalDate.now(clock);
@@ -205,10 +203,8 @@ public class AttendanceService {
     // 매일 자정에 아직 끝내지 않은 초과 근무를 그 근무일의 24:00 으로 끝낸다. 초과 근무가 날짜를 넘기지 않으니
     // 다음 날 종료 버튼이 사라지거나, 끝나지 않은 채 남거나, 다음 날 출근과 겹치는 일이 없다.
     // 쿼리: 대상(사람·날짜) 조회 1번 + 날짜별 벌크 UPDATE(보통 1번) + 알림 INSERT(끝낸 건수만큼). 작업이 며칠 건너뛰어져도(OVERTIME_CATCH_UP_DAYS 안) 다음 자정에 함께 끝낸다
-    @Scheduled(cron = "${attendance.auto-end-overtime-cron:0 0 0 * * *}", zone = "Asia/Seoul")
     @Transactional
     public int autoEndOvertime() {
-        // (아래 링크 상수는 이 메서드들만 쓴다)
         return autoEndOvertime(LocalDate.now(clock));
     }
 

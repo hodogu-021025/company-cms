@@ -31,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -564,7 +565,7 @@ class PostControllerTest {
     }
 
     @Test
-    void 팀_공지는_그_부서_직원과_관리자만_보고_목록의_scope_로_전체_팀을_나눈다() throws Exception {
+    void 팀_공지는_모든_직원이_보고_목록의_scope_와_team_으로_거른다() throws Exception {
         // 공지사항 카테고리(slug=notice)는 마이그레이션이 만든다. 없으면(빈 DB) 여기서 만들고 끝에 지운다
         Category notice = categoryRepository.findBySlug("notice").orElse(null);
         boolean createdNotice = notice == null;
@@ -612,24 +613,24 @@ class PostControllerTest {
             mockMvc.perform(get(notifications).header("Authorization", "Bearer " + otherToken))
                     .andExpect(jsonPath("$[?(@.postId == %d)]".formatted(allPost)).isEmpty());
 
-            // 상세: 같은 부서와 관리자는 보고, 다른 부서 직원과 비회원은 못 본다 (열어 보면 읽음 기록이 남아 알림에서 빠진다)
+            // 상세: 직원은 다른 부서 팀 공지도 보고, 비회원은 못 본다 (열어 보면 읽음 기록이 남아 알림에서 빠진다)
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + token))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.team").value("테스트부서"));
             mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + adminToken)).andExpect(status().isOk());
-            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isForbidden());
+            mockMvc.perform(get("/api/posts/" + teamPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isOk());
             mockMvc.perform(get("/api/posts/" + teamPost)).andExpect(status().isForbidden());
             // 공지사항은 인트라넷 전용이라 전체 공지도 비회원은 못 본다
             mockMvc.perform(get("/api/posts/" + allPost)).andExpect(status().isForbidden());
             mockMvc.perform(get("/api/posts/" + allPost).header("Authorization", "Bearer " + otherToken)).andExpect(status().isOk()).andExpect(jsonPath("$.team").isEmpty());
 
-            // 목록: 비회원에게는 아무것도, 다른 부서 직원에게는 전체 공지만, 같은 부서와 관리자에게는 둘 다
+            // 목록: 비회원에게는 아무것도, 직원(다른 부서 포함)과 관리자에게는 둘 다
             String list = "/api/posts/page";
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50"))
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + otherToken))
-                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
+                    .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").header("Authorization", "Bearer " + token))
                     .andExpect(jsonPath("$.content[?(@.id == %d)].team".formatted(teamPost)).value("테스트부서"))
@@ -643,6 +644,25 @@ class PostControllerTest {
             mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "all").header("Authorization", "Bearer " + token))
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty())
                     .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(allPost)).isNotEmpty());
+            // 팀 공지 탭에서 팀을 고르면 그 팀 공지만 (다른 부서 직원도)
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").param("team", "테스트부서")
+                            .header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").param("team", "post_ctrl_other_dept")
+                            .header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
+            // 홈의 팀 공지 칸(myTeam): 본인 부서 것만. 다른 부서 직원에게는 이 팀 공지가 오지 않는다
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").param("myTeam", "true")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isNotEmpty());
+            mockMvc.perform(get(list).param("categorySlug", "notice").param("size", "50").param("scope", "team").param("myTeam", "true")
+                            .header("Authorization", "Bearer " + otherToken))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(teamPost)).isEmpty());
+            // 팀 목록: 직원에게는 부서 표의 모든 부서, 비회원에게는 없음
+            mockMvc.perform(get("/api/posts/notice-teams").header("Authorization", "Bearer " + otherToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$", org.hamcrest.Matchers.hasItem("테스트부서")));
+            mockMvc.perform(get("/api/posts/notice-teams")).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
 
             // 알림 카드 뒷정리: 위에서 관리자가 팀 공지 상세를 열어 봤으니(읽음 기록) 그 알림은 빠지고 전체 공지만 남는다
             mockMvc.perform(get(notifications).header("Authorization", "Bearer " + adminToken))
@@ -679,6 +699,25 @@ class PostControllerTest {
         long id = objectMapper.readTree(response).get("postId").asLong();
         createdPostIds.add(id);
         return id;
+    }
+
+    @Test
+    void 팀_공지_탭의_팀은_개발팀_운영팀_영업팀_경영진_순이고_나머지는_뒤에_이름순이다() throws Exception {
+        List<String> order = List.of("개발팀", "운영팀", "영업팀", "경영진");
+        List<Department> created = new java.util.ArrayList<>();
+        for (String name : List.of("경영진", "영업팀", "개발팀", "운영팀", "가나다팀")) {
+            if (departmentRepository.findByName(name).isEmpty()) created.add(departmentRepository.save(new Department(name)));
+        }
+        try {
+            String body = mockMvc.perform(get("/api/posts/notice-teams").header("Authorization", "Bearer " + login(employee.getUsername())))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            List<String> teams = java.util.Arrays.asList(objectMapper.readValue(body, String[].class));
+            assertEquals(order, teams.subList(0, 4));
+            // 순서에 없는 부서는 경영진 뒤에
+            assertTrue(teams.indexOf("가나다팀") > teams.indexOf("경영진"));
+        } finally {
+            departmentRepository.deleteAll(created);
+        }
     }
 
     private String login(String username) throws Exception {

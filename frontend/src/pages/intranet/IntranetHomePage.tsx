@@ -16,7 +16,7 @@ import { panelCardStyle } from "../../styles/shared";
 const PREVIEW_COUNT = 5;
 
 export function IntranetHomePage() {
-  // 공지는 전체 공지 / 우리 팀 공지를 따로 보여준다 (팀 공지는 서버가 본인 부서 것만 준다)
+  // 공지는 전체 공지 / 우리 팀 공지를 따로 보여준다 (팀 공지 칸은 본인 부서 것만: myTeam)
   const [notices, setNotices] = useState<PostSummary[] | null>(null);
   const [teamNotices, setTeamNotices] = useState<PostSummary[] | null>(null);
   // 게시판은 일반게시판 / 익명게시판을 따로 보여준다

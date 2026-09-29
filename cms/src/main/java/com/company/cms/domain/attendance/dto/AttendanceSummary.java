@@ -1,6 +1,6 @@
 package com.company.cms.domain.attendance.dto;
 
-import com.company.cms.domain.attendance.entity.AttendanceRecord;
+import com.company.cms.domain.attendance.AttendanceDay;
 
 import java.util.List;
 
@@ -11,14 +11,14 @@ public record AttendanceSummary(int workedDays, int lateDays, int earlyLeaveDays
                                 // 결근 일수 (AttendanceRules.countAbsentDays)
                                 int absentDays) {
 
-    public static AttendanceSummary of(List<AttendanceRecord> records) {
+    public static AttendanceSummary of(List<? extends AttendanceDay> records) {
         int worked = 0;
         int late = 0;
         int early = 0;
         long minutes = 0;
         int overtimeDays = 0;
         long overtimeMinutes = 0;
-        for (AttendanceRecord r : records) {
+        for (AttendanceDay r : records) {
             if (!r.isOvertimeOnly()) worked++;
             if (r.getStatus().isLate()) late++;
             if (r.getStatus().isEarlyLeave()) early++;

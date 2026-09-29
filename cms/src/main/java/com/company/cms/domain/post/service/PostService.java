@@ -107,14 +107,36 @@ public class PostService {
         return cleaned;
     }
 
-    // 목록에서 팀 공지를 어디까지 보나: 관리자는 전부, 직원은 본인 부서 것, 그 밖(회원·비회원)은 못 본다
+    // 팀 공지를 어디까지 보나: 직원(팀장·관리자 포함)은 모든 팀 것을 본다 (공지사항의 팀 공지 탭에서 팀별로 고른다).
+    // 회원·비회원은 못 본다. 쓰기는 여전히 본인 부서에만(관리자는 모든 부서). 알림 카드의 "팀 공지"는 본인 부서 것만 알린다
     private record TeamView(boolean seeAll, String team) {
     }
 
-    private TeamView teamView(Set<String> viewerRoles, Long viewerId) {
-        if (viewerRoles.contains("ROLE_ADMIN")) return new TeamView(true, null);
-        if (viewerId == null || !viewerRoles.contains("ROLE_EMPLOYEE")) return new TeamView(false, null);
-        return new TeamView(false, userRepository.findDepartmentById(viewerId).orElse(null));
+    private static TeamView teamView(Set<String> viewerRoles, Long viewerId) {
+        boolean staff = viewerRoles.contains("ROLE_ADMIN") || viewerRoles.contains("ROLE_MANAGER") || viewerRoles.contains("ROLE_EMPLOYEE");
+        return new TeamView(viewerId != null && staff, null);
+    }
+
+    // 보는 사람의 부서 (비회원·부서 없음이면 null)
+    @Transactional(readOnly = true)
+    public String departmentOf(Long viewerId) {
+        return viewerId == null ? null : userRepository.findDepartmentById(viewerId).orElse(null);
+    }
+
+    // 팀 공지 탭에 놓는 부서 순서. 여기 없는 부서는 그 뒤에 이름순으로 붙는다
+    static final List<String> NOTICE_TEAM_ORDER = List.of("개발팀", "운영팀", "영업팀", "경영진");
+
+    // 팀 공지 탭의 팀 목록: 직원에게는 부서 표의 모든 부서(NOTICE_TEAM_ORDER 순), 그 밖에는 없음
+    @Transactional(readOnly = true)
+    public List<String> noticeTeams(Set<String> viewerRoles, Long viewerId) {
+        if (!teamView(viewerRoles, viewerId).seeAll()) return List.of();
+        return departmentRepository.findAllByOrderByNameAsc().stream()
+                .map(com.company.cms.domain.department.entity.Department::getName)
+                .sorted(java.util.Comparator.comparingInt((String name) -> {
+                    int index = NOTICE_TEAM_ORDER.indexOf(name);
+                    return index < 0 ? NOTICE_TEAM_ORDER.size() : index;
+                }))
+                .toList();
     }
 
     // 공지사항 카테고리 글이 게시되면 사내 채팅(MessengerService)이 전체 방에 알림을 올리도록 이벤트를 낸다 (팀 공지는 채팅 쪽에서 거른다)
@@ -156,13 +178,13 @@ public class PostService {
         return post;
     }
 
-    // 카테고리 접근 등급, 그리고 팀 공지는 그 부서 직원과 관리자만
+    // 카테고리 접근 등급, 그리고 팀 공지는 직원만
     private void assertCanRead(Post post, Set<String> viewerRoles, Long viewerId) {
         CategoryAccessPolicy.assertReadable(post.getCategory().getAccessLevel(), viewerRoles);
         if (post.getTeam() != null) {
             TeamView view = teamView(viewerRoles, viewerId);
-            if (!view.seeAll() && !post.getTeam().equals(view.team())) {
-                throw new AccessDeniedException("이 팀 공지는 " + post.getTeam() + " 직원만 볼 수 있습니다.");
+            if (!view.seeAll()) {
+                throw new AccessDeniedException("팀 공지는 직원만 볼 수 있습니다.");
             }
         }
     }
@@ -232,11 +254,13 @@ public class PostService {
 
     // 번호 기반 페이지 목록. 공지사항·게시판 화면이 page(0부터)/size 로 잘라 읽는다. 고정글이 먼저 온다.
     // tag 를 주면 그 말머리 글만 (게시판의 일반게시판/익명게시판 탭). scope 는 공지사항의 전체 공지(ALL)/팀 공지(TEAM) 탭
-    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, String scope, int page, int size, Set<String> viewerRoles, Long viewerId) {
+    // teamFilter: 팀 공지 탭에서 고른 팀 (없으면 모든 팀)
+    public Page<PostSummary> pagePosts(Long categoryId, PostTag tag, String scope, String teamFilter, int page, int size, Set<String> viewerRoles, Long viewerId) {
         TeamView view = teamView(viewerRoles, viewerId);
         String resolvedScope = scope == null ? null : scope.strip().toUpperCase();
         if (resolvedScope != null && !resolvedScope.equals("ALL") && !resolvedScope.equals("TEAM")) resolvedScope = null;
-        Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, view.team(), view.seeAll(), resolvedScope, pageRequest(page, size));
+        String team = teamFilter == null || teamFilter.isBlank() ? null : teamFilter.strip();
+        Page<PostSummary> found = postRepository.findPage(allowedAccessLevels(viewerRoles), categoryId, tag, view.team(), view.seeAll(), resolvedScope, team, pageRequest(page, size));
         List<PostSummary> marked = decorate(found.getContent(), viewerId);
         return marked == found.getContent() ? found : new org.springframework.data.domain.PageImpl<>(marked, found.getPageable(), found.getTotalElements());
     }

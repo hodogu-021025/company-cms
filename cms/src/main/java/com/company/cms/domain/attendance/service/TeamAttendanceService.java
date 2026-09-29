@@ -1,12 +1,16 @@
 package com.company.cms.domain.attendance.service;
 
 import com.company.cms.common.security.AuthenticatedUser;
+import com.company.cms.domain.attendance.AttendanceDay;
 import com.company.cms.domain.attendance.AttendanceRules;
 import com.company.cms.domain.attendance.dto.AttendanceSummary;
+import com.company.cms.domain.attendance.dto.MonthlyAttendanceResponse;
 import com.company.cms.domain.attendance.dto.TeamAttendanceResponse;
 import com.company.cms.domain.attendance.dto.TeamMemberRow;
-import com.company.cms.domain.attendance.entity.AttendanceRecord;
+import com.company.cms.domain.attendance.dto.TeamRecordRow;
 import com.company.cms.domain.attendance.repository.AttendanceRecordRepository;
+import com.company.cms.domain.department.entity.Department;
+import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.leave.entity.LeaveRequest;
 import com.company.cms.domain.leave.repository.LeaveRequestRepository;
 import com.company.cms.domain.user.repository.UserRepository;
@@ -24,42 +28,52 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 // 팀 근태: 팀장은 자기 부서 사람들, 관리자는 전체의 오늘 상태와 한 달 요약을 본다.
-// 사람 수와 관계없이 쿼리 3~5개: 사람 목록, 그 달 기록, 그 달 휴가 (+ 다른 달을 볼 때 오늘 기록·휴가)
+// 사람 수와 관계없이 쿼리 3~5개: 사람 목록, 그 달 기록(필요한 열만), 그 달 휴가
+// (+ 관리자가 부서로 거를 때 부서 이름 목록, 다른 달을 볼 때 오늘 기록·휴가)
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TeamAttendanceService {
 
     public static final String NOT_ALLOWED_MESSAGE = "팀 근태는 팀장과 관리자만 볼 수 있습니다.";
+    public static final String OTHER_TEAM_MESSAGE = "같은 부서 사람의 근태만 볼 수 있습니다.";
     static final Set<String> STAFF_ROLES = Set.of("ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN");
 
     private final UserRepository userRepository;
     private final AttendanceRecordRepository recordRepository;
     private final LeaveRequestRepository leaveRepository;
+    private final DepartmentRepository departmentRepository;
     private final UserDepartmentLookup departmentLookup;
+    private final AttendanceService attendanceService;
     private final Clock clock;
 
     public TeamAttendanceResponse team(AuthenticatedUser me, YearMonth month, String department) {
         List<TeamMemberRow> people;
+        List<String> departments;
+        boolean filtered = department != null && !department.isBlank();
         if (me.isAdmin()) {
-            people = department == null || department.isBlank()
-                    ? userRepository.findTeamMemberRows(STAFF_ROLES)
-                    : userRepository.findTeamMemberRowsByDepartment(STAFF_ROLES, department);
+            if (filtered) {
+                people = userRepository.findTeamMemberRowsByDepartment(STAFF_ROLES, department);
+                // 부서 고르기 목록은 부서 표의 이름만 (전 직원을 한 번 더 읽지 않는다)
+                departments = departmentRepository.findAllByOrderByNameAsc().stream().map(Department::getName).toList();
+            } else {
+                people = userRepository.findTeamMemberRows(STAFF_ROLES);
+                departments = departmentsOf(people);
+            }
         } else if (me.isManager()) {
             String mine = departmentLookup.departmentOf(me.userId());
             people = mine == null ? List.of() : userRepository.findTeamMemberRowsByDepartment(STAFF_ROLES, mine);
+            departments = departmentsOf(people);
         } else {
             throw new AccessDeniedException(NOT_ALLOWED_MESSAGE);
         }
 
         LocalDate today = LocalDate.now(clock);
-        List<String> departments = me.isAdmin()
-                ? userRepository.findTeamMemberRows(STAFF_ROLES).stream().map(TeamMemberRow::department).filter(d -> d != null && !d.isBlank()).distinct().sorted().toList()
-                : people.stream().map(TeamMemberRow::department).filter(d -> d != null).distinct().toList();
         if (people.isEmpty()) {
             return new TeamAttendanceResponse(month.toString(), today, me.isAdmin(), departments, List.of());
         }
@@ -67,17 +81,17 @@ public class TeamAttendanceService {
         List<Long> ids = people.stream().map(TeamMemberRow::id).toList();
         LocalDate from = month.atDay(1);
         LocalDate to = month.atEndOfMonth();
-        Map<Long, List<AttendanceRecord>> recordsByUser = recordRepository.findAllByUserIdInAndWorkDateBetween(ids, from, to).stream()
-                .collect(Collectors.groupingBy(r -> r.getUser().getId()));
+        Map<Long, List<TeamRecordRow>> recordsByUser = recordRepository.findRowsBetween(ids, from, to).stream()
+                .collect(Collectors.groupingBy(TeamRecordRow::userId));
         List<LeaveRequest> monthLeaves = leaveRepository.findApprovedBetweenForUsers(ids, from, to);
 
         // 오늘 기록·휴가: 보고 있는 달에 오늘이 들어 있으면 위에서 읽은 것을 쓰고, 아니면 따로 읽는다
         boolean todayInMonth = YearMonth.from(today).equals(month);
-        Map<Long, AttendanceRecord> todayRecords = new HashMap<>();
+        Map<Long, TeamRecordRow> todayRecords = new HashMap<>();
         (todayInMonth
-                ? recordsByUser.values().stream().flatMap(List::stream).filter(r -> r.getWorkDate().equals(today)).toList()
-                : recordRepository.findAllByUserIdInAndWorkDateBetween(ids, today, today))
-                .forEach(r -> todayRecords.put(r.getUser().getId(), r));
+                ? recordsByUser.values().stream().flatMap(List::stream).filter(r -> r.workDate().equals(today)).toList()
+                : recordRepository.findRowsBetween(ids, today, today))
+                .forEach(r -> todayRecords.put(r.userId(), r));
         Set<Long> onLeaveToday = (todayInMonth ? monthLeaves : leaveRepository.findApprovedBetweenForUsers(ids, today, today)).stream()
                 .filter(l -> !l.getStartDate().isAfter(today) && !l.getEndDate().isBefore(today))
                 .map(l -> l.getUser().getId())
@@ -86,10 +100,10 @@ public class TeamAttendanceService {
         Map<Long, List<LeaveRequest>> leavesByUser = monthLeaves.stream().collect(Collectors.groupingBy(l -> l.getUser().getId()));
         List<TeamAttendanceResponse.Member> members = new ArrayList<>();
         for (TeamMemberRow person : people) {
-            List<AttendanceRecord> records = recordsByUser.getOrDefault(person.id(), List.of());
+            List<TeamRecordRow> records = recordsByUser.getOrDefault(person.id(), List.of());
             // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날 (개인 근태와 같은 계산)
             Set<LocalDate> excused = new HashSet<>();
-            records.forEach(r -> excused.add(r.getWorkDate()));
+            records.forEach(r -> excused.add(r.workDate()));
             for (LeaveRequest leave : leavesByUser.getOrDefault(person.id(), List.of())) {
                 for (LocalDate d = leave.getStartDate(); !d.isAfter(leave.getEndDate()); d = d.plusDays(1)) excused.add(d);
             }
@@ -101,7 +115,24 @@ public class TeamAttendanceService {
         return new TeamAttendanceResponse(month.toString(), today, me.isAdmin(), departments, members);
     }
 
-    private static TeamAttendanceResponse.Today todayOf(AttendanceRecord record, boolean onLeave, LocalDate today) {
+    // 팀 근태 표에서 한 사람을 펼쳤을 때: 그 사람의 그 달 날짜별 기록 (개인 근태 화면과 같은 응답).
+    // 관리자는 누구든, 팀장은 같은 부서 사람만
+    public MonthlyAttendanceResponse member(AuthenticatedUser me, Long userId, YearMonth month) {
+        if (!me.isAdmin()) {
+            if (!me.isManager()) throw new AccessDeniedException(NOT_ALLOWED_MESSAGE);
+            String mine = departmentLookup.departmentOf(me.userId());
+            if (mine == null || !Objects.equals(mine, departmentLookup.departmentOf(userId))) {
+                throw new AccessDeniedException(OTHER_TEAM_MESSAGE);
+            }
+        }
+        return attendanceService.month(userId, month);
+    }
+
+    private static List<String> departmentsOf(List<TeamMemberRow> people) {
+        return people.stream().map(TeamMemberRow::department).filter(d -> d != null && !d.isBlank()).distinct().sorted().toList();
+    }
+
+    private static TeamAttendanceResponse.Today todayOf(AttendanceDay record, boolean onLeave, LocalDate today) {
         if (record == null) {
             String state = onLeave ? "LEAVE" : AttendanceRules.isWorkday(today) ? "BEFORE" : "OFF";
             return new TeamAttendanceResponse.Today(state, null, null, null);

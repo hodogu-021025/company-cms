@@ -43,6 +43,12 @@ public class NotificationService {
     private final Clock clock;
     private final ApplicationEventPublisher eventPublisher;
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NotificationService.class);
+
+    // 읽은 알림을 남겨 두는 날 수 (그 뒤에는 purgeOldRead 가 지운다)
+    @org.springframework.beans.factory.annotation.Value("${app.notifications.retention-days:90}")
+    private int retentionDays = 90;
+
     // 저장된 알림(휴가 결과)과 공지 알림을 합쳐 최신이 먼저. 공지 알림은 "아직 열어 보지 않은, 게시 3일 안의 공지"(목록의 N 표시)를
     // 글·읽음 기록에서 그때그때 계산한다. 공지를 열어 보면(post_reads) 저절로 빠진다
     public List<NotificationResponse> unread(Long userId, boolean isAdmin) {
@@ -94,9 +100,9 @@ public class NotificationService {
         if (wasUnread) {
             eventPublisher.publishEvent(IntranetStreamEvent.notifications(List.of(userId), false));
         }
-        // 휴가 알림을 마지막 하나까지 읽었으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다 (남은 휴가 알림이 있으면 봇 방은 그대로)
-        if (wasUnread && NotificationType.LEAVE.contains(notification.getType())
-                && repository.countUnreadOfTypes(userId, NotificationType.LEAVE) == 0) {
+        // 봇 방에도 간 알림(휴가·근태 정정 결과)을 마지막 하나까지 읽었으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다
+        if (wasUnread && NotificationType.BOT_ROOM.contains(notification.getType())
+                && repository.countUnreadOfTypes(userId, NotificationType.BOT_ROOM) == 0) {
             eventPublisher.publishEvent(new LeaveNotificationsReadEvent(userId));
         }
     }
@@ -119,10 +125,23 @@ public class NotificationService {
         return updated + noticesRead;
     }
 
+    // 읽은 지 retentionDays 가 지난 알림을 지운다 (매일 새벽). 안 읽은 알림과 공지 알림(글에서 계산)은 건드리지 않는다
+    @Transactional
+    public int purgeOldRead() {
+        return purgeReadBefore(LocalDateTime.now(clock).minusDays(retentionDays));
+    }
+
+    @Transactional
+    public int purgeReadBefore(LocalDateTime before) {
+        int deleted = repository.deleteReadBefore(before);
+        if (deleted > 0) log.info("읽은 지 {}일이 지난 알림 {}건을 지웠습니다.", retentionDays, deleted);
+        return deleted;
+    }
+
     // STAR Bot 방을 읽었을 때 (BotRoomReadListener). 이벤트를 다시 내지 않는다
     @Transactional
     public void markLeaveRead(Long userId) {
-        int updated = repository.markReadOfTypes(userId, NotificationType.LEAVE, LocalDateTime.now(clock));
+        int updated = repository.markReadOfTypes(userId, NotificationType.BOT_ROOM, LocalDateTime.now(clock));
         if (updated > 0) {
             eventPublisher.publishEvent(IntranetStreamEvent.notifications(List.of(userId), false));
         }

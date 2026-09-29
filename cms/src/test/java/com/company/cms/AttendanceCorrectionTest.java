@@ -4,6 +4,13 @@ import com.company.cms.domain.attendance.AttendanceRules;
 import com.company.cms.domain.attendance.entity.AttendanceRecord;
 import com.company.cms.domain.attendance.entity.AttendanceStatus;
 import com.company.cms.domain.attendance.repository.AttendanceRecordRepository;
+import com.company.cms.domain.attendance.repository.AttendanceCorrectionRepository;
+import com.company.cms.domain.attendance.entity.AttendanceCorrection;
+import com.company.cms.domain.attendance.service.AttendanceCorrectionService;
+import com.company.cms.domain.notification.entity.Notification;
+import com.company.cms.domain.notification.entity.NotificationType;
+import com.company.cms.domain.notification.repository.NotificationRepository;
+import com.company.cms.domain.notification.service.NotificationService;
 import com.company.cms.domain.attendance.service.AttendanceService;
 import com.company.cms.domain.user.dto.LoginRequest;
 import com.company.cms.domain.user.entity.Role;
@@ -33,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -60,6 +68,9 @@ class AttendanceCorrectionTest {
     @Autowired private CacheManager cacheManager;
     @Autowired private Clock clock;
     @Autowired private AttendanceService attendanceService;
+    @Autowired private AttendanceCorrectionRepository correctionRepository;
+    @Autowired private NotificationRepository notificationRepository;
+    @Autowired private NotificationService notificationService;
 
     private User worker;
     private User lead;
@@ -193,6 +204,59 @@ class AttendanceCorrectionTest {
         AttendanceRecord record = recordRepository.findByUserIdAndWorkDate(worker.getId(), pastWorkday).orElseThrow();
         assertEquals(pastWorkday.atTime(8, 58), record.getClockIn());
         assertEquals(AttendanceStatus.NORMAL, record.getStatus());
+        // 덮어쓰기 전 값이 요청에 남는다 (내 요청 목록에서 "기존" 으로 보인다)
+        mockMvc.perform(get(BASE + "/mine").header("Authorization", "Bearer " + login(worker)))
+                .andExpect(jsonPath("$.content[0].status").value("APPROVED"))
+                .andExpect(jsonPath("$.content[0].before.clockIn").value(pastWorkday + "T09:40:00"))
+                .andExpect(jsonPath("$.content[0].before.clockOut").value(pastWorkday + "T18:00:00"));
+    }
+
+    @Test
+    void 지난달_이전_날짜는_정정할_수_없고_같은_날짜의_대기_요청은_DB도_하나만_받는다() throws Exception {
+        LocalDate tooOld = AttendanceCorrectionService.oldestCorrectable(LocalDate.now(clock)).minusDays(1);
+        mockMvc.perform(post(BASE).header("Authorization", "Bearer " + login(worker)).contentType(MediaType.APPLICATION_JSON)
+                        .content(body(tooOld, "09:00", "18:00", "오래된 기록")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(AttendanceCorrectionService.TOO_OLD_MESSAGE));
+
+        // 앱의 중복 검사를 거치지 않고 저장해도 대기 요청은 하나만 들어간다 (동시에 들어온 경우)
+        correctionRepository.saveAndFlush(new AttendanceCorrection(worker, pastWorkday, pastWorkday.atTime(9, 0), pastWorkday.atTime(18, 0), null, "첫 요청"));
+        assertThrows(org.springframework.dao.DataIntegrityViolationException.class, () ->
+                correctionRepository.saveAndFlush(new AttendanceCorrection(worker, pastWorkday, pastWorkday.atTime(9, 1), pastWorkday.atTime(18, 0), null, "동시 요청")));
+    }
+
+    @Test
+    void 알림_카드_요약은_한_번에_알림과_결정할_요청을_주고_직원에게는_결정함을_주지_않는다() throws Exception {
+        long id = create(login(worker), pastWorkday, "09:00", "18:00", "기록 누락");
+        mockMvc.perform(get("/api/intranet/notifications/summary").header("Authorization", "Bearer " + login(lead)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correctionApprovals[?(@.id == " + id + ")].requesterName").value("corr_worker_fullname"))
+                .andExpect(jsonPath("$.leaveApprovals").isArray())
+                .andExpect(jsonPath("$.notifications").isArray())
+                .andExpect(jsonPath("$.careerPending.count").exists());
+        mockMvc.perform(get("/api/intranet/notifications/summary").header("Authorization", "Bearer " + login(worker)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.correctionApprovals").isEmpty())
+                .andExpect(jsonPath("$.leaveApprovals").isEmpty())
+                .andExpect(jsonPath("$.careerPending").doesNotExist());
+    }
+
+    @Test
+    void 읽은_지_오래된_알림만_정리하고_안_읽은_알림과_최근에_읽은_알림은_남긴다() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now(clock);
+        Notification oldRead = new Notification(worker, NotificationType.COMMENT, "오래전 읽음", null, null, now.minusDays(200));
+        oldRead.markRead(now.minusDays(100));
+        Notification recentRead = new Notification(worker, NotificationType.COMMENT, "최근 읽음", null, null, now.minusDays(10));
+        recentRead.markRead(now.minusDays(5));
+        Notification unread = new Notification(worker, NotificationType.COMMENT, "안 읽음", null, null, now.minusDays(200));
+        notificationRepository.saveAll(List.of(oldRead, recentRead, unread));
+
+        notificationService.purgeReadBefore(now.minusDays(90));
+        List<String> left = notificationRepository.findAll().stream()
+                .filter(n -> n.getUser().getId().equals(worker.getId())).map(Notification::getTitle).toList();
+        assertEquals(false, left.contains("오래전 읽음"));
+        assertEquals(true, left.contains("최근 읽음"));
+        assertEquals(true, left.contains("안 읽음"));
     }
 
     @Test

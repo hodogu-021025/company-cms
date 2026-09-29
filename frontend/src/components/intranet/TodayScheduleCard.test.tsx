@@ -10,7 +10,19 @@ vi.mock("../LogoLoader", () => ({ LogoLoader: ({ label }: { label: string }) => 
 const api = vi.hoisted(() => ({ fetchSchedules: vi.fn(), fetchLeaveApprovals: vi.fn(), fetchNotifications: vi.fn(), fetchMyPendingLeaves: vi.fn(() => Promise.resolve([] as unknown[])) }));
 vi.mock("../../api/notifications", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/notifications")>();
-  return { ...actual, fetchNotifications: api.fetchNotifications };
+  // 알림 카드는 요약 API 하나만 부른다. 서버처럼 결정함은 팀장·관리자에게만 채운다
+  const fetchAlertSummary = async () => {
+    const canDecide = !!auth.user && (auth.user.roles.includes("ROLE_MANAGER") || auth.user.roles.includes("ROLE_ADMIN"));
+    const notifications = await api.fetchNotifications();
+    return {
+      notifications,
+      leaveApprovals: canDecide ? await api.fetchLeaveApprovals() : [],
+      myPendingLeaves: await api.fetchMyPendingLeaves().catch(() => []),
+      careerPending: null,
+      correctionApprovals: [],
+    };
+  };
+  return { ...actual, fetchAlertSummary, fetchNotifications: api.fetchNotifications };
 });
 vi.mock("../../api/leaves", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/leaves")>();

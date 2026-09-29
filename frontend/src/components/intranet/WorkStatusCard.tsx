@@ -66,7 +66,8 @@ export function WorkStatusCard() {
         ) : error ? (
           <p style={mutedStyle}>근무 상태를 불러오지 못했습니다.</p>
         ) : (
-          <LogoLoader size={20} label="근무 상태 불러오는 중" style={{ padding: "6px 0" }} />
+          // 판이 가로 flex 라 로더가 내용 폭으로 줄어 왼쪽에 붙지 않게 판 전체 폭을 쓴다
+          <LogoLoader size={20} label="근무 상태 불러오는 중" style={{ padding: "6px 0", flex: 1 }} />
         )}
       </div>
     </aside>

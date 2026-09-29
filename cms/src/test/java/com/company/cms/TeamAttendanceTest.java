@@ -120,16 +120,44 @@ class TeamAttendanceTest {
         leaveRepository.save(leave);
 
         String token = login(admin.getUsername());
+        // 전체: 부서 고르기 목록은 읽은 사람들의 부서에서
+        mockMvc.perform(get("/api/intranet/attendance/team").param("month", YearMonth.from(today).toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.all").value(true))
+                .andExpect(jsonPath("$.departments", hasItems(DEPT_A, DEPT_B)));
+        // 부서로 거르면 그 부서 사람만 (부서 목록은 부서 표에서)
         mockMvc.perform(get("/api/intranet/attendance/team").param("month", YearMonth.from(today).toString())
                         .param("department", DEPT_B)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.all").value(true))
-                .andExpect(jsonPath("$.departments", hasItems(DEPT_A, DEPT_B)))
                 .andExpect(jsonPath("$.members.length()").value(1))
                 .andExpect(jsonPath("$.members[0].userId").value(other.getId()))
                 .andExpect(jsonPath("$.members[0].department").value(DEPT_B))
                 .andExpect(jsonPath("$.members[0].today.state").value("LEAVE"));
+    }
+
+    @Test
+    void 표에서_펼친_사람의_날짜별_기록은_관리자와_같은_부서_팀장만_본다() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        recordRepository.save(new AttendanceRecord(worker, today, today.atTime(8, 55), false));
+        String month = YearMonth.from(today).toString();
+        mockMvc.perform(get("/api/intranet/attendance/team/" + worker.getId()).param("month", month)
+                        .header("Authorization", "Bearer " + login(lead.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.month").value(month))
+                .andExpect(jsonPath("$.records[0].clockIn").value(today + "T08:55:00"));
+        // 다른 부서 사람은 팀장이 볼 수 없고, 관리자는 볼 수 있다. 직원은 누구의 것도 볼 수 없다
+        mockMvc.perform(get("/api/intranet/attendance/team/" + other.getId()).param("month", month)
+                        .header("Authorization", "Bearer " + login(lead.getUsername())))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/intranet/attendance/team/" + other.getId()).param("month", month)
+                        .header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/intranet/attendance/team/" + lead.getId()).param("month", month)
+                        .header("Authorization", "Bearer " + login(worker.getUsername())))
+                .andExpect(status().isForbidden());
     }
 
     @Test

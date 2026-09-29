@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath } from "./navMenus";
+import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath, isStaffWorkPath } from "./navMenus";
 
 describe("관리 메뉴 경로", () => {
   it("인트라넷 안에서는 /intranet 아래 경로로, 밖에서는 원래 경로로 간다", () => {
@@ -19,5 +19,17 @@ describe("관리 메뉴 경로", () => {
     expect(isAdminPathActive("/intranet/admin/users", "/admin/users")).toBe(true);
     expect(isAdminPathActive("/intranet/admin/users-x", "/admin/users")).toBe(false);
     expect(isAdminPathActive("/admin/inquiries", "/admin/users")).toBe(false);
+  });
+});
+
+describe("isStaffWorkPath", () => {
+  it("인트라넷과 관리 화면은 직원 업무 화면이라 고객용 떠 있는 버튼을 숨긴다", () => {
+    expect(isStaffWorkPath("/intranet/notices")).toBe(true);
+    expect(isStaffWorkPath("/board/3")).toBe(true);
+    expect(isStaffWorkPath("/admin/users")).toBe(true);
+    expect(isStaffWorkPath("/admin")).toBe(true);
+    expect(isStaffWorkPath("/")).toBe(false);
+    expect(isStaffWorkPath("/administrator")).toBe(false);
+    expect(isStaffWorkPath("/pricing")).toBe(false);
   });
 });

@@ -1,0 +1,77 @@
+package com.company.cms.common.config;
+
+import com.company.cms.domain.attendance.service.AttendanceService;
+import com.company.cms.domain.career.service.AptitudeTestService;
+import com.company.cms.domain.holiday.HolidayService;
+import com.company.cms.domain.notification.service.NotificationService;
+import com.company.cms.domain.user.service.EmailVerificationService;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+// DB 를 고치는 예약 작업을 한곳에 모은다. 처리 로직은 각 서비스에 있고, 여기서는 언제 부를지만 정한다.
+//
+// app.batch-jobs.enabled=false 면 이 빈을 만들지 않아 아무 작업도 돌지 않는다. 개발 PC 는 운영 DB 를 함께 쓰므로
+// (SSH 터널, deploy/db/README.md) 로컬 서버에서도 돌면 같은 작업이 두 번 돈다: 적성검사 결과 메일 두 번 발송,
+// 자정 초과 근무 알림 두 번 등. 그래서 application-local.yml 에서 끄고, 운영(기본값 true)에서만 돈다.
+// 서버마다 따로 돌아야 하는 작업(실시간 연결 유지 신호, 접속 로그 기록)은 여기 두지 않는다.
+@Component
+@ConditionalOnProperty(name = "app.batch-jobs.enabled", havingValue = "true", matchIfMissing = true)
+@RequiredArgsConstructor
+public class BatchJobs {
+
+    private static final Logger log = LoggerFactory.getLogger(BatchJobs.class);
+
+    private final AttendanceService attendanceService;
+    private final AptitudeTestService aptitudeTestService;
+    private final HolidayService holidayService;
+    private final EmailVerificationService emailVerificationService;
+    private final NotificationService notificationService;
+
+    // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
+    @EventListener(ApplicationReadyEvent.class)
+    public void announce() {
+        log.info("예약 작업(BatchJobs)이 켜져 있습니다. 끄려면 app.batch-jobs.enabled=false");
+    }
+
+    // 근무일 18:00: 아직 퇴근하지 않은 사람을 18:00 으로 퇴근 처리
+    @Scheduled(cron = "${attendance.auto-clock-out-cron:0 0 18 * * *}", zone = "Asia/Seoul")
+    public void autoClockOut() {
+        attendanceService.autoClockOut();
+    }
+
+    // 자정: 끝내지 않은 초과 근무를 그 날 24:00 으로 끝내고 알림을 남긴다
+    @Scheduled(cron = "${attendance.auto-end-overtime-cron:0 0 0 * * *}", zone = "Asia/Seoul")
+    public void autoEndOvertime() {
+        attendanceService.autoEndOvertime();
+    }
+
+    // 10분마다: 시간이 지난 적성검사와 마감이 지나도록 시작하지 않은 지원서를 불합격 처리하고 메일을 보낸다
+    @Scheduled(cron = "0 */10 * * * *", zone = "Asia/Seoul")
+    public void expireAptitudeTests() {
+        aptitudeTestService.expireOverdue();
+    }
+
+    // 매달 1일 04:00: 공공데이터포털에서 올해와 내년 공휴일을 가져온다 (인증키가 없으면 아무것도 하지 않는다)
+    @Scheduled(cron = "${app.holidays.sync-cron:0 0 4 1 * *}", zone = "Asia/Seoul")
+    public void syncHolidays() {
+        holidayService.syncMonthly();
+    }
+
+    // 매일 04:20: 하루 넘게 지난 이메일 인증 행 정리
+    @Scheduled(cron = "0 20 4 * * *", zone = "Asia/Seoul")
+    public void purgeEmailVerifications() {
+        emailVerificationService.purgeStale();
+    }
+
+    // 매일 04:30: 읽은 지 오래된 알림 정리
+    @Scheduled(cron = "${app.notifications.purge-cron:0 30 4 * * *}", zone = "Asia/Seoul")
+    public void purgeOldNotifications() {
+        notificationService.purgeOldRead();
+    }
+}

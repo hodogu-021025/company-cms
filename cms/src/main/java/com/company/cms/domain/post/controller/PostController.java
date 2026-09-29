@@ -65,6 +65,12 @@ public class PostController {
         return ResponseEntity.ok(postService.listPosts(categoryId, cursor, size, roles, viewerId(currentUser)));
     }
 
+    // 공지사항 팀 공지 탭의 팀 목록 (직원에게는 모든 부서, 그 밖에는 빈 목록)
+    @GetMapping("/notice-teams")
+    public ResponseEntity<List<String>> noticeTeams(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        return ResponseEntity.ok(postService.noticeTeams(rolesOf(currentUser), viewerId(currentUser)));
+    }
+
     // 번호 페이지 목록(공지사항·게시판 화면). 커서 목록(GET /api/posts)은 미리보기·더보기 용도로 그대로 둔다.
     @GetMapping("/page")
     public ResponseEntity<PageResponse<PostSummary>> page(
@@ -73,6 +79,10 @@ public class PostController {
             @RequestParam(required = false) PostTag tag,
             // 공지사항의 전체 공지(all)/팀 공지(team) 탭. 없으면 볼 수 있는 것 전부
             @RequestParam(required = false) String scope,
+            // 팀 공지 탭에서 고른 팀 (부서 이름)
+            @RequestParam(required = false) String team,
+            // true 면 보는 사람의 부서 팀 공지만 (인트라넷 홈의 "팀 공지" 칸). 부서가 없으면 빈 목록
+            @RequestParam(defaultValue = "false") boolean myTeam,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -83,7 +93,13 @@ public class PostController {
             }
             categoryId = resolved.get();
         }
-        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, scope, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
+        if (myTeam) {
+            team = postService.departmentOf(viewerId(currentUser));
+            if (team == null) {
+                return ResponseEntity.ok(PageResponse.from(Page.empty(PageRequest.of(Math.max(page, 0), Math.max(size, 1))), Function.identity()));
+            }
+        }
+        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, scope, team, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
     }
 
     private static boolean hasText(String value) {

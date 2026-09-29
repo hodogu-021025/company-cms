@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { isIntranetPath } from "../data/navMenus";
+import { isStaffWorkPath } from "../data/navMenus";
 import { fetchChatRules, reportUnansweredQuestion } from "../api/chat";
 import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.webp";
@@ -147,7 +147,7 @@ export function AiChatWidget() {
   const suggestions = !thinking && last?.role === "bot" ? (last.suggestions ?? []) : [];
 
   // 인트라넷(직원 업무 화면)에서는 고객용 데모 챗봇을 띄우지 않는다. 훅은 위에서 모두 호출된 뒤라 조건부 반환이 안전하다.
-  if (isIntranetPath(pathname)) return null;
+  if (isStaffWorkPath(pathname)) return null;
 
   return (
     <>

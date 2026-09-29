@@ -5,6 +5,8 @@ import {
   OVERTIME_COLOR,
   TEAM_TODAY_LABEL,
   fetchTeamAttendance,
+  fetchTeamMemberAttendance,
+  type MonthlyAttendance,
   formatClock,
   formatMinutes,
   monthKey,
@@ -17,6 +19,8 @@ import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
 import { SelectMenu } from "../../components/SelectMenu";
+import { RecordsTable } from "../../components/intranet/AttendanceRecordsTable";
+import { useHolidays } from "../../api/holidays";
 import { panelCardStyle } from "../../styles/shared";
 import { CorrectionApprovals } from "./CorrectionApprovals";
 
@@ -52,6 +56,8 @@ export function TeamAttendancePage() {
   const [departments, setDepartments] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  // 펼쳐 날짜별 기록을 보고 있는 사람
+  const [expanded, setExpanded] = useState<number | null>(null);
   // 정정 요청을 승인하면 표를 다시 읽는다
   const [reloadKey, setReloadKey] = useState(0);
   const key = monthKey(month);
@@ -75,6 +81,7 @@ export function TeamAttendancePage() {
   function changeView(next: () => void) {
     setData(null);
     setPage(0);
+    setExpanded(null);
     next();
   }
   function moveMonth(delta: number) {
@@ -152,13 +159,28 @@ export function TeamAttendancePage() {
                 </thead>
                 <tbody>
                   {visible.map((m) => (
-                    <MemberRow key={m.userId} member={m} showDepartment={data.all} />
+                    <MemberRow
+                      key={m.userId}
+                      member={m}
+                      showDepartment={data.all}
+                      expanded={expanded === m.userId}
+                      onToggle={() => setExpanded((cur) => (cur === m.userId ? null : m.userId))}
+                      month={month}
+                      today={data.today}
+                    />
                   ))}
                 </tbody>
               </table>
               {totalPages > 1 && (
                 <div style={{ marginTop: 16 }}>
-                  <Pagination page={current} totalPages={totalPages} onChange={setPage} />
+                  <Pagination
+                    page={current}
+                    totalPages={totalPages}
+                    onChange={(p) => {
+                      setPage(p);
+                      setExpanded(null);
+                    }}
+                  />
                 </div>
               )}
             </div>
@@ -171,12 +193,41 @@ export function TeamAttendancePage() {
   );
 }
 
-function MemberRow({ member, showDepartment }: { member: TeamAttendanceMember; showDepartment: boolean }) {
+// 한 사람의 줄. 누르면(또는 Enter) 아래에 그 사람의 그 달 날짜별 기록이 펼쳐진다
+function MemberRow({
+  member,
+  showDepartment,
+  expanded,
+  onToggle,
+  month,
+  today: todayDate,
+}: {
+  member: TeamAttendanceMember;
+  showDepartment: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  month: Date;
+  today: string;
+}) {
   const { today, summary: s } = member;
   const warn = (n: number) => (n > 0 ? { color: "var(--color-danger)", fontWeight: 700 } : undefined);
   const late = today.status === "LATE" || today.status === "LATE_EARLY_LEAVE";
   return (
-    <tr aria-label={member.name}>
+    <>
+    <tr
+      aria-label={member.name}
+      aria-expanded={expanded}
+      tabIndex={0}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+      className="team-attendance-row"
+      style={{ cursor: "pointer", backgroundColor: expanded ? "color-mix(in srgb, var(--color-primary) 6%, transparent)" : undefined }}
+    >
       <td style={cellStyle}>
         <div style={{ fontWeight: 600, color: "var(--color-text)" }}>{member.name}</div>
         {showDepartment && member.department && <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 2 }}>{member.department}</div>}
@@ -198,6 +249,38 @@ function MemberRow({ member, showDepartment }: { member: TeamAttendanceMember; s
       <td style={cellStyle}>{formatMinutes(s.totalWorkedMinutes)}</td>
       <td style={{ ...cellStyle, color: s.totalOvertimeMinutes > 0 ? OVERTIME_COLOR : undefined }}>{formatMinutes(s.totalOvertimeMinutes)}</td>
     </tr>
+    {expanded && (
+      <tr aria-label={`${member.name} 날짜별 기록`}>
+        <td colSpan={8} style={{ padding: 0, borderBottom: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)" }}>
+          <MemberDetail userId={member.userId} month={month} today={todayDate} />
+        </td>
+      </tr>
+    )}
+    </>
+  );
+}
+
+// 펼친 사람의 그 달 기록 (내 근태 화면과 같은 표, 정정 칸 없이)
+function MemberDetail({ userId, month, today }: { userId: number; month: Date; today: string }) {
+  const [monthly, setMonthly] = useState<MonthlyAttendance | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useHolidays([month.getFullYear()]);
+  const key = monthKey(month);
+  useEffect(() => {
+    let cancelled = false;
+    fetchTeamMemberAttendance(userId, key)
+      .then((m) => !cancelled && setMonthly(m))
+      .catch((err) => !cancelled && setError(errorMessage(err, "기록을 불러오지 못했습니다.")));
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, key]);
+  if (error) return <p style={{ margin: 0, padding: 16, fontSize: 13, color: "var(--color-danger)" }}>{error}</p>;
+  if (!monthly) return <LogoLoader size={24} style={{ padding: "20px 0" }} />;
+  return (
+    <div style={{ padding: "4px 0 12px" }}>
+      <RecordsTable month={month} monthly={monthly} todayDate={today} />
+    </div>
   );
 }
 

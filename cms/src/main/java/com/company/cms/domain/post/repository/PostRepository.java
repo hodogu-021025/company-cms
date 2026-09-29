@@ -157,6 +157,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND (:tag IS NULL OR p.tag = :tag)
           AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
           AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
+          AND (:teamFilter IS NULL OR p.team = :teamFilter)
         ORDER BY p.isPinned DESC, p.id DESC
         """,
         countQuery = """
@@ -168,6 +169,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
           AND (:tag IS NULL OR p.tag = :tag)
           AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
           AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
+          AND (:teamFilter IS NULL OR p.team = :teamFilter)
         """)
     Page<PostSummary> findPage(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
                                @Param("categoryId") Long categoryId,
@@ -175,6 +177,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                @Param("team") String team,
                                @Param("seeAllTeams") boolean seeAllTeams,
                                @Param("scope") String scope,
+                               @Param("teamFilter") String teamFilter,
                                Pageable pageable);
 
     // 알림 카드용: 아직 열어 보지 않은 최근(since 이후) 공지. 목록의 N 표시와 같은 기준이고, 본인이 쓴 공지는 뺀다.
