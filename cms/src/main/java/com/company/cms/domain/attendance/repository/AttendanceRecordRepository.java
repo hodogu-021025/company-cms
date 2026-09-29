@@ -43,15 +43,15 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
         """)
     List<com.company.cms.domain.attendance.dto.OpenOvertimeRow> findOpenOvertimeBetween(@Param("from") LocalDate from, @Param("today") LocalDate today);
 
-    // 위 대상의 초과 근무를 그 근무일의 24:00(다음 날 00:00)으로 한 번에 끝낸다.
-    // 작업이 늦게 돌거나 하루 건너뛰어도 끝난 시각은 늘 그 날 24:00 이다 (날짜 계산이 필요해 네이티브 쿼리)
+    // 한 근무일의 끝내지 않은 초과 근무를 그 날 24:00(다음 날 00:00, cutoff)으로 한 번에 끝낸다.
+    // 종료 시각은 SQL 에서 계산하지 않고 바인딩한다: DB 에서 만든 시각은 드라이버의 시간대 변환을 거치지 않아
+    // JVM 시간대가 한국이 아니면(CI 등) 읽을 때 9시간 어긋난다
     @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-        UPDATE attendance_records
-        SET overtime_end = TIMESTAMP(DATE_ADD(work_date, INTERVAL 1 DAY)), updated_at = :now
-        WHERE work_date >= :from AND work_date < :today AND overtime_start IS NOT NULL AND overtime_end IS NULL
-        """, nativeQuery = true)
-    int autoEndOvertime(@Param("from") LocalDate from, @Param("today") LocalDate today, @Param("now") LocalDateTime now);
+    @Query("""
+        UPDATE AttendanceRecord r SET r.overtimeEnd = :cutoff, r.updatedAt = :now
+        WHERE r.workDate = :date AND r.overtimeStart IS NOT NULL AND r.overtimeEnd IS NULL
+        """)
+    int autoEndOvertimeOn(@Param("date") LocalDate date, @Param("cutoff") LocalDateTime cutoff, @Param("now") LocalDateTime now);
 
     List<AttendanceRecord> findAllByUserId(Long userId);
 }

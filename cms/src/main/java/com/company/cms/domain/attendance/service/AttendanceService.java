@@ -204,7 +204,7 @@ public class AttendanceService {
 
     // 매일 자정에 아직 끝내지 않은 초과 근무를 그 근무일의 24:00 으로 끝낸다. 초과 근무가 날짜를 넘기지 않으니
     // 다음 날 종료 버튼이 사라지거나, 끝나지 않은 채 남거나, 다음 날 출근과 겹치는 일이 없다.
-    // 쿼리 2개: 대상 사용자 id 조회 + 벌크 UPDATE. 작업이 며칠 건너뛰어져도(OVERTIME_CATCH_UP_DAYS 안) 다음 자정에 함께 끝낸다
+    // 쿼리: 대상(사람·날짜) 조회 1번 + 날짜별 벌크 UPDATE(보통 1번) + 알림 INSERT(끝낸 건수만큼). 작업이 며칠 건너뛰어져도(OVERTIME_CATCH_UP_DAYS 안) 다음 자정에 함께 끝낸다
     @Scheduled(cron = "${attendance.auto-end-overtime-cron:0 0 0 * * *}", zone = "Asia/Seoul")
     @Transactional
     public int autoEndOvertime() {
@@ -219,7 +219,12 @@ public class AttendanceService {
         List<OpenOvertimeRow> open = recordRepository.findOpenOvertimeBetween(from, today);
         if (open.isEmpty()) return 0;
         Set<Long> users = open.stream().map(OpenOvertimeRow::userId).collect(java.util.stream.Collectors.toSet());
-        int ended = recordRepository.autoEndOvertime(from, today, LocalDateTime.now(clock));
+        // 대상이 있는 날짜마다 한 번씩 (최대 OVERTIME_CATCH_UP_DAYS 번, 보통 하루)
+        LocalDateTime now = LocalDateTime.now(clock);
+        int ended = 0;
+        for (LocalDate day : open.stream().map(OpenOvertimeRow::workDate).distinct().toList()) {
+            ended += recordRepository.autoEndOvertimeOn(day, overtimeCutoff(day), now);
+        }
         // 끝낸 사람마다 알림을 남긴다. 누르면 근태 화면에서 그 날짜의 정정 요청 양식이 열린다 (실제 끝난 시각으로 고치도록)
         for (OpenOvertimeRow row : open) {
             notificationService.notify(row.userId(), NotificationType.OVERTIME_AUTO_ENDED, "초과 근무 자동 종료",
