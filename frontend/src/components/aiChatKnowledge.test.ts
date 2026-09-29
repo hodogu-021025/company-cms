@@ -75,6 +75,78 @@ describe("matchTopic", () => {
     expect(matchTopic(question, anonymous)).toBe(topic);
   });
 
+  it("낱말이 겹쳐 엉뚱한 답을 하던 질문들이 제 주제로 간다", () => {
+    const fixed: [string, Topic][] = [
+      ["채용 공고 어디서 봐요?", "careers"],
+      ["개발자 채용하나요?", "careers"],
+      ["지원한 결과는 어떻게 확인해요?", "careerStatus"],
+      ["회원 탈퇴하고 싶어요", "cancel"],
+      ["비회원도 문의 가능해요?", "inquiry"],
+      ["회원정보 수정은 어디서 해요?", "account"],
+      ["서비스 해지하려면?", "cancel"],
+      ["구독 취소하고 싶어요", "cancel"],
+      ["플랜 해지는 어떻게 해요?", "cancel"],
+      ["문의 등록은 어떻게 해요?", "inquiry"],
+      ["STAR 기능 뭐 있어?", "features"],
+      ["API 문서는 어디서 봐요?", "api"],
+      ["전화번호 알려줘", "contact"],
+      ["사무실 어디에요?", "location"],
+    ];
+    for (const [question, topic] of fixed) expect(matchTopic(question, anonymous), question).toBe(topic);
+    // 요금과 관계없는 "프로필", "라이트 모드" 는 요금제로 가지 않는다
+    expect(matchTopic("라이트 모드 있어요?", anonymous)).not.toBe("pricing");
+    expect(matchTopic("프로필 사진 바꾸고 싶어", anonymous)).not.toBe("pricing");
+  });
+
+  it("학습한 질문: 방문자가 자주 할 만한 질문들이 제 주제로 간다", () => {
+    const learned: [string, Topic][] = [
+      ["결제 수단은 뭐가 있어요?", "payment"],
+      ["영수증 발급 되나요?", "payment"],
+      ["세금계산서 끊어주세요", "payment"],
+      ["실제로 결제되나요?", "payment"],
+      ["채용 전형이 어떻게 돼요?", "hiringProcess"],
+      ["면접은 몇 번 봐요?", "hiringProcess"],
+      ["신입도 지원 가능해요?", "careers"],
+      ["재택 근무 되나요?", "careers"],
+      ["적성검사는 몇 분이에요?", "careerStatus"],
+      ["기술 지원 받을 수 있어요?", "support"],
+      ["전담 매니저 있어요?", "support"],
+      ["서버 장애 나면 어떡해요?", "support"],
+      ["직원 계정은 어떻게 만들어요?", "staffAccount"],
+      ["인트라넷은 어떻게 들어가요?", "staffAccount"],
+      ["엑셀 파일도 연결되나요?", "dataSources"],
+      ["어떤 데이터베이스를 연결할 수 있어요?", "dataSources"],
+      ["대시보드 있어요?", "dashboard"],
+      ["이상치 감지는 어떻게 해요?", "dashboard"],
+      ["다크모드 있어요?", "darkMode"],
+      ["화면이 너무 밝아요 어둡게 할 수 있어?", "darkMode"],
+      ["모바일에서도 쓸 수 있어요?", "mobile"],
+      ["앱 있어요?", "mobile"],
+      ["인증코드가 안 와요", "verification"],
+      ["메일 인증 몇 분 안에 해야돼요?", "verification"],
+      ["문의 수정할 수 있어요?", "inquiryEdit"],
+      ["월간 결제로 바꾸고 싶어요", "yearly"],
+      ["결제 주기 변경", "yearly"],
+      ["무료 체험 기간은 얼마나 돼요?", "free"],
+      ["Free 플랜 언제까지 무료예요?", "free"],
+      ["첨부파일 용량 제한 있어요?", "attachments"],
+      ["비밀번호 변경은 어디서 해요?", "account"],
+      ["운영 시간이 어떻게 돼요?", "contact"],
+      // 기존 질문도 그대로
+      ["요금제 알려줘", "pricing"],
+      ["팀원 몇 명까지 돼요?", "team"],
+      ["구독 해지할래요", "cancel"],
+      ["비밀번호 까먹었어요", "login"],
+      ["답변 언제 와요?", "sla"],
+    ];
+    for (const [question, topic] of learned) expect(matchTopic(question, anonymous), question).toBe(topic);
+  });
+
+  it("결제 질문에는 데모라 실제 결제가 없다고 답한다 (요금제 페이지 안내와 같다)", async () => {
+    const reply = await findReply("영수증 발급 되나요?", anonymous);
+    expect(reply.text).toContain("실제 결제는 이루어지지 않아요");
+  });
+
   it("모르는 질문은 null", () => {
     expect(matchTopic("원심분리기가 뭐야?", anonymous)).toBeNull();
   });
@@ -203,6 +275,60 @@ describe("findReply", () => {
       setCustomRules([]);
     }
     expect(matchTopic("환불 돼요?", anonymous)).toBe("cancel");
+  });
+
+  it("관리자 규칙은 코드 규칙의 가중치·후속 질문 가산점보다도 먼저다", () => {
+    setCustomRules([
+      { id: 8, keywords: ["환불"], answer: "관리자 환불 안내", linkLabel: null, linkTo: null, active: true, updatedAt: "" },
+      { id: 9, keywords: ["결제"], answer: "관리자 결제 안내", linkLabel: null, linkTo: null, active: true, updatedAt: "" },
+    ]);
+    try {
+      // 직전 주제가 요금제라 cancel 에 후속 가산점이 붙어도
+      expect(matchTopic("환불 되나요?", { user: null, previousTopic: "pricing" })).toBe("faq-8");
+      // yearly 의 "연간"·"할인" 두 낱말에 걸려도
+      expect(matchTopic("연간 결제 할인 있어요?", anonymous)).toBe("faq-9");
+    } finally {
+      setCustomRules([]);
+    }
+  });
+
+  it("채용 공고는 서버에서 읽은 공고를 나열하고, 못 읽으면 채용 페이지로 안내한다", async () => {
+    vi.mocked(apiJson).mockResolvedValueOnce([
+      { id: "backend-developer", group: "develop", title: "백엔드 개발자", team: "개발팀", experience: "경력 3년 이상", location: "서울 강남 | 주 2회 재택" },
+      { id: "cs-manager", group: "operate", title: "고객 성공 매니저", team: "운영팀", experience: "신입", location: "서울 강남" },
+    ]);
+    const reply = await findReply("채용 공고 있어요?", anonymous);
+    expect(reply.topic).toBe("careers");
+    expect(reply.text).toContain("지금 2개 공고");
+    // 경력 조건과 근무지(재택 여부)도 함께 보여 준다 ("신입도 돼요?", "재택 되나요?" 에 답이 된다)
+    expect(reply.text).toContain("백엔드 개발자 · 개발팀 · 경력 3년 이상 · 서울 강남 | 주 2회 재택");
+    expect(reply.text).toContain("고객 성공 매니저 · 운영팀 · 신입");
+    expect(reply.links).toContainEqual({ label: "지원현황", to: "/careers/applications" });
+
+    vi.mocked(apiJson).mockRejectedValueOnce(new Error("network"));
+    const fallback = await findReply("채용하나요?", anonymous);
+    expect(fallback.text).toContain("채용 페이지");
+    expect(fallback.unanswered).toBeUndefined();
+  });
+
+  it("연락처와 주소는 사이트 푸터와 같은 회사 정보로 답한다", async () => {
+    const contact = await findReply("전화번호 알려줘", anonymous);
+    expect(contact.topic).toBe("contact");
+    expect(contact.text).toContain("010-7527-3383");
+    expect(contact.text).toContain("tonytony1424@gmail.com");
+    const location = await findReply("회사 위치가 어디예요?", anonymous);
+    expect(location.text).toContain("테헤란로70길 12");
+  });
+
+  it("로그인·해지·가입 안내는 지금 사이트 기능에 맞다 (아이디 찾기, 마이페이지 탈퇴, 이메일 인증)", async () => {
+    const login = await findReply("비밀번호를 잊어버렸어요", anonymous);
+    expect(login.links).toContainEqual({ label: "비밀번호 재설정", to: "/reset-password" });
+    expect(login.links).toContainEqual({ label: "아이디 찾기", to: "/find-id" });
+    const cancel = await findReply("회원 탈퇴하고 싶어요", anonymous);
+    expect(cancel.topic).toBe("cancel");
+    expect(cancel.text).toContain("마이페이지");
+    const signup = await findReply("가입은 어떻게 해요?", anonymous);
+    expect(signup.text).toContain("인증코드");
   });
 
   it("문의 조회에 실패하면 My 문의 페이지로 안내한다", async () => {

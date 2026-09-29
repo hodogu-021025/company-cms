@@ -81,10 +81,10 @@ class ChatQuestionControllerTest {
 
         String adminToken = login(admin.getUsername());
         String normalized = "환불 되나요 " + marker;
-        mockMvc.perform(get("/api/admin/chat/unanswered").header("Authorization", "Bearer " + adminToken))
+        mockMvc.perform(get("/api/admin/chat/unanswered").param("size", "50").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.normalizedQuestion == '%s')].count".formatted(normalized)).value(3))
-                .andExpect(jsonPath("$[?(@.normalizedQuestion == '결제수단 바꿀 수 있어요 %s')].count".formatted(marker)).value(1));
+                .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '%s')].count".formatted(normalized)).value(3))
+                .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '결제수단 바꿀 수 있어요 %s')].count".formatted(marker)).value(1));
     }
 
     @Test
@@ -99,15 +99,15 @@ class ChatQuestionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.deleted").value(2));
 
-        mockMvc.perform(get("/api/admin/chat/unanswered").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.normalizedQuestion == '세금계산서 %s')]".formatted(marker)).doesNotExist());
+        mockMvc.perform(get("/api/admin/chat/unanswered").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '세금계산서 %s')]".formatted(marker)).doesNotExist());
     }
 
     @Test
     void 관리자가_아니면_목록을_볼_수_없다() throws Exception {
-        mockMvc.perform(get("/api/admin/chat/unanswered"))
+        mockMvc.perform(get("/api/admin/chat/unanswered").param("size", "50"))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/admin/chat/unanswered").header("Authorization", "Bearer " + login(member.getUsername())))
+        mockMvc.perform(get("/api/admin/chat/unanswered").param("size", "50").header("Authorization", "Bearer " + login(member.getUsername())))
                 .andExpect(status().isForbidden());
     }
 
@@ -121,6 +121,24 @@ class ChatQuestionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\": \"" + "가".repeat(301) + "\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 한_곳에서_너무_자주_보내면_429로_막는다() throws Exception {
+        // 다른 테스트와 섞이지 않게 이 테스트만의 주소에서 보낸다 (한 시간에 30번까지)
+        String ip = "10.77.0." + (System.nanoTime() % 200 + 1);
+        for (int i = 0; i < 30; i++) {
+            mockMvc.perform(post("/api/chat/unanswered").with(r -> { r.setRemoteAddr(ip); return r; })
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(java.util.Map.of("question", "도배 " + marker + " " + i))))
+                    .andExpect(status().isNoContent());
+        }
+        mockMvc.perform(post("/api/chat/unanswered").with(r -> { r.setRemoteAddr(ip); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("question", "도배 " + marker + " 끝"))))
+                .andExpect(status().isTooManyRequests());
+        // 다른 곳에서는 그대로 받는다
+        report(null, "다른 곳 질문 " + marker);
     }
 
     private void report(String token, String question) throws Exception {

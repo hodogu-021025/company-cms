@@ -9,5 +9,5 @@ public interface ChatFaqRuleRepository extends JpaRepository<ChatFaqRule, Long> 
 
     List<ChatFaqRule> findByActiveTrueOrderByIdAsc();
 
-    List<ChatFaqRule> findAllByOrderByUpdatedAtDesc();
+    org.springframework.data.domain.Page<ChatFaqRule> findAllByOrderByUpdatedAtDesc(org.springframework.data.domain.Pageable pageable);
 }

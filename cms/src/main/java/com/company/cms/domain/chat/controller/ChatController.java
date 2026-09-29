@@ -35,8 +35,9 @@ public class ChatController {
     @PostMapping("/unanswered")
     public ResponseEntity<Void> reportUnanswered(
             @Valid @RequestBody UnansweredQuestionRequest request,
-            @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        chatQuestionService.recordUnanswered(request.question(), currentUser == null ? null : currentUser.userId());
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            jakarta.servlet.http.HttpServletRequest http) {
+        chatQuestionService.recordUnanswered(request.question(), currentUser == null ? null : currentUser.userId(), http.getRemoteAddr());
         return ResponseEntity.noContent().build();
     }
 }

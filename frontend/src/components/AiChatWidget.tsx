@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthContext";
 import aiIcon from "../image/mypage_icon.webp";
 // 답변 지식(규칙·문구)은 패널을 처음 열 때 내려받는다 (loadKnowledge). 여기서는 타입만 쓴다
 import type { BotReply, Topic } from "./aiChatKnowledge";
+import { LineIcon } from "./LineIcon";
 import { LogoLoader } from "./LogoLoader";
 
 type Knowledge = typeof import("./aiChatKnowledge");
@@ -22,6 +23,17 @@ let nextId = 1;
 function makeMessage(role: Message["role"], reply: BotReply | string): Message {
   const body = typeof reply === "string" ? { text: reply } : reply;
   return { id: nextId++, role, ...body };
+}
+
+// 관리자 규칙은 열 때마다 읽지 않고, 마지막으로 읽은 지 이만큼 지났을 때만 다시 읽는다 (관리자가 고친 규칙이 새로고침 없이도 들어오게)
+const RULES_REFRESH_MS = 5 * 60_000;
+
+const LOAD_ERROR_REPLY = "채팅을 준비하지 못했어요. 잠시 뒤에 다시 열어 주세요.";
+const ANSWER_ERROR_REPLY = "답변을 만들지 못했어요. 잠시 뒤에 다시 물어봐 주세요.";
+
+// 미응답 보고를 같은 질문으로 거듭 보내지 않도록 비교할 모양 (서버의 묶음 기준과 같게: 소문자·공백 하나·끝 문장부호 제거)
+function reportKey(question: string): string {
+  return question.trim().toLowerCase().replace(/\s+/g, " ").replace(/[\s?!.~]+$/, "");
 }
 
 const bubbleBase: CSSProperties = {
@@ -50,12 +62,29 @@ export function AiChatWidget() {
   const { pathname } = useLocation();
   // 직전 답변의 주제. "그건 얼마야?"처럼 주어가 빠진 후속 질문을 같은 주제로 이어 주기 위해 기억한다.
   const previousTopicRef = useRef<Topic | null>(null);
-  // 관리자 등록 규칙은 패널을 처음 열 때 한 번만 받는다 (채팅을 안 여는 방문자에게는 요청을 보내지 않는다)
-  const rulesRequestedRef = useRef(false);
+  // 관리자 등록 규칙을 마지막으로 받은 시각 (채팅을 안 여는 방문자에게는 요청을 보내지 않는다). 실패하면 0 으로 되돌려 다음에 다시 받는다
+  const rulesLoadedAtRef = useRef(0);
+  const rulesLoadingRef = useRef(false);
+  // 이번 대화에서 이미 보고한 미응답 질문 (같은 질문을 거듭 물어도 한 번만 센다)
+  const reportedRef = useRef<Set<string>>(new Set());
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const knowledgeRef = useRef<Knowledge | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+
+  // 로그인한 사람이 바뀌면(로그아웃·다른 계정) 앞 사람의 대화(이름·요금제·문의 제목이 담길 수 있다)를 지운다.
+  // 패널이 열려 있으면 인사말부터 다시 시작한다
+  const userKey = user?.userId ?? null;
+  const userKeyRef = useRef(userKey);
+  useEffect(() => {
+    if (userKeyRef.current === userKey) return;
+    userKeyRef.current = userKey;
+    previousTopicRef.current = null;
+    reportedRef.current = new Set();
+    const knowledge = knowledgeRef.current;
+    setMessages(knowledge && open ? [makeMessage("bot", knowledge.OPENING_REPLY)] : []);
+  }, [userKey, open]);
 
   // 새 메시지가 오면 맨 아래로, 패널을 열면 입력창에 포커스
   useEffect(() => {
@@ -97,17 +126,31 @@ export function AiChatWidget() {
     }
     setClosing(false);
     setOpen(true);
-    if (!rulesRequestedRef.current) {
-      rulesRequestedRef.current = true;
-      // 지식이 오면 먼저 인사말을 띄우고, 관리자 규칙은 받는 대로 얹는다
-      const loading = loadKnowledge().then((knowledge) => {
-        setMessages((prev) => (prev.length === 0 ? [makeMessage("bot", knowledge.OPENING_REPLY)] : prev));
+    // 지식이 오면 먼저 인사말을 띄운다. 못 받으면(배포 직후 옛 파일 등) 안내하고, 다음에 열 때 다시 받는다
+    const loading = loadKnowledge().then(
+      (knowledge) => {
+        setMessages((prev) => (prev.length === 0 || (prev.length === 1 && prev[0].text === LOAD_ERROR_REPLY) ? [makeMessage("bot", knowledge.OPENING_REPLY)] : prev));
         return knowledge;
-      });
+      },
+      () => {
+        setMessages((prev) => (prev.length === 0 ? [makeMessage("bot", LOAD_ERROR_REPLY)] : prev));
+        return null;
+      },
+    );
+    // 관리자 규칙: 처음 열 때, 그리고 받은 지 오래됐으면 다시 받는다. 못 받아도 코드에 든 기본 규칙으로 계속 답한다
+    if (!rulesLoadingRef.current && Date.now() - rulesLoadedAtRef.current > RULES_REFRESH_MS) {
+      rulesLoadingRef.current = true;
       Promise.all([loading, fetchChatRules()])
-        .then(([knowledge, rules]) => knowledge.setCustomRules(rules))
+        .then(([knowledge, rules]) => {
+          if (!knowledge) return;
+          knowledge.setCustomRules(rules);
+          rulesLoadedAtRef.current = Date.now();
+        })
         .catch(() => {
-          // 규칙을 못 받아도 코드에 든 기본 규칙으로 계속 답한다
+          rulesLoadedAtRef.current = 0;
+        })
+        .finally(() => {
+          rulesLoadingRef.current = false;
         });
     }
   }
@@ -116,6 +159,8 @@ export function AiChatWidget() {
     if (!open) return;
     setOpen(false);
     setClosing(true);
+    // 닫으면 포커스를 여닫는 버튼으로 돌려 둔다 (키보드 사용자가 제자리에서 이어 가도록)
+    toggleRef.current?.focus();
     closeTimerRef.current = window.setTimeout(finishClosing, 300); // CSS 애니메이션(0.18s)보다 넉넉하게
   }
 
@@ -127,12 +172,19 @@ export function AiChatWidget() {
     setThinking(true);
     try {
       const reply = await (await loadKnowledge()).answerQuestion(trimmed, { user, previousTopic: previousTopicRef.current });
-      if (reply.topic) previousTopicRef.current = reply.topic;
+      // 답하지 못했으면 맥락을 비운다 (그 뒤의 "더 자세히"가 그 전 주제를 다시 답하지 않게)
+      previousTopicRef.current = reply.unanswered ? null : (reply.topic ?? previousTopicRef.current);
       if (reply.unanswered) {
-        // 답하지 못한 질문은 관리자가 규칙을 보강할 수 있도록 서버에 남긴다. 실패해도 대화는 그대로 이어간다.
-        reportUnansweredQuestion(trimmed).catch(() => {});
+        // 답하지 못한 질문은 관리자가 규칙을 보강할 수 있도록 서버에 남긴다. 같은 질문은 이번 대화에서 한 번만. 실패해도 대화는 이어간다
+        const key = reportKey(trimmed);
+        if (!reportedRef.current.has(key)) {
+          reportedRef.current.add(key);
+          reportUnansweredQuestion(trimmed).catch(() => {});
+        }
       }
       setMessages((prev) => [...prev, makeMessage("bot", reply)]);
+    } catch {
+      setMessages((prev) => [...prev, makeMessage("bot", ANSWER_ERROR_REPLY)]);
     } finally {
       setThinking(false);
     }
@@ -168,6 +220,8 @@ export function AiChatWidget() {
             zIndex: 96,
             width: "min(360px, calc(100vw - 32px))",
             height: "min(560px, calc(100vh - 244px))",
+            // 가로로 눕힌 휴대폰처럼 화면이 낮아도 입력창·메시지가 보일 만큼은 둔다
+            minHeight: 280,
             display: "flex",
             flexDirection: "column",
             overflow: "hidden",
@@ -200,9 +254,9 @@ export function AiChatWidget() {
               type="button"
               onClick={closePanel}
               aria-label="채팅 닫기"
-              style={{ border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", padding: 4, lineHeight: 1 }}
+              style={{ display: "flex", border: "none", background: "transparent", color: "var(--color-text-muted)", cursor: "pointer", padding: 4, lineHeight: 1 }}
             >
-              ✕
+              <LineIcon name="close" size={16} />
             </button>
           </div>
 
@@ -230,6 +284,8 @@ export function AiChatWidget() {
                         to={link.to}
                         onClick={closePanel}
                         style={{
+                          display: "inline-flex",
+                          alignItems: "center",
                           fontSize: 12,
                           fontWeight: 600,
                           padding: "5px 10px",
@@ -240,7 +296,8 @@ export function AiChatWidget() {
                           backgroundColor: "transparent",
                         }}
                       >
-                        {link.label} →
+                        {link.label}
+                        <LineIcon name="arrow" size={12} style={{ marginLeft: 4 }} />
                       </Link>
                     ))}
                   </div>
@@ -326,6 +383,7 @@ export function AiChatWidget() {
 
       {/* 열기/닫기 버튼: 오른쪽 위, 문의 버튼 바로 아래 */}
       <button
+        ref={toggleRef}
         type="button"
         onClick={() => (open ? closePanel() : openPanel())}
         aria-label={open ? "STAR ChatBot 채팅 닫기" : "STAR ChatBot에게 물어보기"}
@@ -356,7 +414,7 @@ export function AiChatWidget() {
         }}
       >
         {open ? (
-          <span style={{ fontSize: 22, color: "var(--color-text)", lineHeight: 1 }}>✕</span>
+          <LineIcon name="close" size={22} style={{ color: "var(--color-text)" }} />
         ) : (
           <img src={aiIcon} alt="" width={50} height={50} style={{ display: "block" }} draggable={false} />
         )}

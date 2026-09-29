@@ -13,14 +13,16 @@ public interface ChatUnansweredQuestionRepository extends JpaRepository<ChatUnan
 
     // 자주 들어온 질문이 위로 오도록 횟수 내림차순, 같으면 최근 것 우선.
     // 대표 원문은 그룹 안에서 하나만 있으면 되므로 MAX 로 아무거나 고른다.
-    @Query("""
+    // 10개씩 나눠 읽는다 (묶음 수는 COUNT(DISTINCT) 로 센다)
+    @Query(value = """
         SELECT new com.company.cms.domain.chat.dto.UnansweredQuestionSummary(
             q.normalizedQuestion, MAX(q.question), COUNT(q), MAX(q.createdAt))
         FROM ChatUnansweredQuestion q
         GROUP BY q.normalizedQuestion
         ORDER BY COUNT(q) DESC, MAX(q.createdAt) DESC
-        """)
-    List<UnansweredQuestionSummary> summarize();
+        """,
+        countQuery = "SELECT COUNT(DISTINCT q.normalizedQuestion) FROM ChatUnansweredQuestion q")
+    org.springframework.data.domain.Page<UnansweredQuestionSummary> summarize(org.springframework.data.domain.Pageable pageable);
 
     @Modifying
     @Query("DELETE FROM ChatUnansweredQuestion q WHERE q.normalizedQuestion = :normalizedQuestion")

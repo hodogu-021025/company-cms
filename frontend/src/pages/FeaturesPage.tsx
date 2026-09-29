@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { LineIcon, type LineIconName } from "../components/LineIcon";
 import { Header } from "../components/Header";
 import { Reveal } from "../components/Reveal";
 import featuresTitleImage from "../image/features_title.webp";
@@ -7,16 +8,16 @@ import featuresTitleImage from "../image/features_title.webp";
 interface Feature {
   title: string;
   description: string;
-  icon: string;
+  icon: LineIconName;
 }
 
 const FEATURES: Feature[] = [
-  { title: "실시간 데이터 분석", description: "쌓인 데이터를 실시간으로 분석해 의사결정에 필요한 인사이트를 바로 제공합니다.", icon: "📊" },
-  { title: "맞춤형 자동 리포트", description: "매일/매주 원하는 주기로 업무에 필요한 리포트를 AI가 자동으로 작성합니다.", icon: "📝" },
-  { title: "자연어 질의응답", description: "복잡한 쿼리 없이 궁금한 걸 말로 물어보면 AI가 데이터를 찾아 답해드립니다.", icon: "💬" },
-  { title: "API 연동", description: "기존에 쓰던 도구들과 API로 손쉽게 연결해서 워크플로우를 그대로 이어갈 수 있습니다.", icon: "🔗" },
-  { title: "팀 협업", description: "분석 결과와 리포트를 팀원들과 실시간으로 공유하고 함께 검토할 수 있습니다.", icon: "🤝" },
-  { title: "보안 & 권한 관리", description: "역할별로 접근 권한을 세밀하게 나눠서 민감한 데이터도 안심하고 다룰 수 있습니다.", icon: "🔒" },
+  { title: "실시간 데이터 분석", description: "쌓인 데이터를 실시간으로 분석해 의사결정에 필요한 인사이트를 바로 제공합니다.", icon: "chart" },
+  { title: "맞춤형 자동 리포트", description: "매일/매주 원하는 주기로 업무에 필요한 리포트를 AI가 자동으로 작성합니다.", icon: "report" },
+  { title: "자연어 질의응답", description: "복잡한 쿼리 없이 궁금한 걸 말로 물어보면 AI가 데이터를 찾아 답해드립니다.", icon: "chat" },
+  { title: "API 연동", description: "기존에 쓰던 도구들과 API로 손쉽게 연결해서 워크플로우를 그대로 이어갈 수 있습니다.", icon: "link" },
+  { title: "팀 협업", description: "분석 결과와 리포트를 팀원들과 실시간으로 공유하고 함께 검토할 수 있습니다.", icon: "team" },
+  { title: "보안 & 권한 관리", description: "역할별로 접근 권한을 세밀하게 나눠서 민감한 데이터도 안심하고 다룰 수 있습니다.", icon: "lock" },
 ];
 
 interface Highlight {
@@ -76,7 +77,7 @@ function FeaturePanel({ feature, index, compact = false }: { feature: Feature; i
       >
         {String(index + 1).padStart(2, "0")}
       </span>
-      <span style={{ fontSize: compact ? 28 : 40, marginBottom: compact ? 12 : 20 }}>{feature.icon}</span>
+      <LineIcon name={feature.icon} size={compact ? 28 : 40} style={{ marginBottom: compact ? 12 : 20 }} />
       <h3 style={{ margin: "0 0 10px", fontSize: compact ? 20 : 28, lineHeight: 1.2 }}>{feature.title}</h3>
       <p style={{ margin: 0, fontSize: compact ? 13 : 15, lineHeight: 1.65, opacity: 0.88, maxWidth: 420 }}>{feature.description}</p>
     </div>
@@ -280,7 +281,7 @@ function ReportMockup() {
   return (
     <div style={mockupFrame}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-        <span style={{ fontSize: 18 }}>📝</span>
+        <LineIcon name="report" size={18} />
         <div>
           <div style={{ fontSize: 13, fontWeight: 700 }}>9월 2주차 주간 리포트</div>
           <div style={{ fontSize: 11, color: "var(--color-text-muted)" }}>AI가 오늘 오전 7:00에 자동 생성</div>
@@ -294,7 +295,7 @@ function ReportMockup() {
         ))}
       </div>
       <div style={{ marginTop: 16, padding: "10px 12px", borderRadius: 10, backgroundColor: "var(--color-button-bg)", fontSize: 12 }}>
-        💡 이번 주 핵심: 신규 가입이 전주 대비 <b>18%</b> 늘었습니다.
+        <LineIcon name="idea" size={14} style={{ marginRight: 4, verticalAlign: "-2px" }} />이번 주 핵심: 신규 가입이 전주 대비 <b>18%</b> 늘었습니다.
       </div>
     </div>
   );

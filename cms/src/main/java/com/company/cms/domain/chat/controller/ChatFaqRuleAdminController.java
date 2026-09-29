@@ -26,9 +26,12 @@ public class ChatFaqRuleAdminController {
 
     private final ChatFaqRuleService service;
 
+    // 10개씩 (공용 페이지 모양)
     @GetMapping
-    public ResponseEntity<List<ChatFaqRuleResponse>> list() {
-        return ResponseEntity.ok(service.allRules());
+    public ResponseEntity<com.company.cms.common.dto.PageResponse<ChatFaqRuleResponse>> list(
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(service.allRules(page, size));
     }
 
     @PostMapping

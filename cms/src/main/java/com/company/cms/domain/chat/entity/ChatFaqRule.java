@@ -16,6 +16,8 @@ import java.util.Arrays;
 import java.util.List;
 
 // 관리자가 등록한 챗봇 답변 규칙. 질문에 keywords 중 하나라도 들어 있으면 answer 로 답한다.
+// 챗봇(프론트 aiChatKnowledge.ts)은 이 규칙을 코드의 기본 규칙보다 먼저 검사한다 — 걸리기만 하면 기본 규칙의 점수와
+// 상관없이 이 답을 쓴다. (V5 마이그레이션 주석의 "기본 규칙 뒤에 합쳐진다"는 옛 설명이다. V50 에서 테이블 설명을 바로잡았다)
 @Entity
 @Table(name = "chat_faq_rules")
 @Getter
@@ -27,8 +29,10 @@ public class ChatFaqRule extends BaseTimeEntity {
     @Column(name = "rule_id")
     private Long id;
 
+    public static final int MAX_KEYWORDS_LENGTH = 500;
+
     // 쉼표로 구분한 키워드 목록
-    @Column(name = "keywords", length = 500, nullable = false)
+    @Column(name = "keywords", length = MAX_KEYWORDS_LENGTH, nullable = false)
     private String keywords;
 
     @Lob

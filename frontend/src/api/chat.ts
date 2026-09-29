@@ -1,4 +1,5 @@
 import { apiJson } from "./client";
+import type { PageResponse } from "./types";
 
 // 관리자 화면용: 같은 질문(정규화 기준)을 묶은 한 줄
 export interface UnansweredQuestionSummary {
@@ -39,16 +40,18 @@ export function fetchChatRules(): Promise<ChatFaqRule[]> {
   return apiJson<ChatFaqRule[]>("/chat/rules");
 }
 
-export function fetchUnansweredQuestions(): Promise<UnansweredQuestionSummary[]> {
-  return apiJson<UnansweredQuestionSummary[]>("/admin/chat/unanswered");
+// 관리자 목록은 10개씩 (자주 들어온 순)
+export function fetchUnansweredQuestions(page = 0, size = 10): Promise<PageResponse<UnansweredQuestionSummary>> {
+  return apiJson<PageResponse<UnansweredQuestionSummary>>(`/admin/chat/unanswered?page=${page}&size=${size}`);
 }
 
 export function deleteUnansweredQuestion(normalizedQuestion: string): Promise<{ deleted: number }> {
   return apiJson<{ deleted: number }>(`/admin/chat/unanswered?question=${encodeURIComponent(normalizedQuestion)}`, { method: "DELETE" });
 }
 
-export function fetchAdminChatRules(): Promise<ChatFaqRule[]> {
-  return apiJson<ChatFaqRule[]>("/admin/chat/rules");
+// 관리자 규칙 목록은 10개씩 (최근 수정 순)
+export function fetchAdminChatRules(page = 0, size = 10): Promise<PageResponse<ChatFaqRule>> {
+  return apiJson<PageResponse<ChatFaqRule>>(`/admin/chat/rules?page=${page}&size=${size}`);
 }
 
 export function createChatRule(input: ChatFaqRuleInput): Promise<ChatFaqRule> {

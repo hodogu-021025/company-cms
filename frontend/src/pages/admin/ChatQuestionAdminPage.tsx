@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { formatDateTime } from "../../lib/format";
 import {
   createChatRule,
@@ -15,6 +15,11 @@ import { ApiError } from "../../api/client";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
+import { Pagination } from "../../components/Pagination";
+import type { PageResponse } from "../../api/types";
+
+// 키워드는 질문에 "들어 있는지"로 본다. 너무 길면 거의 걸리지 않으므로 이보다 길면 줄이라고 알린다
+const LONG_KEYWORD = 15;
 
 const thStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, fontWeight: 600, color: "var(--color-text-muted)", textAlign: "left", whiteSpace: "nowrap" };
 const tdStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--color-text)", verticalAlign: "middle" };
@@ -57,8 +62,14 @@ type FormState = { mode: "create"; keywords: string; resolveQuestion?: string } 
 //    그 질문이 키워드로 채워진 폼이 열리고, 저장하면 질문 묶음이 함께 지워진다.
 //  - 답변 규칙: 관리자가 등록한 규칙. 배포 없이 챗봇이 바로 읽는다(위젯을 열 때 /api/chat/rules 로 받는다).
 export function ChatQuestionAdminPage() {
-  const [questions, setQuestions] = useState<UnansweredQuestionSummary[] | null>(null);
-  const [rules, setRules] = useState<ChatFaqRule[] | null>(null);
+  const [questionPage, setQuestionPage] = useState<PageResponse<UnansweredQuestionSummary> | null>(null);
+  const [rulePage, setRulePage] = useState<PageResponse<ChatFaqRule> | null>(null);
+  // 두 목록은 따로 10개씩 넘긴다
+  const [qPage, setQPage] = useState(0);
+  const [rPage, setRPage] = useState(0);
+  // 폼에 저장 안 한 내용이 있는지 (다른 줄의 수정·답변 만들기를 누르면 버릴지 묻는다)
+  const dirtyRef = useRef(false);
+  const formRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -67,18 +78,34 @@ export function ChatQuestionAdminPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchUnansweredQuestions(), fetchAdminChatRules()])
-      .then(([questionList, ruleList]) => {
+    Promise.all([fetchUnansweredQuestions(qPage), fetchAdminChatRules(rPage)])
+      .then(([questionResult, ruleResult]) => {
         if (cancelled) return;
-        setQuestions(questionList);
-        setRules(ruleList);
+        // 마지막 줄을 지워 지금 페이지가 비면 앞 페이지로
+        if (questionResult.content.length === 0 && qPage > 0) return setQPage(qPage - 1);
+        if (ruleResult.content.length === 0 && rPage > 0) return setRPage(rPage - 1);
+        setQuestionPage(questionResult);
+        setRulePage(ruleResult);
         setError(null);
       })
       .catch((err) => !cancelled && setError(errorMessage(err, "챗봇 관리 정보를 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, qPage, rPage]);
+
+  const questions = questionPage?.content ?? null;
+  const rules = rulePage?.content ?? null;
+
+  // 폼 열기: 저장 안 한 내용이 있으면 버릴지 묻는다. 열리면 폼이 화면에 보이게 올린다 (아래 줄에서 눌러도 폼은 맨 위에 있다)
+  function openForm(next: FormState) {
+    if (form && dirtyRef.current && !window.confirm("저장하지 않은 내용이 있습니다. 버리고 새로 열까요?")) return;
+    dirtyRef.current = false;
+    setForm(next);
+  }
+  useEffect(() => {
+    if (form) formRef.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [form]);
 
   async function run(key: string, action: () => Promise<unknown>, fallback: string) {
     setBusy(key);
@@ -107,8 +134,6 @@ export function ChatQuestionAdminPage() {
     void run(`r:${rule.id}`, () => deleteChatRule(rule.id), "규칙을 삭제하지 못했습니다.");
   }
 
-  const totalQuestions = questions?.reduce((sum, row) => sum + row.count, 0) ?? 0;
-
   return (
     <div>
       <Header />
@@ -123,15 +148,22 @@ export function ChatQuestionAdminPage() {
         {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
         {form && (
-          <RuleForm
-            key={form.mode === "edit" ? `edit-${form.rule.id}` : `create-${form.keywords}`}
-            state={form}
-            onSaved={() => {
-              setForm(null);
-              reload();
-            }}
-            onCancel={() => setForm(null)}
-          />
+          <div ref={formRef} style={{ scrollMarginTop: 80 }}>
+            <RuleForm
+              key={form.mode === "edit" ? `edit-${form.rule.id}` : `create-${form.keywords}`}
+              state={form}
+              onDirty={(dirty) => (dirtyRef.current = dirty)}
+              onSaved={() => {
+                dirtyRef.current = false;
+                setForm(null);
+                reload();
+              }}
+              onCancel={() => {
+                dirtyRef.current = false;
+                setForm(null);
+              }}
+            />
+          </div>
         )}
 
         {questions === null || rules === null ? (
@@ -142,7 +174,7 @@ export function ChatQuestionAdminPage() {
               <h2 style={sectionTitle}>미응답 질문</h2>
               <p style={sectionHelp}>
                 자주 들어온 질문부터 "답변 만들기"로 규칙을 등록하세요. 답이 필요 없는 질문은 "지우기"로 정리합니다.
-                {questions.length > 0 && ` 현재 ${questions.length}종류 · ${totalQuestions}건.`}
+                {questionPage && questionPage.totalElements > 0 && ` 현재 ${questionPage.totalElements}종류.`}
               </p>
               {questions.length === 0 ? (
                 <EmptyStateCard>아직 답하지 못한 질문이 없습니다.</EmptyStateCard>
@@ -170,7 +202,8 @@ export function ChatQuestionAdminPage() {
                                 <button
                                   type="button"
                                   disabled={rowBusy}
-                                  onClick={() => setForm({ mode: "create", keywords: row.sampleQuestion, resolveQuestion: row.normalizedQuestion })}
+                                  // 정리된 질문(끝 물음표·겹친 공백 없음)을 키워드 칸에 채운다. 핵심 낱말만 남기면 된다
+                                  onClick={() => openForm({ mode: "create", keywords: row.normalizedQuestion, resolveQuestion: row.normalizedQuestion })}
                                   style={primaryButton}
                                 >
                                   답변 만들기
@@ -187,14 +220,22 @@ export function ChatQuestionAdminPage() {
                   </table>
                 </div>
               )}
+              {questionPage && questionPage.totalPages > 1 && (
+                <div style={{ marginTop: 12 }}>
+                  <Pagination page={questionPage.page} totalPages={questionPage.totalPages} onChange={setQPage} />
+                </div>
+              )}
             </section>
 
             <section>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
                 <h2 style={sectionTitle}>답변 규칙</h2>
-                <button type="button" onClick={() => setForm({ mode: "create", keywords: "" })} style={{ ...primaryButton, padding: "8px 14px", fontSize: 13 }}>
-                  + 규칙 추가
-                </button>
+                {/* 새 규칙 폼이 열려 있는 동안에는 숨긴다 (같은 폼을 또 여는 버튼이라) */}
+                {!(form?.mode === "create") && (
+                  <button type="button" onClick={() => openForm({ mode: "create", keywords: "" })} style={{ ...primaryButton, padding: "8px 14px", fontSize: 13 }}>
+                    + 규칙 추가
+                  </button>
+                )}
               </div>
               <p style={sectionHelp}>질문에 키워드 중 하나라도 들어 있으면 이 답변으로 응답합니다.</p>
               {rules.length === 0 ? (
@@ -218,8 +259,8 @@ export function ChatQuestionAdminPage() {
                           <tr key={rule.id} style={{ borderTop: "1px solid var(--color-border)", opacity: rule.active ? 1 : 0.55 }}>
                             <td style={tdStyle}>
                               <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
-                                {rule.keywords.map((keyword) => (
-                                  <span key={keyword} style={{ padding: "2px 8px", fontSize: 11, fontWeight: 600, borderRadius: 999, border: "1px solid var(--color-border)" }}>
+                                {rule.keywords.map((keyword, index) => (
+                                  <span key={`${index}-${keyword}`} style={{ padding: "2px 8px", fontSize: 11, fontWeight: 600, borderRadius: 999, border: "1px solid var(--color-border)" }}>
                                     {keyword}
                                   </span>
                                 ))}
@@ -230,7 +271,7 @@ export function ChatQuestionAdminPage() {
                             <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>{rule.active ? "사용 중" : "꺼짐"}</td>
                             <td style={{ ...tdStyle, textAlign: "right" }}>
                               <span style={{ display: "inline-flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                                <button type="button" disabled={rowBusy} onClick={() => setForm({ mode: "edit", rule })} style={smallButton}>
+                                <button type="button" disabled={rowBusy} onClick={() => openForm({ mode: "edit", rule })} style={smallButton}>
                                   수정
                                 </button>
                                 <button type="button" disabled={rowBusy} onClick={() => toggleActive(rule)} style={smallButton}>
@@ -246,6 +287,11 @@ export function ChatQuestionAdminPage() {
                       })}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {rulePage && rulePage.totalPages > 1 && (
+                <div style={{ marginTop: 12 }}>
+                  <Pagination page={rulePage.page} totalPages={rulePage.totalPages} onChange={setRPage} />
                 </div>
               )}
             </section>
@@ -265,7 +311,7 @@ function splitKeywords(text: string): string[] {
 }
 
 // 규칙 등록/수정 폼. 미응답 질문에서 열렸으면 질문 문장이 키워드 칸에 미리 들어 있으니 핵심 단어만 남기면 된다.
-function RuleForm({ state, onSaved, onCancel }: { state: FormState; onSaved: () => void; onCancel: () => void }) {
+function RuleForm({ state, onSaved, onCancel, onDirty }: { state: FormState; onSaved: () => void; onCancel: () => void; onDirty: (dirty: boolean) => void }) {
   const initial = state.mode === "edit" ? toInput(state.rule) : { keywords: [state.keywords], answer: "", linkLabel: "", linkTo: "", active: true };
   const [keywords, setKeywords] = useState(initial.keywords.join(", "));
   const [answer, setAnswer] = useState(initial.answer);
@@ -274,6 +320,13 @@ function RuleForm({ state, onSaved, onCancel }: { state: FormState; onSaved: () 
   const [active, setActive] = useState(initial.active ?? true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 처음 연 값과 달라졌는지 부모에 알린다 (다른 줄을 열 때 버릴지 묻는 데 쓴다)
+  const initialSnapshot = useRef(JSON.stringify([keywords, answer, linkLabel, linkTo, active]));
+  useEffect(() => {
+    onDirty(JSON.stringify([keywords, answer, linkLabel, linkTo, active]) !== initialSnapshot.current);
+  }, [keywords, answer, linkLabel, linkTo, active, onDirty]);
+  const longKeywords = splitKeywords(keywords).filter((k) => k.length > LONG_KEYWORD);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -288,6 +341,11 @@ function RuleForm({ state, onSaved, onCancel }: { state: FormState; onSaved: () 
     }
     if ((linkLabel.trim() === "") !== (linkTo.trim() === "")) {
       setError("링크는 이름과 주소를 함께 입력하세요.");
+      return;
+    }
+    // 챗봇 링크는 사이트 안 이동만 한다 (서버도 같은 기준으로 막는다)
+    if (linkTo.trim() !== "" && !/^\/(?!\/)\S*$/.test(linkTo.trim())) {
+      setError("링크 주소는 /mypage 처럼 사이트 안 경로로 입력하세요.");
       return;
     }
     setSubmitting(true);
@@ -320,17 +378,23 @@ function RuleForm({ state, onSaved, onCancel }: { state: FormState; onSaved: () 
       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {label("키워드", "쉼표로 구분. 질문에 이 중 하나라도 들어 있으면 답합니다 (예: 세금계산서, 계산서, 영수증)")}
         <input value={keywords} onChange={(e) => setKeywords(e.target.value)} style={inputStyle} required />
+        {longKeywords.length > 0 && (
+          <span role="note" style={{ fontSize: 12, color: "#d97706" }}>
+            긴 키워드는 질문에 그대로 들어 있어야만 걸려요. "{longKeywords[0]}"처럼 문장 대신 핵심 낱말(예: 환불, 세금계산서)로 나눠 주세요.
+          </span>
+        )}
       </label>
       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         {label("답변")}
         <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} maxLength={2000} style={{ ...inputStyle, resize: "vertical" }} required />
       </label>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 12 }}>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      {/* 좁은 화면에서는 두 칸이 위아래로 쌓인다 */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
+        <label style={{ flex: "1 1 160px", display: "flex", flexDirection: "column", gap: 4 }}>
           {label("링크 이름", "선택")}
           <input value={linkLabel} onChange={(e) => setLinkLabel(e.target.value)} placeholder="예: 마이페이지" maxLength={50} style={inputStyle} />
         </label>
-        <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <label style={{ flex: "2 1 240px", display: "flex", flexDirection: "column", gap: 4 }}>
           {label("링크 주소", "선택, 사이트 안 경로")}
           <input value={linkTo} onChange={(e) => setLinkTo(e.target.value)} placeholder="예: /mypage" maxLength={200} style={inputStyle} />
         </label>

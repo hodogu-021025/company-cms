@@ -100,8 +100,8 @@ class ChatFaqRuleControllerTest {
                 .andExpect(jsonPath("$[?(@.answer == '마이페이지에서 발행돼요 %s')].linkTo".formatted(marker)).value("/mypage"));
 
         // 규칙을 만들면서 지목한 미응답 질문 묶음은 사라진다
-        mockMvc.perform(get("/api/admin/chat/unanswered").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.normalizedQuestion == '%s')]".formatted(question)).doesNotExist());
+        mockMvc.perform(get("/api/admin/chat/unanswered").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '%s')]".formatted(question)).doesNotExist());
     }
 
     @Test
@@ -125,8 +125,8 @@ class ChatFaqRuleControllerTest {
 
         mockMvc.perform(get("/api/chat/rules"))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).doesNotExist());
-        mockMvc.perform(get("/api/admin/chat/rules").header("Authorization", "Bearer " + adminToken))
-                .andExpect(jsonPath("$[?(@.id == %d)].active".formatted(id)).value(false));
+        mockMvc.perform(get("/api/admin/chat/rules").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].active".formatted(id)).value(false));
 
         mockMvc.perform(delete("/api/admin/chat/rules/" + id).header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNoContent());
@@ -147,6 +147,35 @@ class ChatFaqRuleControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"keywords\": [], \"answer\": \"y " + marker + "\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 키워드는_20개_합쳐_500자까지_쉼표없이_링크는_사이트_안_경로만_받고_비회원은_관리_목록을_못_본다() throws Exception {
+        String adminToken = login(admin.getUsername());
+        java.util.function.Function<String, org.springframework.test.web.servlet.ResultActions> save = body -> {
+            try {
+                return mockMvc.perform(post("/api/admin/chat/rules").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(body));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        };
+        String answer = "\"answer\": \"검증 " + marker + "\"";
+        // 21개
+        String many = java.util.stream.IntStream.range(0, 21).mapToObj(i -> "\"k" + i + "\"").collect(java.util.stream.Collectors.joining(","));
+        save.apply("{\"keywords\": [" + many + "], " + answer + "}").andExpect(status().isBadRequest());
+        // 50자 × 11개 = 합쳐 500자 초과 (예전에는 DB 오류로 500)
+        String longOnes = java.util.stream.IntStream.range(0, 11).mapToObj(i -> "\"" + ("가".repeat(47)) + i + "x\"").collect(java.util.stream.Collectors.joining(","));
+        save.apply("{\"keywords\": [" + longOnes + "], " + answer + "}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("500자")));
+        // 쉼표가 든 키워드
+        save.apply("{\"keywords\": [\"세금,계산서\"], " + answer + "}").andExpect(status().isBadRequest());
+        // 외부 주소·"//host" 링크
+        save.apply("{\"keywords\": [\"링크\"], " + answer + ", \"linkLabel\": \"밖\", \"linkTo\": \"https://evil.example\"}").andExpect(status().isBadRequest());
+        save.apply("{\"keywords\": [\"링크\"], " + answer + ", \"linkLabel\": \"밖\", \"linkTo\": \"//evil.example\"}").andExpect(status().isBadRequest());
+        // 비회원은 관리 목록을 못 본다
+        mockMvc.perform(get("/api/admin/chat/rules")).andExpect(status().isUnauthorized());
     }
 
     private String login(String username) throws Exception {

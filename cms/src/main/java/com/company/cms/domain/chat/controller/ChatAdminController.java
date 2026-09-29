@@ -21,9 +21,11 @@ public class ChatAdminController {
 
     private final ChatQuestionService chatQuestionService;
 
+    // 10개씩 (공용 페이지 모양)
     @GetMapping
-    public ResponseEntity<List<UnansweredQuestionSummary>> list() {
-        return ResponseEntity.ok(chatQuestionService.summarize());
+    public ResponseEntity<com.company.cms.common.dto.PageResponse<UnansweredQuestionSummary>> list(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(chatQuestionService.summarize(page, size));
     }
 
     // 규칙을 추가해 처리한 질문 묶음을 지운다.
