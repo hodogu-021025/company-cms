@@ -21,6 +21,14 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
         """)
     List<Long> findLeaveWatcherIds(@Param("department") String department);
 
+    // 이 상태(사용 중)의 사용자에게 이 권한 중 하나라도 있는지. 채팅 상대 확인에 쓴다 (쿼리 한 번)
+    @Query("""
+        SELECT COUNT(ur) > 0 FROM UserRole ur
+        WHERE ur.user.id = :userId AND ur.role.roleName IN :roleNames AND ur.user.status = :status
+        """)
+    boolean existsActiveWithRoles(@Param("userId") Long userId, @Param("roleNames") Collection<String> roleNames,
+                                  @Param("status") com.company.cms.domain.user.entity.UserStatus status);
+
     // 이 사용자에게 주어진 권한 중 하나라도 남아 있는지 (예: 권한 회수 뒤 인트라넷 권한이 남았는지)
     boolean existsByUser_IdAndRole_RoleNameIn(Long userId, Collection<String> roleNames);
 

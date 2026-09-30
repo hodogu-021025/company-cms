@@ -78,9 +78,4 @@ public class Schedule extends BaseTimeEntity {
     public boolean isOwnedBy(Long userId) {
         return owner != null && owner.getId().equals(userId);
     }
-
-    // 개인 일정은 본인만, 나머지는 직원 전체가 볼 수 있다
-    public boolean isVisibleTo(Long userId) {
-        return type != ScheduleType.PERSONAL || isOwnedBy(userId);
-    }
 }

@@ -43,7 +43,7 @@ public record CareerApplicationResponse(
         return new CareerApplicationResponse(
                 a.getId(), a.getPostingGroup(), a.getPostingId(), a.getPostingTitle(), a.getPostingDeadline(),
                 a.getApplicantName(), a.getApplicantEmail(), a.getApplicantPhone(), a.getMessage(),
-                a.getOriginalFilename(), a.getFileSize(), a.getContentType(),
+                a.getOriginalFilename(), a.getFileSize(), com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(a.getOriginalFilename()),
                 "/api/intranet/careers/applications/" + a.getId() + "/download",
                 a.getStatus(), a.getNotifiedAt(), a.getCreatedAt(),
                 attempt == null || !attempt.isFinished() ? null : TestResult.from(attempt));

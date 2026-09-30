@@ -185,11 +185,26 @@ public class IntranetStreamRegistry {
         return delivered;
     }
 
-    // 계정 잠금·삭제·권한 회수 때 그 사람의 연결을 모두 닫는다
+    // 계정 잠금·삭제·권한 회수, 비밀번호 변경·재설정 때 그 사람의 연결을 모두 닫는다
     public void closeUser(Long userId, CloseReason reason) {
         for (Connection connection : connections.getOrDefault(userId, List.of())) {
             close(connection, reason);
         }
+    }
+
+    // 변경이 실제로 저장된 뒤에만 닫는다. 되돌려진 작업 때문에 멀쩡한 사용자의 연결이 끊기지 않게 (트랜잭션 밖이면 바로)
+    public void closeUserAfterCommit(Long userId, CloseReason reason) {
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            closeUser(userId, reason);
+            return;
+        }
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        closeUser(userId, reason);
+                    }
+                });
     }
 
     // 유지 신호. 보내기에 실패한 연결(브라우저가 사라짐)은 치우고, 최대 수명이 지난 연결은 bye(timeout)로 닫는다

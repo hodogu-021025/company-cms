@@ -136,9 +136,9 @@ public class MessengerService {
         if (otherUserId == null || otherUserId.equals(userId)) {
             throw new IllegalArgumentException("자기 자신과는 대화할 수 없습니다.");
         }
-        // 상대의 역할만 확인한다 (사용자 행과 역할 컬렉션을 읽지 않고 exists 쿼리 하나)
-        if (!userRoleRepository.existsByUser_IdAndRole_RoleNameIn(otherUserId, STAFF_ROLES)) {
-            throw new IllegalArgumentException("직원·관리자와만 대화할 수 있습니다.");
+        // 상대가 사용 중인 직원·관리자인지 exists 쿼리 하나로 본다 (잠기거나 비활성인 계정은 동료 목록에 없고, 번호로 요청해도 열지 않는다)
+        if (!userRoleRepository.existsActiveWithRoles(otherUserId, STAFF_ROLES, UserStatus.ACTIVE)) {
+            throw new IllegalArgumentException("사용 중인 직원·관리자와만 대화할 수 있습니다.");
         }
         DirectRoom direct = ensureDirectRoom(userId, otherUserId);
         ChatRoom room = direct.room();
@@ -187,8 +187,10 @@ public class MessengerService {
 
     // STAR Bot 이 사용자에게 알림을 보낸다. 봇과의 1:1 방을 (없으면 만들어) 쓰고, 봇 쪽은 읽은 것으로 둔다.
     // 봇 계정이 없으면(초기화 전) 조용히 건너뛴다 — 알림은 부가 기능이라 본 작업을 막지 않는다.
-    // 봇 계정은 기억해 둔 id·이름을 쓰고(조회 없음), 방 참여자는 ensureDirectRoom 이 만들 때 넣으므로 다시 넣지 않는다
-    @Transactional
+    // 봇 계정은 기억해 둔 id·이름을 쓰고(조회 없음), 방 참여자는 ensureDirectRoom 이 만들 때 넣으므로 다시 넣지 않는다.
+    // 알림은 결정(휴가 승인 등)이 커밋된 뒤에 따로 보낸다(리스너가 AFTER_COMMIT). 그때는 원래 트랜잭션이 이미 끝나
+    // 합류하면 저장되지 않으므로 새 트랜잭션을 연다. 알림이 실패해도 결정은 되돌려지지 않는다
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void sendBotMessage(Long userId, String content) {
         BotAccount bot = botAccount();
         if (bot == null || bot.id().equals(userId)) return;
@@ -301,7 +303,8 @@ public class MessengerService {
         return sb.length() == 0 ? null : sb.toString();
     }
 
-    // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 함께 갱신한다.
+    // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 내려준 마지막 메시지까지 옮긴다
+    // (요청이 준 afterId 로는 옮기지 않는다: 아주 큰 번호를 보내 안 읽은 메시지를 상대 화면에 "읽음"으로 보이게 할 수 있었다).
     // 쿼리: 참여 확인(1) + 메시지(1) + 읽은 위치가 바뀌었을 때만 UPDATE(1).
     // STAR Bot 방에서 읽은 위치가 앞으로 움직였을 때만 알림 카드의 휴가 알림 읽음 UPDATE(1) 가 붙는다 (폴링에 새 메시지가 없으면 붙지 않는다).
     // 함께 돌려주는 ETag 는 창 안 메시지의 (id, updatedAt) 요약이라 새 메시지·수정·삭제·공지 갱신 어느 것이든 값이 바뀐다.
@@ -317,9 +320,6 @@ public class MessengerService {
         }
         if (!messages.isEmpty()) {
             membership.markReadUpTo(messages.get(messages.size() - 1).getId());
-        } else if (afterId != null) {
-            // 새 메시지가 없어도 "여기까지 봤다"는 위치는 유지된다
-            membership.markReadUpTo(afterId);
         }
         // 읽음 표시: 참여자들의 읽은 위치를 한 문장으로 읽는다. 내 읽은 위치는 방금 옮겼으므로 그 값으로 바꿔 넣는다
         // (아직 flush 전이라 조회 결과에는 옛 값이 실려 있을 수 있다). ETag 에도 넣어, 상대가 읽으면 창이 다시 내려간다
@@ -413,23 +413,31 @@ public class MessengerService {
         }
         // 참여 기록에 사용자가 함께 실려 오므로 보낸 사람을 다시 읽지 않는다
         ChatMessage message = new ChatMessage(membership.getRoom(), membership.getUser(), content.strip());
-        if (replyToId != null) {
-            ChatMessage original = messageRepository.findById(replyToId)
-                    .filter(m -> m.getRoom().getId().equals(roomId))
-                    .orElseThrow(() -> new IllegalArgumentException("답장할 메시지를 찾을 수 없습니다."));
-            if (original.isDeleted()) {
-                throw new IllegalArgumentException("삭제된 메시지에는 답장할 수 없습니다.");
-            }
-            message.replyTo(original);
-        }
+        if (replyToId != null) message.replyTo(replyTarget(roomId, replyToId));
         message = messageRepository.save(message);
         membership.markReadUpTo(message.getId());
         publishRoomChanged(membership.getRoom());
         return ChatMessageResponse.from(message, userId);
     }
 
-    // 파일이 붙은 메시지. 글(content)은 없어도 된다. 게시글·문의 첨부와 같은 정책(20MB, 허용 확장자)·저장소를 쓴다.
+    // 답장할 원본: 같은 방의 살아 있는 메시지
+    private ChatMessage replyTarget(Long roomId, Long replyToId) {
+        ChatMessage original = messageRepository.findById(replyToId)
+                .filter(m -> m.getRoom().getId().equals(roomId))
+                .orElseThrow(() -> new IllegalArgumentException("답장할 메시지를 찾을 수 없습니다."));
+        if (original.isDeleted()) {
+            throw new IllegalArgumentException("삭제된 메시지에는 답장할 수 없습니다.");
+        }
+        return original;
+    }
+
     public ChatMessageResponse sendAttachment(Long roomId, Long userId, boolean announcer, MultipartFile file, String content) {
+        return sendAttachment(roomId, userId, announcer, file, content, null);
+    }
+
+    // 파일이 붙은 메시지. 글(content)은 없어도 된다. 게시글·문의 첨부와 같은 정책(20MB, 허용 확장자)·저장소를 쓴다.
+    // replyToId 가 있으면 글과 같이 그 메시지에 대한 답장이 된다. 형식(Content-Type)은 브라우저가 보낸 값이 아니라 확장자로 정한다
+    public ChatMessageResponse sendAttachment(Long roomId, Long userId, boolean announcer, MultipartFile file, String content, Long replyToId) {
         ChatRoomMember membership = requireMembership(roomId, userId);
         if (membership.getRoom().getType() == ChatRoomType.COMPANY && !announcer) {
             throw new AccessDeniedException(COMPANY_ROOM_WRITE_MESSAGE);
@@ -444,11 +452,15 @@ public class MessengerService {
             throw new IllegalArgumentException("메시지는 " + ChatMessage.MAX_LENGTH + "자 이내여야 합니다.");
         }
         AttachmentPolicy.validate(file);
+        // 답장 대상은 파일을 저장하기 전에 확인한다 (잘못된 답장이면 저장소에 파일이 남지 않게)
+        ChatMessage original = replyToId == null ? null : replyTarget(roomId, replyToId);
         String filename = StringUtils.cleanPath(file.getOriginalFilename() == null ? "file" : file.getOriginalFilename());
         String storedUrl = fileStorageService.store(file);
-        ChatMessage message = messageRepository.save(ChatMessage.withAttachment(
+        ChatMessage attachment = ChatMessage.withAttachment(
                 membership.getRoom(), membership.getUser(), content, filename, storedUrl, file.getSize(),
-                file.getContentType() == null ? "application/octet-stream" : file.getContentType()));
+                AttachmentPolicy.contentTypeOf(filename));
+        if (original != null) attachment.replyTo(original);
+        ChatMessage message = messageRepository.save(attachment);
         membership.markReadUpTo(message.getId());
         publishRoomChanged(membership.getRoom());
         return ChatMessageResponse.from(message, userId);
@@ -466,7 +478,7 @@ public class MessengerService {
         return new ChatAttachmentDownload(
                 fileStorageService.load(message.getAttachmentStoredUrl()),
                 message.getAttachmentFilename(),
-                message.getAttachmentContentType());
+                AttachmentPolicy.contentTypeOf(message.getAttachmentFilename()));
     }
 
     // 알림 카드에서 휴가 알림을 다 읽으면 STAR Bot 방도 끝까지 읽은 것으로 맞춘다 (UPDATE 한 번, 이미 다 읽었으면 0행).

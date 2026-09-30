@@ -10,10 +10,10 @@ import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.post.repository.PostRepository;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import com.company.cms.domain.user.service.UserDepartmentLookup;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,23 +41,35 @@ public class DepartmentService {
             .thenComparing(m -> !m.admin())
             .thenComparing(DepartmentMember::fullName);
 
+    public static final String STAFF_ONLY_MESSAGE = "직원 계정에만 부서를 배정할 수 있습니다.";
+
     private final DepartmentRepository departmentRepository;
     private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
     private final PostRepository postRepository;
+    private final UserDepartmentLookup departmentLookup;
 
     public List<DepartmentResponse> list() {
         return departmentRepository.findAllByOrderByNameAsc().stream().map(DepartmentResponse::from).toList();
     }
 
-    // 조직도: 모든 부서(비어 있어도)와 구성원, 그리고 부서가 없는 직원. 쿼리: 부서(1) + 직원 역할 행(1)
-    public OrganizationResponse organization() {
+    // 조직도: 모든 부서(비어 있어도)와 구성원. 쿼리: 부서(1) + 직원 역할 행(1).
+    // 직원용(forAdmin=false)은 사용 중인 계정만 싣고 미배정 목록은 비운다 (화면이 그리지 않는 사람의 연락처를 보내지 않는다).
+    // 부서 관리용(forAdmin=true)은 잠긴·비활성 계정과 미배정 직원까지 싣는다
+    public OrganizationResponse adminOrganization(boolean isAdmin) {
+        assertAdmin(isAdmin);
+        return organization(true);
+    }
+
+    public OrganizationResponse organization(boolean forAdmin) {
         List<Department> departments = departmentRepository.findAllByOrderByNameAsc();
         Map<String, List<DepartmentMember>> byName = new LinkedHashMap<>();
         for (Department d : departments) {
             byName.put(d.getName(), new ArrayList<>());
         }
         List<DepartmentMember> unassigned = new ArrayList<>();
-        for (List<DepartmentMemberRow> person : groupByUser(userRepository.findStaffMemberRows(STAFF_ROLES))) {
+        List<DepartmentMemberRow> rows = forAdmin ? userRepository.findAllStaffMemberRows(STAFF_ROLES) : userRepository.findStaffMemberRows(STAFF_ROLES);
+        for (List<DepartmentMemberRow> person : groupByUser(rows)) {
             DepartmentMember member = DepartmentMember.fromRows(person, ONLINE_WINDOW);
             String department = person.get(0).department();
             List<DepartmentMember> bucket = department == null ? null : byName.get(department);
@@ -71,7 +83,7 @@ public class DepartmentService {
             groups.add(new DepartmentGroup(d.getId(), d.getName(), members));
         }
         unassigned.sort(MEMBER_ORDER);
-        return new OrganizationResponse(groups, unassigned);
+        return new OrganizationResponse(groups, forAdmin ? unassigned : List.of());
     }
 
     // 내 부서와 구성원. 부서가 없으면 null. 쿼리: 내 부서(1) + 그 부서 직원 역할 행(1) — 조직도 전체를 만들지 않는다
@@ -110,15 +122,15 @@ public class DepartmentService {
     }
 
     // 이름 변경: 그 부서 사람들의 부서 문자열도 함께 바꾼다 (휴가 승인의 부서 비교가 계속 맞도록)
-    // 부서 이름이 바뀌면 그 부서 사용자 전원의 부서 값이 바뀌므로 부서 캐시를 통째로 지운다
+    // 부서 이름이 바뀌면 그 부서 사용자 전원의 부서 값이 바뀌므로 커밋 뒤 부서 캐시를 통째로 지운다
     @Transactional
-    @CacheEvict(cacheNames = UserDepartmentLookup.CACHE, allEntries = true)
     public DepartmentResponse rename(Long id, String name, boolean isAdmin) {
         assertAdmin(isAdmin);
         Department department = find(id);
         String cleaned = name.strip();
         if (cleaned.equals(department.getName())) return DepartmentResponse.from(department);
-        if (departmentRepository.existsByName(cleaned)) {
+        // DB 는 대소문자를 가리지 않고 비교한다. 대소문자만 바꾸는 것("Sales" → "sales")은 자기 자신과의 충돌이 아니다
+        if (!cleaned.equalsIgnoreCase(department.getName()) && departmentRepository.existsByName(cleaned)) {
             throw new IllegalArgumentException("이미 있는 부서 이름입니다: " + cleaned);
         }
         String old = department.getName();
@@ -126,6 +138,7 @@ public class DepartmentService {
         departmentRepository.flush();
         userRepository.renameDepartment(old, cleaned);
         postRepository.renameTeam(old, cleaned);
+        departmentLookup.evictAllAfterCommit();
         return DepartmentResponse.from(department);
     }
 
@@ -134,20 +147,24 @@ public class DepartmentService {
     public void delete(Long id, boolean isAdmin) {
         assertAdmin(isAdmin);
         Department department = find(id);
-        long members = userRepository.countByDepartment(department.getName());
+        long members = userRepository.countStaffByDepartment(department.getName(), STAFF_ROLES);
         if (members > 0) {
             throw new IllegalArgumentException("부서에 " + members + "명이 있어 지울 수 없습니다. 먼저 다른 부서로 옮겨주세요.");
         }
         departmentRepository.delete(department);
     }
 
-    // 사용자 부서 배정. departmentId 가 null 이면 미배정
+    // 사용자 부서 배정. departmentId 가 null 이면 미배정. 부서는 직원(직원·팀장·관리자 역할)에게만 준다 —
+    // 고객 계정에 부서가 붙으면 조직도에는 안 보이면서 부서 인원으로 잡혀 삭제가 막혔다
     @Transactional
-    @CacheEvict(cacheNames = UserDepartmentLookup.CACHE, key = "#userId")
     public void assign(Long userId, Long departmentId, boolean isAdmin) {
         assertAdmin(isAdmin);
         User user = userRepository.findById(userId).orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        if (departmentId != null && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, STAFF_ROLES)) {
+            throw new IllegalArgumentException(STAFF_ONLY_MESSAGE);
+        }
         user.changeDepartment(departmentId == null ? null : find(departmentId).getName());
+        departmentLookup.evictAfterCommit(userId);
     }
 
     private Department find(Long id) {

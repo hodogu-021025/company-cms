@@ -12,6 +12,7 @@ import com.company.cms.domain.attendance.repository.AttendanceRecordRepository;
 import com.company.cms.domain.department.entity.Department;
 import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.leave.entity.LeaveRequest;
+import com.company.cms.domain.leave.entity.LeaveType;
 import com.company.cms.domain.leave.repository.LeaveRequestRepository;
 import com.company.cms.domain.user.repository.UserRepository;
 import com.company.cms.domain.user.service.UserDepartmentLookup;
@@ -92,25 +93,26 @@ public class TeamAttendanceService {
                 ? recordsByUser.values().stream().flatMap(List::stream).filter(r -> r.workDate().equals(today)).toList()
                 : recordRepository.findRowsBetween(ids, today, today))
                 .forEach(r -> todayRecords.put(r.userId(), r));
-        Set<Long> onLeaveToday = (todayInMonth ? monthLeaves : leaveRepository.findApprovedBetweenForUsers(ids, today, today)).stream()
+        // 오늘 휴가 중인 사람과 그 종류 (같은 날 휴가가 둘이면 먼저 읽은 것)
+        Map<Long, LeaveType> leaveToday = (todayInMonth ? monthLeaves : leaveRepository.findApprovedBetweenForUsers(ids, today, today)).stream()
                 .filter(l -> !l.getStartDate().isAfter(today) && !l.getEndDate().isBefore(today))
-                .map(l -> l.getUser().getId())
-                .collect(Collectors.toSet());
+                .collect(Collectors.toMap(l -> l.getUser().getId(), LeaveRequest::getType, (first, second) -> first));
 
         Map<Long, List<LeaveRequest>> leavesByUser = monthLeaves.stream().collect(Collectors.groupingBy(l -> l.getUser().getId()));
         List<TeamAttendanceResponse.Member> members = new ArrayList<>();
         for (TeamMemberRow person : people) {
             List<TeamRecordRow> records = recordsByUser.getOrDefault(person.id(), List.of());
-            // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날 (개인 근태와 같은 계산)
+            // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날 (개인 근태와 같은 계산 — 반차는 빼지 않는다)
             Set<LocalDate> excused = new HashSet<>();
             records.forEach(r -> excused.add(r.workDate()));
             for (LeaveRequest leave : leavesByUser.getOrDefault(person.id(), List.of())) {
+                if (leave.getType().isHalfDay()) continue;
                 for (LocalDate d = leave.getStartDate(); !d.isAfter(leave.getEndDate()); d = d.plusDays(1)) excused.add(d);
             }
             int absent = AttendanceRules.countAbsentDays(month, person.createdAt().toLocalDate(), today, excused);
             AttendanceSummary summary = AttendanceSummary.of(records).withAbsentDays(absent);
             members.add(new TeamAttendanceResponse.Member(person.id(), person.fullName(), person.department(),
-                    todayOf(todayRecords.get(person.id()), onLeaveToday.contains(person.id()), today), summary));
+                    todayOf(todayRecords.get(person.id()), leaveToday.get(person.id()), today), summary));
         }
         return new TeamAttendanceResponse(month.toString(), today, me.isAdmin(), departments, members);
     }
@@ -132,12 +134,12 @@ public class TeamAttendanceService {
         return people.stream().map(TeamMemberRow::department).filter(d -> d != null && !d.isBlank()).distinct().sorted().toList();
     }
 
-    private static TeamAttendanceResponse.Today todayOf(AttendanceDay record, boolean onLeave, LocalDate today) {
+    private static TeamAttendanceResponse.Today todayOf(AttendanceDay record, LeaveType leaveType, LocalDate today) {
         if (record == null) {
-            String state = onLeave ? "LEAVE" : AttendanceRules.isWorkday(today) ? "BEFORE" : "OFF";
-            return new TeamAttendanceResponse.Today(state, null, null, null);
+            String state = leaveType != null ? "LEAVE" : AttendanceRules.isWorkday(today) ? "BEFORE" : "OFF";
+            return new TeamAttendanceResponse.Today(state, null, null, null, leaveType);
         }
         String state = record.isOvertimeRunning() ? "OVERTIME" : record.isClockedOut() ? "DONE" : "WORKING";
-        return new TeamAttendanceResponse.Today(state, record.getClockIn(), record.getClockOut(), record.getStatus());
+        return new TeamAttendanceResponse.Today(state, record.getClockIn(), record.getClockOut(), record.getStatus(), leaveType);
     }
 }

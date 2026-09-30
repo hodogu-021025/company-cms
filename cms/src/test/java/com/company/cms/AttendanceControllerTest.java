@@ -70,6 +70,8 @@ class AttendanceControllerTest {
     private Clock clock;
     @Autowired
     private AttendanceService attendanceService;
+    @Autowired
+    private com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRepository;
 
     private User member;
     private User employee;
@@ -315,6 +317,22 @@ class AttendanceControllerTest {
     }
 
     @Test
+    void 오전_반차가_승인된_날은_13시_10분까지_출근해도_지각이_아니다() {
+        Long userId = employee.getId();
+        var halfDay = new com.company.cms.domain.leave.entity.LeaveRequest(employee, com.company.cms.domain.leave.entity.LeaveType.HALF_AM,
+                WEDNESDAY, WEDNESDAY, new java.math.BigDecimal("0.5"), "병원", com.company.cms.domain.leave.entity.LeaveStep.ADMIN);
+        halfDay.approveByAdmin(employee, null, WEDNESDAY.minusDays(1).atTime(10, 0));
+        leaveRepository.save(halfDay);
+
+        // 반차가 없는 평일(월요일)에는 13:05 출근이 지각이다
+        LocalDate monday = WEDNESDAY.minusDays(2);
+        assertEquals(AttendanceStatus.LATE, attendanceService.clockIn(userId, monday.atTime(13, 5)).status());
+
+        AttendanceRecordResponse clocked = attendanceService.clockIn(userId, WEDNESDAY.atTime(13, 5));
+        assertEquals(AttendanceStatus.NORMAL, clocked.status());
+    }
+
+    @Test
     void 근무일_18시_뒤에는_출근할_수_없고_출근_없이_초과_근무만_기록한다() {
         Long userId = employee.getId();
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
@@ -411,6 +429,7 @@ class AttendanceControllerTest {
     private void deleteUser(User user) {
         userRepository.findByUsername(user.getUsername()).ifPresent(found -> {
             recordRepository.deleteAll(recordRepository.findAllByUserId(found.getId()));
+            leaveRepository.deleteAll(leaveRepository.findAllByUserId(found.getId()));
             userRoleRepository.deleteAll(userRoleRepository.findAll().stream()
                     .filter(ur -> ur.getUser().getId().equals(found.getId()))
                     .toList());

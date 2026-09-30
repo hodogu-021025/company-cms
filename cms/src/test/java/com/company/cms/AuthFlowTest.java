@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -65,6 +67,12 @@ class AuthFlowTest {
 
     @Autowired
     private LoggingVerificationMailer verificationMailer;
+    @org.springframework.beans.factory.annotation.Value("${jwt.secret}")
+    private String jwtSecret;
+    @Autowired
+    private com.company.cms.domain.user.service.UserSecurityStateService userSecurityStateService;
+    @Autowired
+    private com.company.cms.domain.stream.service.IntranetStreamRegistry streamRegistry;
 
     private Long userId;
 
@@ -264,44 +272,194 @@ class AuthFlowTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // 비밀번호를 5회 틀리면 잠긴다. 4회까지는 남은 횟수를 알려주고, 5회째에는 잠겼다고 알리며,
-    // 이미 발급된 토큰도 다음 요청부터 거부된다. 관리자 "잠금 해제"(unlock) 뒤에는 다시 로그인된다.
+    // 비밀번호를 5번 틀리면 "이 계정을 이 IP 에서"만 잠시 막는다 (LoginThrottle). 계정 자체는 잠기지 않아
+    // 다른 IP 에서는 로그인되고 이미 받은 토큰도 그대로 쓴다 — 비밀번호를 모르는 남이 내 계정을 잠가 둘 수 없다.
+    // 없는 아이디도 같은 문구·같은 횟수로 답해, 계정이 있는지 알아낼 수 없다
     @Test
-    void 비밀번호를_5회_틀리면_계정이_잠기고_잠금_해제_후_다시_로그인된다() throws Exception {
+    void 비밀번호를_5회_틀리면_그_IP에서만_잠시_막히고_계정은_잠기지_않는다() throws Exception {
         String accessToken = login();
-        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
-                .andExpect(status().isOk());
+        String attackerIp = "10.77.0.1";
 
         for (int i = 1; i <= 4; i++) {
-            mockMvc.perform(post("/api/auth/login")
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
+            loginFrom(attackerIp, USERNAME, "wrong-password")
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 일치하지 않습니다. (%d/5회 실패)".formatted(i)));
         }
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, "wrong-password"))))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("비밀번호를 5회 잘못 입력하여 계정이 잠겼습니다. 관리자에게 문의하세요."));
+        loginFrom(attackerIp, USERNAME, "wrong-password")
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("로그인 시도가 너무 많습니다. 15분 뒤에")));
+        // 그 IP 에서는 맞는 비밀번호로도 잠시 막힌다
+        loginFrom(attackerIp, USERNAME, RAW_PASSWORD).andExpect(status().isTooManyRequests());
 
-        // 잠긴 뒤: 올바른 비밀번호로도 로그인 불가, 기존 토큰도 거부
-        mockMvc.perform(post("/api/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
+        // 계정은 사용 중 그대로: 다른 IP 에서는 로그인되고, 이미 받은 토큰도 통한다
+        assertEquals(com.company.cms.domain.user.entity.UserStatus.ACTIVE, userRepository.findByUsername(USERNAME).orElseThrow().getStatus());
+        loginFrom("10.77.0.2", USERNAME, RAW_PASSWORD).andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk());
+
+        // 없는 아이디도 같은 안내
+        loginFrom("10.77.0.3", "no_such_user_xyz", "whatever")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 일치하지 않습니다. (1/5회 실패)"));
+    }
+
+    // 관리자가 잠근 계정은 비밀번호를 맞혔을 때만 잠겼다고 알린다 (틀린 비밀번호로는 잠김 여부를 알 수 없게)
+    @Test
+    void 관리자가_잠근_계정은_맞는_비밀번호일_때만_잠김을_알린다() throws Exception {
+        User user = userRepository.findByUsername(USERNAME).orElseThrow();
+        user.lock();
+        userRepository.save(user);
+        loginFrom("10.77.1.1", USERNAME, "wrong-password")
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("아이디 또는 비밀번호가 일치하지 않습니다. (1/5회 실패)"));
+        loginFrom("10.77.1.1", USERNAME, RAW_PASSWORD)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("계정이 잠겨 있습니다. 관리자에게 문의하세요."));
+    }
+
+    // 로그인 토큰과 로그인 유지 토큰은 같은 키로 서명되므로 종류(typ)로 가른다. 로그인 토큰을 유지 쿠키에 넣으면
+    // 예전에는 그 sub(아이디)를 사용자 번호로 읽어, 숫자 아이디로 가입한 사람이 그 번호의 다른 사람 토큰을 받을 수 있었다
+    @Test
+    void 로그인_토큰은_로그인_유지_쿠키로_못_쓰고_로그인_유지_토큰은_Bearer로_못_쓴다() throws Exception {
+        MvcResult result = loginFrom("10.77.2.1", USERNAME, RAW_PASSWORD).andExpect(status().isOk()).andReturn();
+        String accessToken = objectMapper.readTree(result.getResponse().getContentAsString()).get("accessToken").asText();
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        String refreshToken = setCookie.substring("refreshToken=".length(), setCookie.indexOf(';'));
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", accessToken)))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + refreshToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", refreshToken)))
+                .andExpect(status().isOk());
+    }
+
+    // 배포 전에 발급된(종류 표시 없는) 토큰도 최대 7일 동안 계속 쓰게 한다 — 배포로 모두가 로그아웃되지 않게
+    @Test
+    void 종류_표시가_없는_옛_토큰도_각자_자리에서는_계속_통한다() throws Exception {
+        javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.util.Date now = new java.util.Date();
+        java.util.Date later = new java.util.Date(now.getTime() + 3_600_000);
+        String legacyRefresh = io.jsonwebtoken.Jwts.builder().subject(String.valueOf(userId)).issuedAt(now).expiration(later).signWith(key).compact();
+        String legacyAccess = io.jsonwebtoken.Jwts.builder().subject(USERNAME).claim("userId", userId)
+                .claim("roles", java.util.List.of("ROLE_EMPLOYEE")).issuedAt(now).expiration(later).signWith(key).compact();
+
+        mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", legacyRefresh)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + legacyAccess))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", legacyAccess)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // 자동 로그인을 끄면 로그인 유지 쿠키를 세션 쿠키(Max-Age 없음)로 주고, 이어 갈 때도 그대로 세션 쿠키다
+    @Test
+    void 자동_로그인을_끄면_로그인_유지_쿠키가_브라우저를_닫으면_사라진다() throws Exception {
+        MvcResult session = mockMvc.perform(post("/api/auth/login")
+                        .with(request -> {
+                            request.setRemoteAddr("10.77.3.1");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD, false))))
+                .andExpect(status().isOk()).andReturn();
+        String sessionCookie = session.getResponse().getHeader("Set-Cookie");
+        assertFalse(sessionCookie.contains("Max-Age"), sessionCookie);
+        String refreshToken = sessionCookie.substring("refreshToken=".length(), sessionCookie.indexOf(';'));
+        String renewed = mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", refreshToken)))
+                .andExpect(status().isOk()).andReturn().getResponse().getHeader("Set-Cookie");
+        assertFalse(renewed.contains("Max-Age"), renewed);
+
+        MvcResult remembered = mockMvc.perform(post("/api/auth/login")
+                        .with(request -> {
+                            request.setRemoteAddr("10.77.3.1");
+                            return request;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD, true))))
+                .andExpect(status().isOk()).andReturn();
+        assertTrue(remembered.getResponse().getHeader("Set-Cookie").contains("Max-Age=604800"));
+    }
+
+    @Test
+    void 비활성_계정은_기존_토큰도_거부되고_로그인도_안_된다() throws Exception {
+        String accessToken = login();
+        sql("UPDATE users SET status = 'INACTIVE' WHERE user_id = ?", userId);
+        userSecurityStateService.evict(userId);
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isUnauthorized());
+        loginFrom("10.77.4.1", USERNAME, RAW_PASSWORD).andExpect(status().isUnauthorized());
+    }
 
-        // 잠금 해제(관리자 화면이 부르는 User.unlock 과 같은 동작) 뒤에는 실패 횟수가 0 으로 돌아가고 로그인된다
-        User locked = userRepository.findByUsername(USERNAME).orElseThrow();
-        locked.unlock();
-        userRepository.save(locked);
-        mockMvc.perform(post("/api/auth/login")
+    // 로그인 유지 토큰은 서버에 기록된다(refresh_tokens). 갱신하면 쓴 토큰은 "사용됨"이 되고 새 토큰을 받는다.
+    // 쓴 토큰이 한참 뒤에 다시 오면 탈취로 보고 그 계열 전체를 폐기한다 (새로 받은 토큰도 함께 막힌다)
+    @Test
+    void 이미_쓴_로그인_유지_토큰이_다시_오면_계열_전체를_폐기한다() throws Exception {
+        String first = refreshCookieOf(loginFrom("10.77.5.1", USERNAME, RAW_PASSWORD).andExpect(status().isOk()).andReturn());
+        String second = refreshCookieOf(refreshWith(first).andExpect(status().isOk()).andReturn());
+
+        // 여러 탭이 거의 동시에 갱신하는 것은 봐준다 (쓴 지 30초 안)
+        refreshWith(first).andExpect(status().isOk());
+
+        // 한참 뒤(1분 전에 쓴 것으로 옮긴다)에 다시 오면 재사용
+        sql("UPDATE refresh_tokens SET used_at = ? WHERE user_id = ? AND used_at IS NOT NULL",
+                Timestamp.valueOf(LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusMinutes(1)), userId);
+        refreshWith(first)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("보안을 위해 로그인이 해제되었습니다. 다시 로그인해 주세요."));
+        refreshWith(second).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 로그아웃하면_그_로그인_유지_토큰은_서버에서도_폐기된다() throws Exception {
+        String token = refreshCookieOf(loginFrom("10.77.6.1", USERNAME, RAW_PASSWORD).andExpect(status().isOk()).andReturn());
+        mockMvc.perform(post("/api/auth/logout").cookie(new jakarta.servlet.http.Cookie("refreshToken", token)))
+                .andExpect(status().isNoContent());
+        refreshWith(token).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 비밀번호를_바꾸면_모든_기기의_로그인_유지_토큰을_폐기한다() throws Exception {
+        MvcResult laptop = loginFrom("10.77.7.1", USERNAME, RAW_PASSWORD).andExpect(status().isOk()).andReturn();
+        // 다른 기기의 인트라넷 실시간 연결
+        streamRegistry.connect(userId);
+        assertEquals(1, streamRegistry.connectionCount(userId));
+        loginFrom("10.77.7.2", USERNAME, RAW_PASSWORD).andExpect(status().isOk());
+        String accessToken = objectMapper.readTree(laptop.getResponse().getContentAsString()).get("accessToken").asText();
+
+        mockMvc.perform(put("/api/users/me/password")
+                        .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new LoginRequest(USERNAME, RAW_PASSWORD))))
-                .andExpect(status().isOk());
+                        .content("""
+                                {"currentPassword": "%s", "newPassword": "newpass1234!"}
+                                """.formatted(RAW_PASSWORD)))
+                .andExpect(status().isNoContent());
+        Integer active = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL", Integer.class, userId);
+        assertEquals(0, active);
+        // 실시간 연결도 닫혀 이전 기기가 "온라인"으로 남지 않는다
+        assertEquals(0, streamRegistry.connectionCount(userId));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions refreshWith(String refreshToken) throws Exception {
+        return mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", refreshToken)));
+    }
+
+    private static String refreshCookieOf(MvcResult result) {
+        String setCookie = result.getResponse().getHeader("Set-Cookie");
+        return setCookie.substring("refreshToken=".length(), setCookie.indexOf(';'));
+    }
+
+    @Test
+    void 숫자로만_된_아이디로는_가입할_수_없다() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username": "1020", "password": "test1234!", "fullName": "숫자", "phoneNumber": "01012345678",
+                                 "email": "digits_only@example.com", "emailVerificationToken": "whatever"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("영문으로 시작")));
     }
 
     @Test
@@ -322,13 +480,21 @@ class AuthFlowTest {
         String accessToken = login();
         String newEmail = "auth_test_user_new@example.com";
 
-        // 이메일을 다른 주소로 바꾸려면 가입 때와 같은 이메일 인증이 필요하다
+        // 이메일을 다른 주소로 바꾸려면 현재 비밀번호와, 가입 때와 같은 이메일 인증이 필요하다
         mockMvc.perform(put("/api/users/me")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678"}
                                 """.formatted(newEmail)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이메일을 바꾸려면 현재 비밀번호를 정확히 입력해주세요."));
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678", "currentPassword": "%s"}
+                                """.formatted(newEmail, RAW_PASSWORD)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
 
@@ -346,9 +512,11 @@ class AuthFlowTest {
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678", "emailVerificationToken": "%s"}
-                                """.formatted(newEmail, token)))
+                                {"fullName": "바뀐 이름", "email": "%s", "phoneNumber": "010-1234-5678", "emailVerificationToken": "%s", "currentPassword": "%s"}
+                                """.formatted(newEmail, token, RAW_PASSWORD)))
                 .andExpect(status().isNoContent());
+        // 옛 주소로 변경 알림이 간다
+        assertEquals(newEmail, verificationMailer.emailChangeNoticeFor("auth_test_user@example.com"));
 
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk())
@@ -391,6 +559,16 @@ class AuthFlowTest {
                                 {"fullName": "", "email": "not-an-email", "phoneNumber": ""}
                                 """))
                 .andExpect(status().isBadRequest());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions loginFrom(String ip, String username, String password) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                .with(request -> {
+                    request.setRemoteAddr(ip);
+                    return request;
+                })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new LoginRequest(username, password))));
     }
 
     private String login() throws Exception {

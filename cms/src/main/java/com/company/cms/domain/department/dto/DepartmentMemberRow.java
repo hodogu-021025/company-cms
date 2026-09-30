@@ -6,11 +6,11 @@ import java.time.LocalDateTime;
 // 역할이 여럿인 사람은 행이 여럿이므로 DepartmentMember.fromRows 가 사용자 단위로 합친다
 public record DepartmentMemberRow(
         Long id,
-        String username,
         String fullName,
         String email,
         String phoneNumber,
         String department,
+        com.company.cms.domain.user.entity.UserStatus status,
         LocalDateTime lastSeenAt,
         LocalDateTime lastLoginAt,
         String roleName

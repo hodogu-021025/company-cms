@@ -117,6 +117,20 @@ class UserAdminControllerTest {
                 .andExpect(status().isNoContent());
     }
 
+    // 필터는 토큰에 적힌 권한이 아니라 지금 권한을 쓴다. 권한을 빼면 토큰 만료(30분)를 기다리지 않고 다음 요청부터 막힌다
+    @Test
+    void 권한을_빼면_이미_받은_토큰으로도_바로_막힌다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        mockMvc.perform(get("/api/intranet/departments").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_EMPLOYEE")
+                        .header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(status().is2xxSuccessful());
+        mockMvc.perform(get("/api/intranet/departments").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void 관리자는_계정을_잠글_수_있고_자기_자신은_잠글_수_없다() throws Exception {
         String adminToken = login(admin.getUsername());
@@ -183,7 +197,7 @@ class UserAdminControllerTest {
 
     @Test
     void 관리자는_잠긴_계정을_잠금해제할_수_있다() throws Exception {
-        // 잠긴 상태는 엔티티의 lock() 으로 바로 만든다 (5회 실패 자동 잠금 경로는 AuthFlowTest 가 검증).
+        // 잠긴 상태는 엔티티의 lock() 으로 바로 만든다 (로그인 실패로는 계정을 잠그지 않는다 — LoginThrottle).
         User locked = userRepository.findById(employee.getId()).orElseThrow();
         locked.lock();
         userRepository.save(locked);

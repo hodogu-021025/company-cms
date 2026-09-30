@@ -10,6 +10,6 @@ public record AttachmentResponse(Long id, String originalFilename, String downlo
                 attachment.getOriginalFilename(),
                 "/api/attachments/" + attachment.getId() + "/download",
                 attachment.getFileSize(),
-                attachment.getContentType());
+                com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(attachment.getOriginalFilename()));
     }
 }

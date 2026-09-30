@@ -48,6 +48,12 @@ public class GlobalExceptionHandler {
         return respond(HttpStatus.TOO_MANY_REQUESTS, e.getMessage(), "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
     }
 
+    // 고유 제약 등 DB 무결성 위반(대개 같은 요청이 동시에 두 번 들어온 경우). 500 대신 다시 시도하라고 안내한다
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "이미 처리된 요청과 겹쳐 저장하지 못했습니다. 새로고침한 뒤 다시 시도해주세요."));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleBadRequest(IllegalArgumentException e) {
         return respond(HttpStatus.BAD_REQUEST, e.getMessage(), "잘못된 요청입니다.");

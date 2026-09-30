@@ -44,6 +44,10 @@ public class EmailVerificationService {
     private final UserRepository userRepository;
     private final VerificationMailer mailer;
     private final SendRateLimiter ipLimiter;
+    // 이메일(과 용도)마다 하루에 보낼 수 있는 인증 메일 수. 코드당 5번, 60초마다 재발송을 몇 주씩 되풀이하며
+    // 재설정 코드를 맞히는 것을 막는다 (하루 10통이면 한 달에 맞힐 확률이 0.2% 아래)
+    private final SendRateLimiter dailyPerEmail = new SendRateLimiter(MAX_SENDS_PER_EMAIL_PER_DAY, Duration.ofDays(1));
+    static final int MAX_SENDS_PER_EMAIL_PER_DAY = 10;
 
     public EmailVerificationService(EmailVerificationRepository repository, UserRepository userRepository, VerificationMailer mailer,
                                     @Value("${app.mail.verification.max-sends-per-ip-per-hour:10}") int maxSendsPerIpPerHour) {
@@ -66,10 +70,8 @@ public class EmailVerificationService {
             throw new TooManyRequestsException("인증 메일 요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (purpose == VerificationPurpose.SIGNUP && userRepository.existsByEmail(email)) {
-            mailer.sendAlreadyRegistered(email);
-            return;
-        }
+        // 재발송 간격과 하루 상한은 가입 여부를 가리기 전에 본다 — 가입된 이메일만 두 번째 요청이 통과하면
+        // 응답(200/429)으로 가입 여부가 드러났다. 그래서 가입된 이메일도 기록을 남겨 같은 간격을 적용한다
         Optional<EmailVerification> existing = repository.findByEmailAndPurpose(email, purpose);
         if (existing.isPresent()) {
             long sinceLast = Duration.between(existing.get().getLastSentAt(), now).getSeconds();
@@ -77,12 +79,21 @@ public class EmailVerificationService {
                 throw new TooManyRequestsException("인증코드는 " + (RESEND_INTERVAL.getSeconds() - sinceLast) + "초 뒤에 다시 받을 수 있습니다.");
             }
         }
+        if (!dailyPerEmail.tryAcquire(purpose + "|" + email)) {
+            throw new TooManyRequestsException("이 이메일로 오늘 보낼 수 있는 인증 메일을 모두 보냈습니다. 내일 다시 시도해주세요.");
+        }
         String code = newCode();
         String codeHash = hash(email, code);
         if (existing.isPresent()) {
             existing.get().reissue(codeHash, now, CODE_TTL);
         } else {
             repository.save(new EmailVerification(email, purpose, codeHash, now, CODE_TTL));
+        }
+        // 이미 가입된 이메일: 화면에는 똑같이 "보냈습니다"라고 답하고, 코드는 보내지 않은 채(맞힐 수 없는 값만 남긴다)
+        // 메일함 주인에게만 이미 계정이 있다고 알린다
+        if (purpose == VerificationPurpose.SIGNUP && userRepository.existsByEmail(email)) {
+            mailer.sendAlreadyRegistered(email);
+            return;
         }
         if (purpose == VerificationPurpose.PASSWORD_RESET) {
             mailer.sendPasswordResetCode(email, code, CODE_TTL);
@@ -145,7 +156,7 @@ public class EmailVerificationService {
         if (removed > 0) log.info("만료된 이메일 인증 {}건 정리", removed);
     }
 
-    static String normalize(String email) {
+    public static String normalize(String email) {
         return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
     }
 

@@ -31,6 +31,7 @@ public class BatchJobs {
     private final AptitudeTestService aptitudeTestService;
     private final HolidayService holidayService;
     private final EmailVerificationService emailVerificationService;
+    private final com.company.cms.domain.user.service.RefreshTokenService refreshTokenService;
     private final NotificationService notificationService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
@@ -67,6 +68,12 @@ public class BatchJobs {
     @Scheduled(cron = "0 20 4 * * *", zone = "Asia/Seoul")
     public void purgeEmailVerifications() {
         emailVerificationService.purgeStale();
+    }
+
+    // 매일 04:25: 만료된 지 하루 지난 로그인 유지 토큰 기록 정리
+    @Scheduled(cron = "0 25 4 * * *", zone = "Asia/Seoul")
+    public void purgeRefreshTokens() {
+        refreshTokenService.purgeExpired();
     }
 
     // 매일 04:30: 읽은 지 오래된 알림 정리

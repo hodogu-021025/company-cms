@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { apiJson, setAccessToken } from "../api/client";
+import { apiJson, onSessionExpired, setAccessToken } from "../api/client";
 import type { CurrentUser } from "../api/types";
 import { AuthContext } from "./AuthContext";
 
-// "자동 로그인" 체크 여부를 기억해두는 localStorage 키. refreshToken 쿠키 자체는 체크 여부와
-// 무관하게 항상 7일짜리로 내려오므로(백엔드 변경 없이), 브라우저를 아예 새로 열었을 때
-// 그 쿠키로 자동 로그인을 시도할지 말지는 프론트에서 이 값으로 판단한다.
+// "자동 로그인" 체크 여부를 기억해두는 localStorage 키. 서버에도 함께 보내, 체크하지 않으면 refreshToken 쿠키를
+// 브라우저를 닫으면 사라지는 세션 쿠키로 받는다 (공용 PC 에서 다음 사람이 로그인을 이어받지 않게).
+// 브라우저를 새로 열었을 때 쿠키로 자동 로그인을 시도할지는 이 값으로 판단한다.
 const AUTO_LOGIN_KEY = "autoLogin";
 // 체크 안 한 상태로 로그인한 "이 탭"에서는 새로고침해도 로그인이 풀리면 안 되니,
 // 탭이 닫히면 사라지는 sessionStorage에 "이번 세션에서는 로그인 시도를 해도 된다"는 표시를 남긴다.
@@ -58,10 +58,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // 요청 도중 로그인 세션이 끝나면(재발급 실패) 화면의 로그인 상태도 푼다
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        setUser(null);
+        try {
+          localStorage.removeItem(AUTO_LOGIN_KEY);
+          sessionStorage.removeItem(SESSION_AUTHED_KEY);
+        } catch {
+          // 저장소를 쓸 수 없는 환경이면 넘어간다
+        }
+      }),
+    [],
+  );
+
   async function login(username: string, password: string, autoLogin = false) {
     const { accessToken, user: me } = await apiJson<SessionResponse>("/auth/login", {
       method: "POST",
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, rememberMe: autoLogin }),
     });
     setAccessToken(accessToken);
     setUser(me);

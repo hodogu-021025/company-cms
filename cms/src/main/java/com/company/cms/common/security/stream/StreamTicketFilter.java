@@ -69,7 +69,7 @@ public class StreamTicketFilter extends OncePerRequestFilter {
 
     private boolean isNotLocked(AuthenticatedUser user) {
         try {
-            return userSecurityStateService.getSecurityState(user.userId()).status() != UserStatus.LOCKED;
+            return userSecurityStateService.getSecurityState(user.userId()).status() == UserStatus.ACTIVE;
         } catch (EntityNotFoundException e) {
             return false;
         }

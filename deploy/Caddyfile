@@ -6,6 +6,16 @@
     # 응답 압축은 여기서 한다. 뒤의 nginx 도 gzip 을 켜 두었지만 프록시를 거치면 압축이 풀린 채 나가는 것을 운영에서 확인했다
     # (JS 390KB 가 그대로 전송됨). API JSON 도 함께 압축된다.
     encode zstd gzip
+    # 보안 헤더: 사이트(HTML) 응답에도 붙인다 (Spring 은 /api 응답에만 붙였다).
+    # CSP 는 스크립트 출처를 막지 않는 최소한만 둔다 (카카오 지도 등 외부 스크립트를 쓰므로 전체 CSP 는 따로 점검한 뒤)
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-Frame-Options "SAMEORIGIN"
+        Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+        -Server
+    }
     reverse_proxy frontend:80
 }
 

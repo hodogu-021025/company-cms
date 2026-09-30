@@ -109,6 +109,10 @@ function WorkStatus({ today }: { today: TodayAttendance }) {
     color = OVERTIME_COLOR;
     title = `${formatMinutes(overtimeMinutesSoFar(record, nowMs))} 초과 근무 중`;
     detail = `${formatClock(record.overtimeStart!)} 시작`;
+  } else if (working && today.workday && record.workDate === today.date && nowHhmm >= today.lunchStart && nowHhmm < today.lunchEnd) {
+    // 근무 중인데 점심시간이면 '점심시간' (근무 시간은 13:00 까지 멈춰 있다)
+    title = "점심시간";
+    detail = `${formatClock(record.clockIn)} 출근 · ${formatMinutes(workedMinutesSoFar(record, today.lunchStart, today.lunchEnd, nowMs))} 근무`;
   } else if (working) {
     color = "var(--color-primary)";
     title = `${formatMinutes(workedMinutesSoFar(record, today.lunchStart, today.lunchEnd, nowMs))} 근무 중`;

@@ -16,6 +16,12 @@ export const SCHEDULE_TYPE_COLOR: Record<ScheduleType, string> = {
   COMPANY: "#10b981",
 };
 
+// 흰 글자를 얹는 작은 칩의 바탕: 종류 색에 검정을 섞어 진하게 한다 (회사일정 초록은 흰 글자 대비가 2.5:1 로 낮았다 → 약 4.6:1).
+// 종류 색 자체는 그대로 둔다 — 다크 모드에서 색 글자로 쓰는 곳(오늘 할 일 카드)이 어두워지면 안 보인다
+export function chipBackground(color: string): string {
+  return `color-mix(in srgb, ${color} 72%, #000)`;
+}
+
 export interface Schedule {
   id: number;
   // YYYY-MM-DD

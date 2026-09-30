@@ -89,6 +89,25 @@ describe("WorkStatusCard", () => {
     expect(screen.getByText("4시간 1분 근무 중")).toBeInTheDocument();
   });
 
+  it("근무 중인데 점심시간이면 '점심시간'과 멈춘 근무 시간을 보여주고, 13:00 이 되면 다시 근무 중으로 돌아간다", async () => {
+    vi.useFakeTimers();
+    // 09:00 출근, 지금 12:59 → 점심 전 3시간에서 멈춰 있다
+    api.fetchTodayAttendance.mockResolvedValue({ ...base, now: at(12, 59), record: working });
+    renderCard();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("점심시간")).toBeInTheDocument();
+    expect(screen.getByText("09:00 출근 · 3시간 근무")).toBeInTheDocument();
+    expect(screen.queryByText(/근무 중$/)).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(screen.getByText("3시간 근무 중")).toBeInTheDocument();
+    expect(screen.queryByText("점심시간")).toBeNull();
+  });
+
   it("초과 근무 중이면 시작부터 센 시간을 주황 상태로 보여준다", async () => {
     const running: AttendanceRecord = { ...working, clockOut: at(18, 0), workedMinutes: 480, overtimeStart: at(18, 0) };
     api.fetchTodayAttendance.mockResolvedValue({ ...base, now: at(19, 30), record: running });

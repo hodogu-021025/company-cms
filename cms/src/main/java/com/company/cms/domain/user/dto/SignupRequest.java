@@ -6,7 +6,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record SignupRequest(
-        @NotBlank(message = "아이디를 입력해주세요.") String username,
+        // 영문으로 시작하는 4~30자 영문·숫자·밑줄. 숫자만으로 된 아이디는 받지 않는다
+        @NotBlank(message = "아이디를 입력해주세요.")
+        @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{3,29}", message = "아이디는 영문으로 시작하는 4~30자의 영문·숫자·밑줄(_)로 입력해주세요.")
+        String username,
         @NotBlank(message = "비밀번호를 입력해주세요.") @Size(min = 8, message = "비밀번호는 8자 이상이어야 합니다.") String password,
         @NotBlank(message = "이름을 입력해주세요.") String fullName,
         // 가입 때는 하이픈 없이 010으로 시작하는 휴대폰 번호 11자리만 받는다. 저장은 지금처럼 010-1234-5678 형태로 바꿔서 한다

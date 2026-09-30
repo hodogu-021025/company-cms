@@ -109,6 +109,8 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
     }
   }
   const [form, setForm] = useState({ fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber ?? "" });
+  // 이메일을 바꿀 때만: 현재 비밀번호 (로그인된 화면을 잠깐 가로챈 사람이 이메일을 바꿔 계정을 빼앗지 못하게)
+  const [emailPassword, setEmailPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -118,6 +120,7 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
 
   function startEditing() {
     setForm({ fullName: user.fullName, email: user.email, phoneNumber: user.phoneNumber ?? "" });
+    setEmailPassword("");
     verification.reset();
     setError(null);
     setSaved(false);
@@ -130,10 +133,14 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
       setError("이메일 인증을 완료해주세요.");
       return;
     }
+    if (emailChanged && !emailPassword) {
+      setError("이메일을 바꾸려면 현재 비밀번호를 입력해주세요.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await apiJson<void>("/users/me", { method: "PUT", body: JSON.stringify({ ...form, emailVerificationToken: emailChanged ? verification.verifiedToken : null }) });
+      await apiJson<void>("/users/me", { method: "PUT", body: JSON.stringify({ ...form, emailVerificationToken: emailChanged ? verification.verifiedToken : null, currentPassword: emailChanged ? emailPassword : null }) });
       await onSaved();
       setEditing(false);
       setSaved(true);
@@ -223,7 +230,7 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
       ) : (
         <form onSubmit={submit} style={{ display: "grid", gridTemplateColumns: "96px 1fr", rowGap: 12, columnGap: 16, alignItems: "center", fontSize: 14 }}>
           <label htmlFor="profile-fullName" style={{ color: "var(--color-text-muted)" }}>이름</label>
-          <input id="profile-fullName" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required maxLength={50} style={inputStyle} />
+          <input id="profile-fullName" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required maxLength={50} autoComplete="name" style={inputStyle} />
 
           <span style={{ color: "var(--color-text-muted)" }}>아이디</span>
           <span style={{ color: "var(--color-text-muted)" }}>{user.username} (변경 불가)</span>
@@ -235,6 +242,7 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
               <input
                 id="profile-email"
                 type="email"
+                autoComplete="email"
                 value={form.email}
                 onChange={(e) => {
                   setForm({ ...form, email: e.target.value });
@@ -304,8 +312,25 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
             {emailChanged && verification.emailError && <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-danger)" }}>{verification.emailError}</p>}
           </div>
 
+          {emailChanged && (
+            <>
+              <label htmlFor="profile-emailPassword" style={{ color: "var(--color-text-muted)" }}>현재 비밀번호</label>
+              <PasswordInput
+                id="profile-emailPassword"
+                value={emailPassword}
+                onChange={(e) => setEmailPassword(e.target.value)}
+                autoComplete="current-password"
+                aria-describedby="profile-emailPassword-hint"
+                style={inputStyle}
+              />
+              <p id="profile-emailPassword-hint" style={{ gridColumn: "2 / -1", margin: "-4px 0 0", fontSize: 12, color: "var(--color-text-muted)" }}>
+                이메일을 바꾸려면 현재 비밀번호를 한 번 더 입력해주세요. 바뀌면 이전 주소로 알림이 갑니다.
+              </p>
+            </>
+          )}
+
           <label htmlFor="profile-phone" style={{ color: "var(--color-text-muted)" }}>연락처</label>
-          <input id="profile-phone" type="tel" value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} required maxLength={20} placeholder="010-0000-0000" style={inputStyle} />
+          <input id="profile-phone" type="tel" autoComplete="tel" value={form.phoneNumber} onChange={(e) => setForm({ ...form, phoneNumber: e.target.value })} required maxLength={20} placeholder="010-0000-0000" style={inputStyle} />
 
           {error && <p style={{ gridColumn: "1 / -1", margin: 0, fontSize: 13, color: "var(--color-danger)" }}>{error}</p>}
 

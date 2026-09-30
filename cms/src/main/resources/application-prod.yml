@@ -28,11 +28,8 @@ server:
     include-stacktrace: never
     include-message: never
     include-exception: false
-  tomcat:
-    remoteip:
-      # nginx 뒤에서 실제 클라이언트 IP/프로토콜을 읽는다 (application.yml forward-headers-strategy와 짝).
-      remote-ip-header: X-Forwarded-For
-      protocol-header: X-Forwarded-Proto
+  # 실제 접속 IP·프로토콜은 application.yml 의 forward-headers-strategy: framework 가 X-Forwarded-* 로 읽는다
+  # (그 전략에서는 tomcat.remoteip 설정이 쓰이지 않아 지웠다). Spring 앞에는 Caddy → nginx 만 있어 이 헤더를 믿을 수 있다
 
 cors:
   # 정확한 배포 도메인만 허용한다. 개발용 사설 IP 패턴(192.168.*.*)은 여기서 반드시 빠진다.

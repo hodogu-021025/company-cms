@@ -1,6 +1,7 @@
 package com.company.cms.domain.attendance.dto;
 
 import com.company.cms.domain.attendance.entity.AttendanceStatus;
+import com.company.cms.domain.leave.entity.LeaveType;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -20,7 +21,8 @@ public record TeamAttendanceResponse(
     }
 
     // 오늘 상태. state: OFF(주말·공휴일, 기록 없음) / LEAVE(승인된 휴가) / BEFORE(출근 전) / WORKING(근무 중) /
-    // OVERTIME(초과 근무 중) / DONE(퇴근). 시각과 판정은 기록이 있을 때만
-    public record Today(String state, LocalDateTime clockIn, LocalDateTime clockOut, AttendanceStatus status) {
+    // OVERTIME(초과 근무 중) / DONE(퇴근). 시각과 판정은 기록이 있을 때만.
+    // leaveType 은 오늘 승인된 휴가가 있을 때 그 종류 (연차·반차·병가), 없으면 null
+    public record Today(String state, LocalDateTime clockIn, LocalDateTime clockOut, AttendanceStatus status, LeaveType leaveType) {
     }
 }

@@ -20,20 +20,20 @@ export interface AppNotification {
   createdAt: string;
 }
 
-// 카드에서 알림 제목과 왼쪽 띠의 색
+// 카드에서 알림 제목과 왼쪽 띠의 색. 테마 토큰을 써서 어두운 테마에서도 읽히게 한다
 export const NOTIFICATION_COLOR: Record<NotificationType, string> = {
   LEAVE_TEAM_APPROVED: "var(--color-primary)",
-  LEAVE_APPROVED: "#16a34a",
+  LEAVE_APPROVED: "var(--color-success)",
   LEAVE_REJECTED: "var(--color-danger)",
   NOTICE: "var(--color-primary)",
   // 내 글에 댓글 / 내 댓글에 답글
-  COMMENT: "#7c3aed",
-  REPLY: "#7c3aed",
+  COMMENT: "var(--color-accent)",
+  REPLY: "var(--color-accent)",
   // 근태 정정 요청 결과
-  CORRECTION_APPROVED: "#16a34a",
+  CORRECTION_APPROVED: "var(--color-success)",
   CORRECTION_REJECTED: "var(--color-danger)",
   // 자정(24:00)에 초과 근무를 자동 종료함 (초과 근무 색). 누르면 그 날짜의 정정 요청 양식이 열린다
-  OVERTIME_AUTO_ENDED: "#d97706",
+  OVERTIME_AUTO_ENDED: "var(--color-warning)",
 };
 
 // 카드가 알림을 구분하는 키 (공지 알림은 id 가 없다)

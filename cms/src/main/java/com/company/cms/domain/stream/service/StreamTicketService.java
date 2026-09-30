@@ -22,6 +22,9 @@ public class StreamTicketService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int TICKET_BYTES = 24;
+    // 한 사람이 동시에 들고 있을 수 있는 미사용 티켓 수. 탭 여러 개가 함께 연결해도 넉넉하고,
+    // 연달아 발급받아 메모리를 채우는 것은 막는다 (넘으면 그 사람의 가장 오래된 티켓을 버린다)
+    static final int MAX_OUTSTANDING_PER_USER = 5;
 
     private final Clock clock;
     private final Duration ttl;
@@ -42,6 +45,13 @@ public class StreamTicketService {
     public Issued issue(AuthenticatedUser user) {
         Instant now = clock.instant();
         tickets.values().removeIf(entry -> !now.isBefore(entry.expiresAt()));
+        java.util.List<Map.Entry<String, Entry>> mine = tickets.entrySet().stream()
+                .filter(e -> e.getValue().user().userId().equals(user.userId()))
+                .sorted(java.util.Comparator.comparing((Map.Entry<String, Entry> e) -> e.getValue().expiresAt()))
+                .toList();
+        for (int i = 0; i <= mine.size() - MAX_OUTSTANDING_PER_USER; i++) {
+            tickets.remove(mine.get(i).getKey());
+        }
         byte[] bytes = new byte[TICKET_BYTES];
         RANDOM.nextBytes(bytes);
         String ticket = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

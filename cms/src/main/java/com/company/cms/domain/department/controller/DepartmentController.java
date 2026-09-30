@@ -29,7 +29,7 @@ public class DepartmentController {
 
     @GetMapping("/organization")
     public ResponseEntity<OrganizationResponse> organization() {
-        return ResponseEntity.ok(departmentService.organization());
+        return ResponseEntity.ok(departmentService.organization(false));
     }
 
     // 내 부서. 부서가 없으면 본문 없이 204

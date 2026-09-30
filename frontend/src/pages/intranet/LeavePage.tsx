@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
-import { countWorkdays, useHolidays } from "../../api/holidays";
+import { useHolidays } from "../../api/holidays";
 import { DatePicker } from "../../components/DatePicker";
 import {
   LEAVE_TYPE_LABEL,
@@ -10,12 +10,14 @@ import {
   formatLeaveDays,
   formatLeaveRange,
   isHalfDay,
+  leaveDaysByYear,
   requestLeave,
   type LeaveBalance,
   type LeaveRequest,
   type LeaveType,
 } from "../../api/leaves";
 import type { PageResponse } from "../../api/types";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
@@ -32,18 +34,27 @@ function errorMessage(err: unknown, fallback: string) {
 // 근태 2단계: 연차 잔여, 휴가 신청, 내 신청 목록(10건씩). 승인은 같은 부서 팀장 → 관리자 순서.
 export function LeavePage() {
   const [balance, setBalance] = useState<LeaveBalance | null>(null);
+  const [balanceError, setBalanceError] = useState<string | null>(null);
   const [list, setList] = useState<PageResponse<LeaveRequest> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { page, goToPage } = usePageParam();
 
+  // 잔여와 목록은 따로 읽는다. 잔여를 못 불러와도 신청 폼과 목록은 쓸 수 있게 (신청 가능 여부는 서버가 다시 본다)
   const reload = useCallback(() => {
-    return Promise.all([fetchLeaveBalance(), fetchMyLeaves(page)])
-      .then(([b, l]) => {
-        setBalance(b);
-        setList(l);
-        setError(null);
-      })
-      .catch((err) => setError(errorMessage(err, "휴가 정보를 불러오지 못했습니다.")));
+    return Promise.all([
+      fetchLeaveBalance()
+        .then((b) => {
+          setBalance(b);
+          setBalanceError(null);
+        })
+        .catch((err) => setBalanceError(errorMessage(err, "연차 잔여를 불러오지 못했습니다."))),
+      fetchMyLeaves(page)
+        .then((l) => {
+          setList(l);
+          setError(null);
+        })
+        .catch((err) => setError(errorMessage(err, "휴가 신청 목록을 불러오지 못했습니다."))),
+    ]);
   }, [page]);
 
   useEffect(() => {
@@ -64,19 +75,22 @@ export function LeavePage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 24px 48px" }}>
-        <h1 style={{ margin: "0 0 16px", fontSize: 22, color: "var(--color-text)" }}>휴가</h1>
-        {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px" }}>
+        {error && list !== null && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
-        {balance === null && !error ? (
+        {balance === null && !balanceError ? (
           <LogoLoader />
         ) : (
-          balance && (
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.4fr)", gap: 20, alignItems: "stretch" }} className="leave-top">
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.4fr)", gap: 20, alignItems: "stretch" }} className="leave-top">
+            {balance ? (
               <BalanceCard balance={balance} />
-              <RequestForm onDone={reload} />
-            </div>
-          )
+            ) : (
+              <div style={{ ...panelCardStyle, display: "flex", alignItems: "center" }}>
+                <ErrorRetry message={balanceError ?? "연차 잔여를 불러오지 못했습니다."} onRetry={() => void reload()} style={{ margin: 0 }} />
+              </div>
+            )}
+            <RequestForm balance={balance} onDone={reload} />
+          </div>
         )}
 
         <div style={{ ...panelCardStyle, marginTop: 20, padding: 0, overflow: "hidden" }}>
@@ -84,7 +98,11 @@ export function LeavePage() {
             <h2 style={{ margin: 0, fontSize: 17, color: "var(--color-text)" }}>내 신청</h2>
           </div>
           {list === null ? (
-            <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            error ? (
+              <ErrorRetry message={error} onRetry={() => void reload()} style={{ margin: 0, padding: 20 }} />
+            ) : (
+              <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            )
           ) : list.content.length === 0 ? (
             <p style={{ margin: 0, padding: 28, textAlign: "center", fontSize: 14, color: "var(--color-text-muted)" }}>아직 신청한 휴가가 없습니다.</p>
           ) : (
@@ -128,7 +146,7 @@ function BalanceCard({ balance }: { balance: LeaveBalance }) {
   const items: [string, string, string][] = [
     ["부여", formatLeaveDays(balance.granted), "var(--color-text)"],
     ["사용", formatLeaveDays(balance.used), "var(--color-danger)"],
-    ["승인 대기", `${balance.pendingCount}건`, "#16a34a"],
+    ["승인 대기", `${balance.pendingCount}건`, "var(--color-success)"],
     ["승인", `${balance.approvedCount}건`, "var(--color-primary)"],
   ];
   return (
@@ -150,7 +168,33 @@ function BalanceCard({ balance }: { balance: LeaveBalance }) {
   );
 }
 
-function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
+// 이 해의 잔여는 위 카드의 것을 쓰고, 다른 해(연말을 걸친 휴가·내년 날짜)는 따로 받아 둔다.
+// 받아 둔 값은 그때의 잔여(balance)에 묶어, 신청·취소로 잔여를 다시 읽으면 다른 해 것도 다시 받는다
+function useYearBalances(balance: LeaveBalance | null, years: number[], enabled: boolean) {
+  const [other, setOther] = useState<{ base: LeaveBalance | null; byYear: Record<number, LeaveBalance> }>({ base: null, byYear: {} });
+  const yearsKey = years.join(",");
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    for (const year of yearsKey.split(",").filter(Boolean).map(Number)) {
+      if (year === balance?.year) continue;
+      fetchLeaveBalance(year)
+        .then((b) => {
+          if (!active) return;
+          setOther((prev) => ({ base: balance, byYear: { ...(prev.base === balance ? prev.byYear : {}), [year]: b } }));
+        })
+        .catch(() => {
+          // 다른 해 잔여를 못 받으면 비교만 건너뛴다 (서버가 신청 때 다시 본다)
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [yearsKey, enabled, balance]);
+  return (year: number): LeaveBalance | undefined => (year === balance?.year ? balance : other.base === balance ? other.byYear[year] : undefined);
+}
+
+function RequestForm({ balance, onDone }: { balance: LeaveBalance | null; onDone: () => Promise<unknown> }) {
   const [type, setType] = useState<LeaveType>("ANNUAL");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -160,10 +204,23 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
   const half = isHalfDay(type);
   // 고른 날짜가 속한 해의 공휴일을 받아 둔다 (차감 일수 미리보기가 서버와 같은 기준이 되도록)
   useHolidays([new Date().getFullYear(), ...[startDate, endDate].filter(Boolean).map((d) => Number(d.slice(0, 4)))]);
+  // 차감 미리보기: 서버와 같은 기준으로 해마다 나눠 세고, 그 해 잔여와 비교한다
+  const byYear = startDate ? leaveDaysByYear(type, startDate, half ? startDate : endDate || startDate) : new Map<number, number>();
+  const total = [...byYear.values()].reduce((sum, d) => sum + d, 0);
+  const consumesAnnual = type !== "SICK";
+  const balanceOf = useYearBalances(balance, [...byYear.keys()], consumesAnnual);
+  const noWorkday = !!startDate && total === 0;
+  const shortages = consumesAnnual
+    ? [...byYear.entries()].flatMap(([year, days]) => {
+        const b = balanceOf(year);
+        return b && b.remaining < days ? [`${year}년 남은 연차(${formatLeaveDays(b.remaining)})보다 많습니다.`] : [];
+      })
+    : [];
+  const blocked = !startDate || !reason.trim() || submitting || noWorkday;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!startDate || !reason.trim() || submitting) return;
+    if (blocked) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -203,12 +260,17 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} rows={2} style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }} aria-label="사유" />
       </label>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: "auto" }}>
-        {/* 서버와 같은 기준(주말·공휴일 제외)으로 미리 보여준다. 신청 뒤 숫자가 달라 놀라지 않도록 */}
-        <span style={{ flex: 1, fontSize: 12, color: "var(--color-text-muted)" }}>
-          {startDate && (half ? "차감 0.5일" : `차감 ${countWorkdays(startDate, endDate || startDate)}일 · 주말과 공휴일은 빠집니다`)}
+        {/* 서버와 같은 기준(주말·공휴일 제외, 해마다 나눠 차감)으로 미리 보여준다. 신청 뒤 숫자가 달라 놀라지 않도록 */}
+        <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: "var(--color-text-muted)" }} aria-live="polite">
+          {startDate && <span style={noWorkday ? warningText : undefined}>{previewText(type, byYear, total)}</span>}
+          {shortages.map((line) => (
+            <span key={line} style={warningText}>
+              {line}
+            </span>
+          ))}
         </span>
         {error && <span style={{ fontSize: 13, color: "var(--color-danger)" }}>{error}</span>}
-        <button type="submit" disabled={!startDate || !reason.trim() || submitting} style={{ ...smallButton, padding: "8px 18px", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", border: "none", opacity: !startDate || !reason.trim() || submitting ? 0.6 : 1 }}>
+        <button type="submit" disabled={blocked} style={{ ...smallButton, padding: "8px 18px", backgroundColor: "var(--color-primary)", color: "var(--color-primary-text)", border: "none", opacity: blocked ? 0.6 : 1 }}>
           {submitting ? <LogoLoader inline label="신청 중" /> : "신청"}
         </button>
       </div>
@@ -216,6 +278,15 @@ function RequestForm({ onDone }: { onDone: () => Promise<unknown> }) {
   );
 }
 
+// "차감 4일 (2026년 2일 · 2027년 2일) · 주말과 공휴일은 빠집니다" / "병가 2일 · 연차에서 빠지지 않습니다"
+function previewText(type: LeaveType, byYear: Map<number, number>, total: number): string {
+  if (total === 0) return isHalfDay(type) ? "주말·공휴일에는 반차를 신청할 수 없습니다." : "평일이 하루도 없는 기간입니다.";
+  if (type === "SICK") return `병가 ${formatLeaveDays(total)} · 연차에서 빠지지 않습니다`;
+  const split = byYear.size > 1 ? ` (${[...byYear.entries()].map(([year, days]) => `${year}년 ${formatLeaveDays(days)}`).join(" · ")})` : "";
+  return `차감 ${formatLeaveDays(total)}${split}${isHalfDay(type) ? "" : " · 주말과 공휴일은 빠집니다"}`;
+}
+
+const warningText: CSSProperties = { color: "var(--color-warning)", fontWeight: 600 };
 const labelStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--color-text-muted)" };
 const inputStyle: CSSProperties = {
   width: "100%",

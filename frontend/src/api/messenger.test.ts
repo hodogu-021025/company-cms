@@ -4,6 +4,17 @@ import { canEditMessage, formatPresence, matchesName, reconcileMessages, sortCha
 const msg = (id: number, content = `m${id}`): ChatMessage => ({ id, roomId: 1, senderId: 2, senderName: "박팀장", content, createdAt: "", mine: false, attachment: null, editedAt: null, deleted: false, replyTo: null, unreadBy: 0 });
 
 describe("reconcileMessages", () => {
+  it("창이 꽉 찼는데 화면과 겹치지 않으면 빈 구간을 이어 붙이지 않고 창으로 바꾼다", () => {
+    const current = [msg(1), msg(2)];
+    const latest = [msg(60), msg(61), msg(62)];
+    // 창 크기 3: 1·2 와 60 사이에 못 받은 메시지가 있을 수 있다
+    expect(reconcileMessages(current, latest, 3).map((m) => m.id)).toEqual([60, 61, 62]);
+    // 창이 덜 찼으면 방의 메시지가 그게 전부라 빈 구간이 없다
+    expect(reconcileMessages(current, latest, 50).map((m) => m.id)).toEqual([1, 2, 60, 61, 62]);
+    // 겹치면 이어 붙인다
+    expect(reconcileMessages([msg(1), msg(60)], latest, 3).map((m) => m.id)).toEqual([1, 60, 61, 62]);
+  });
+
   it("최근 창 안의 메시지는 서버 것으로 바꿔 수정·삭제를 반영하고, 창보다 오래된 것은 남긴다", () => {
     const current = [msg(1), msg(2), msg(3), msg(4, "old")];
     // 서버 창: 3번은 지워졌고 4번은 고쳐졌고 5번이 새로 왔다

@@ -24,15 +24,23 @@ public class AccountRecoveryService {
     private final PasswordEncoder passwordEncoder;
     private final UserSecurityStateService userSecurityStateService;
     private final SendRateLimiter ipLimiter;
+    private final LoginThrottle loginThrottle;
+    private final RefreshTokenService refreshTokenService;
+    private final com.company.cms.domain.stream.service.IntranetStreamRegistry streamRegistry;
 
     public AccountRecoveryService(UserRepository userRepository, EmailVerificationService verificationService, VerificationMailer mailer,
                                   PasswordEncoder passwordEncoder, UserSecurityStateService userSecurityStateService,
+                                  LoginThrottle loginThrottle, RefreshTokenService refreshTokenService,
+                                  com.company.cms.domain.stream.service.IntranetStreamRegistry streamRegistry,
                                   @Value("${app.mail.verification.max-sends-per-ip-per-hour:10}") int maxSendsPerIpPerHour) {
         this.userRepository = userRepository;
         this.verificationService = verificationService;
         this.mailer = mailer;
         this.passwordEncoder = passwordEncoder;
         this.userSecurityStateService = userSecurityStateService;
+        this.loginThrottle = loginThrottle;
+        this.refreshTokenService = refreshTokenService;
+        this.streamRegistry = streamRegistry;
         this.ipLimiter = new SendRateLimiter(maxSendsPerIpPerHour, Duration.ofHours(1));
     }
 
@@ -78,8 +86,12 @@ public class AccountRecoveryService {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new IllegalArgumentException("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
         user.changePassword(passwordEncoder.encode(newPassword));
-        // 비밀번호를 잊어 로그인에 여러 번 실패했을 수 있으니 실패 횟수는 지운다 (관리자 잠금은 풀지 않는다)
+        // 비밀번호를 잊어 로그인에 여러 번 실패했을 수 있으니 실패 횟수와 로그인 막힘(모든 IP)을 지운다 (관리자 잠금은 풀지 않는다)
         user.resetFailedLoginAttempts();
+        loginThrottle.clearAccount(user.getUsername());
+        // 비밀번호를 잃어버렸다면 누가 로그인해 있을 수도 있으니 모든 기기의 로그인 유지를 끝낸다
+        refreshTokenService.revokeAllForUser(user.getId());
         userSecurityStateService.evict(user.getId());
+        streamRegistry.closeUserAfterCommit(user.getId(), com.company.cms.domain.stream.service.IntranetStreamRegistry.CloseReason.REVOKED);
     }
 }

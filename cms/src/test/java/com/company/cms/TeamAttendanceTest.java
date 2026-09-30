@@ -135,7 +135,8 @@ class TeamAttendanceTest {
                 .andExpect(jsonPath("$.members.length()").value(1))
                 .andExpect(jsonPath("$.members[0].userId").value(other.getId()))
                 .andExpect(jsonPath("$.members[0].department").value(DEPT_B))
-                .andExpect(jsonPath("$.members[0].today.state").value("LEAVE"));
+                .andExpect(jsonPath("$.members[0].today.state").value("LEAVE"))
+                .andExpect(jsonPath("$.members[0].today.leaveType").value("SICK"));
     }
 
     @Test

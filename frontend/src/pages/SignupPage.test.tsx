@@ -112,6 +112,16 @@ describe("SignupPage 전화번호 형식", () => {
     );
   });
 
+  it("아이디 규칙을 안내하고, 숫자로만 된 아이디는 가입 요청을 보내지 않는다", async () => {
+    expect(screen.getByLabelText("아이디")).toHaveAccessibleDescription("영문으로 시작하는 4~30자 (영문·숫자·밑줄)");
+    await fillForm("password123", "password123");
+    await userEvent.clear(screen.getByLabelText("아이디"));
+    await userEvent.type(screen.getByLabelText("아이디"), "1020");
+    await userEvent.click(screen.getByRole("button", { name: "회원가입" }));
+    expect(signupCalls()).toHaveLength(0);
+    expect(screen.getByText("아이디는 영문으로 시작하는 4~30자의 영문·숫자·밑줄(_)로 입력해주세요.")).toBeInTheDocument();
+  });
+
   it("숫자만 11자리까지 들어가고, 하이픈을 넣어도 숫자만 남는다", async () => {
     const phone = screen.getByLabelText("전화번호");
     expect(phone).toHaveAttribute("placeholder", "01012345678");

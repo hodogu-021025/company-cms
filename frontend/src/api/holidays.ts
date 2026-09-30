@@ -12,6 +12,8 @@ export interface Holiday {
 // 한 번 받은 해는 탭이 살아 있는 동안 다시 묻지 않는다 (표는 거의 바뀌지 않는다)
 const byDate: Record<string, string> = {};
 const loading = new Map<number, Promise<void>>();
+// 해마다 몇 번째로 비웠는지. 받는 도중에 비워지면(공휴일 관리에서 고침) 늦게 온 옛 응답을 쓰지 않는다
+const generation = new Map<number, number>();
 
 // 그 날짜의 공휴일 이름. 아직 받지 못했으면 null 이라 달력은 평소대로 그려진다
 export function holidayName(dateKey: string): string | null {
@@ -21,13 +23,15 @@ export function holidayName(dateKey: string): string | null {
 export function loadHolidays(year: number): Promise<void> {
   const already = loading.get(year);
   if (already) return already;
+  const gen = generation.get(year) ?? 0;
   const request = apiJson<Holiday[]>(`/intranet/holidays?from=${year}-01-01&to=${year}-12-31`)
     .then((list) => {
+      if ((generation.get(year) ?? 0) !== gen) return;
       for (const holiday of list) byDate[holiday.date] = holiday.name;
     })
     .catch((error) => {
-      // 다음 화면에서 다시 시도할 수 있게 실패한 해는 비워 둔다
-      loading.delete(year);
+      // 다음 화면에서 다시 시도할 수 있게 실패한 해는 비워 둔다 (그사이 새로 받기 시작했으면 그 요청은 남긴다)
+      if (loading.get(year) === request) loading.delete(year);
       throw error;
     });
   loading.set(year, request);
@@ -59,6 +63,7 @@ export function useHolidays(years: number[]): void {
 
 // 그 해의 공휴일을 다시 받게 한다 (공휴일 관리에서 고친 뒤)
 export function forgetHolidays(year: number): void {
+  generation.set(year, (generation.get(year) ?? 0) + 1);
   loading.delete(year);
   for (const key of Object.keys(byDate)) if (key.startsWith(`${year}-`)) delete byDate[key];
 }
@@ -131,5 +136,6 @@ export function primeHolidays(entries: Holiday[]): void {
 
 export function clearHolidays(): void {
   for (const key of Object.keys(byDate)) delete byDate[key];
+  for (const year of loading.keys()) generation.set(year, (generation.get(year) ?? 0) + 1);
   loading.clear();
 }

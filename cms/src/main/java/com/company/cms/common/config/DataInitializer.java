@@ -1,5 +1,7 @@
 package com.company.cms.common.config;
 
+import com.company.cms.domain.department.entity.Department;
+import com.company.cms.domain.department.repository.DepartmentRepository;
 import com.company.cms.domain.messenger.service.MessengerService;
 import com.company.cms.domain.user.entity.Role;
 import com.company.cms.domain.user.entity.User;
@@ -21,16 +23,20 @@ import org.springframework.transaction.annotation.Transactional;
 public class DataInitializer implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
+    // 최초 관리자가 속하는 부서
+    private static final String BOOTSTRAP_DEPARTMENT = "경영진";
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DepartmentRepository departmentRepository;
 
     @Value("${admin.bootstrap.username:admin}")
     private String bootstrapUsername;
 
-    @Value("${admin.bootstrap.password:ChangeMe123!}")
+    // 기본값을 두지 않는다 (환경 변수 ADMIN_BOOTSTRAP_PASSWORD 가 없으면 기동하지 않게)
+    @Value("${admin.bootstrap.password}")
     private String bootstrapPassword;
 
     @Override
@@ -59,18 +65,22 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         if (!userRepository.existsByUsername(bootstrapUsername)) {
+            // 사용자와 부서는 이름으로 이어지므로, 부서 표에 없으면 내 부서·조직도에서만 "미배정"이 되어
+            // 휴가·일정(이름으로 비교)과 어긋난다. 새 DB 에서도 부서 행을 함께 만든다
+            departmentRepository.findByName(BOOTSTRAP_DEPARTMENT)
+                    .orElseGet(() -> departmentRepository.save(new Department(BOOTSTRAP_DEPARTMENT)));
             User admin = User.builder()
                     .username(bootstrapUsername)
                     .passwordHash(passwordEncoder.encode(bootstrapPassword))
                     .fullName("관리자")
                     .email(bootstrapUsername + "@local.dev")
-                    .department("경영진")
+                    .department(BOOTSTRAP_DEPARTMENT)
                     .build();
             userRepository.save(admin);
             userRoleRepository.save(new UserRole(admin, adminRole));
 
-            log.warn("최초 관리자 계정을 생성했습니다. username={}, password={} — 반드시 로그인 후 비밀번호를 변경하세요.",
-                    bootstrapUsername, bootstrapPassword);
+            // 비밀번호는 로그에 남기지 않는다
+            log.warn("최초 관리자 계정을 생성했습니다. username={} — 반드시 로그인 후 비밀번호를 변경하세요.", bootstrapUsername);
         }
     }
 }

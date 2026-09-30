@@ -124,15 +124,16 @@ public class MessengerController {
         return ResponseEntity.status(HttpStatus.CREATED).body(messengerService.send(roomId, currentUser.userId(), canAnnounce(currentUser), request.content(), request.replyToId()));
     }
 
-    // 파일 보내기(multipart). content 는 파일과 함께 적는 글로, 없어도 된다.
+    // 파일 보내기(multipart). content 는 파일과 함께 적는 글로, 없어도 된다. replyToId 가 있으면 답장으로 보낸다
     @PostMapping(value = "/rooms/{roomId}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ChatMessageResponse> sendAttachment(
             @PathVariable Long roomId,
             @RequestPart("file") MultipartFile file,
             @RequestParam(value = "content", required = false) String content,
+            @RequestParam(value = "replyToId", required = false) Long replyToId,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(messengerService.sendAttachment(roomId, currentUser.userId(), canAnnounce(currentUser), file, content));
+                .body(messengerService.sendAttachment(roomId, currentUser.userId(), canAnnounce(currentUser), file, content, replyToId));
     }
 
     @GetMapping("/attachments/{messageId}/download")

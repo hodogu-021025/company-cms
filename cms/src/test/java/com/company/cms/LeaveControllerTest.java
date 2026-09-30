@@ -55,11 +55,17 @@ class LeaveControllerTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private ChatRoomRepository roomRepository;
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
 
     private User employee;
     private User manager;
     private User otherManager;
     private User admin;
+    // 테스트 안에서 더 만든 사용자 (tearDown 에서 함께 지운다)
+    private final java.util.List<User> extraUsers = new java.util.ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -74,11 +80,14 @@ class LeaveControllerTest {
     @AfterEach
     void tearDown() {
         // 봇 알림으로 생긴 1:1 방을 지운다 (메시지·참여자는 FK CASCADE)
+        java.util.List<User> all = new java.util.ArrayList<>(java.util.List.of(employee, manager, otherManager, admin));
+        all.addAll(extraUsers);
         userRepository.findByUsername(MessengerService.BOT_USERNAME).ifPresent(bot -> {
-            for (User u : new User[] {employee, manager, otherManager, admin}) {
+            for (User u : all) {
                 roomRepository.findByDirectKey(ChatRoom.directKeyOf(bot.getId(), u.getId())).ifPresent(roomRepository::delete);
             }
         });
+        extraUsers.forEach(this::deleteUser);
         deleteUser(employee);
         deleteUser(manager);
         deleteUser(otherManager);
@@ -309,6 +318,164 @@ class LeaveControllerTest {
                         .param("from", "2026-01-01").param("to", "2026-12-31")
                         .header("Authorization", "Bearer " + emp))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 부서가_없거나_팀장이_없는_부서_직원의_신청은_관리자_승인만_받는다() throws Exception {
+        Role employeeRole = findOrCreateRole("ROLE_EMPLOYEE", "사원");
+        User noDept = extra(createUser("leave_no_dept", null, employeeRole));
+        User noLead = extra(createUser("leave_no_lead", "팀장없는휴가팀", employeeRole));
+        String adm = login(admin.getUsername());
+
+        for (User user : new User[] {noDept, noLead}) {
+            String token = login(user.getUsername());
+            long id = request(token, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-09-01\",\"endDate\":\"2099-09-01\",\"reason\":\"개인 사정\"}");
+            mockMvc.perform(get("/api/intranet/leaves").header("Authorization", "Bearer " + token))
+                    .andExpect(jsonPath("$.content[0].step").value("ADMIN"));
+            mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + adm))
+                    .andExpect(jsonPath("$[?(@.id == %d)].step".formatted(id)).value("ADMIN"));
+            mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("APPROVED"))
+                    .andExpect(jsonPath("$.teamLeadName").isEmpty());
+        }
+    }
+
+    // 팀장 단계에서 기다리는 동안 팀장이 없어진 신청(부서 이동·퇴사)은 관리자가 승인함에서 보고 바로 최종 결정한다
+    @Test
+    void 팀장이_없어진_팀장_단계_신청은_관리자가_바로_결정한다() throws Exception {
+        String emp = login(employee.getUsername());
+        String adm = login(admin.getUsername());
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-09-01\",\"endDate\":\"2099-09-01\",\"reason\":\"개인 사정\"}");
+        // 팀장이 있는 동안은 관리자가 1차 승인할 수 없다
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm)).andExpect(status().isForbidden());
+
+        // 팀장이 다른 부서로 옮겨 이 부서에 팀장이 없어진다 (풀이 autocommit=false 라 트랜잭션으로 감싼다)
+        transactionTemplate.executeWithoutResult(status ->
+                jdbcTemplate.update("UPDATE users SET department = ? WHERE user_id = ?", "다른팀", manager.getId()));
+        mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + adm))
+                .andExpect(jsonPath("$[?(@.id == %d)].step".formatted(id)).value("TEAM_LEAD"));
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.step").value("DONE"));
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.used").value(1.0));
+    }
+
+    // 팀장이면서 관리자인 사람이 1차 승인한 신청은 다른 관리자가 최종 결정한다 (2단계 결재가 1인 결재가 되지 않게)
+    @Test
+    void 팀장으로_1차_승인한_사람은_같은_신청을_최종_승인할_수_없다() throws Exception {
+        User leadAdmin = extra(createUser("leave_lead_admin", DEPT, findOrCreateRole("ROLE_EMPLOYEE", "사원"),
+                findOrCreateRole("ROLE_MANAGER", "팀장"), findOrCreateRole("ROLE_ADMIN", "관리자")));
+        String emp = login(employee.getUsername());
+        String both = login(leadAdmin.getUsername());
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-09-01\",\"endDate\":\"2099-09-01\",\"reason\":\"개인 사정\"}");
+
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + both))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.step").value("ADMIN"));
+        mockMvc.perform(get("/api/intranet/leaves/approvals").header("Authorization", "Bearer " + both))
+                .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + both))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("1차 승인한 사람은 최종 승인할 수 없습니다. 다른 관리자가 결정해주세요."));
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("APPROVED"));
+    }
+
+    @Test
+    void 주말_반차는_신청할_수_없다() throws Exception {
+        // 2099-03-14 토요일
+        mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + login(employee.getUsername()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"HALF_AM\",\"startDate\":\"2099-03-14\",\"reason\":\"병원\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("주말·공휴일에는 반차를 신청할 수 없습니다."));
+    }
+
+    // 2099-12-30(수)~2100-01-04(월): 2099년 2일 + 2100년 2일. 잔여 확인·차감·환불 모두 해마다 따로 한다
+    @Test
+    void 연말을_걸친_휴가는_해마다_그_해_연차에서_나눠_뺀다() throws Exception {
+        String emp = login(employee.getUsername());
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-12-30\",\"endDate\":\"2100-01-04\",\"reason\":\"연말 여행\"}");
+        for (String year : new String[] {"2099", "2100"}) {
+            mockMvc.perform(get("/api/intranet/leaves/balance").param("year", year).header("Authorization", "Bearer " + emp))
+                    .andExpect(jsonPath("$.pending").value(2.0))
+                    .andExpect(jsonPath("$.remaining").value(13.0));
+        }
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + login(manager.getUsername()))).andExpect(status().isOk());
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + login(admin.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days").value(4.0));
+        for (String year : new String[] {"2099", "2100"}) {
+            mockMvc.perform(get("/api/intranet/leaves/balance").param("year", year).header("Authorization", "Bearer " + emp))
+                    .andExpect(jsonPath("$.used").value(2.0))
+                    .andExpect(jsonPath("$.pending").value(0.0));
+        }
+
+        // 취소하면 해마다 쓴 만큼 돌려받는다
+        mockMvc.perform(delete("/api/intranet/leaves/" + id).header("Authorization", "Bearer " + emp)).andExpect(status().isOk());
+        for (String year : new String[] {"2099", "2100"}) {
+            mockMvc.perform(get("/api/intranet/leaves/balance").param("year", year).header("Authorization", "Bearer " + emp))
+                    .andExpect(jsonPath("$.used").value(0.0))
+                    .andExpect(jsonPath("$.remaining").value(15.0));
+        }
+
+        // 한 해라도 모자라면 거절한다 (2100년 잔여 1일, 2099-12-28~2100-01-04 는 2100년에 2일)
+        var balance2100 = balanceRepository.findById(new com.company.cms.domain.leave.entity.LeaveBalanceId(employee.getId(), 2100)).orElseThrow();
+        balance2100.use(new java.math.BigDecimal("14.0"));
+        balanceRepository.save(balance2100);
+        mockMvc.perform(post("/api/intranet/leaves").header("Authorization", "Bearer " + emp).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"ANNUAL\",\"startDate\":\"2099-12-28\",\"endDate\":\"2100-01-04\",\"reason\":\"연말 여행\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("남은 연차가 부족합니다. (2100년 남은 연차 1일)"));
+    }
+
+    // 신청 뒤 공휴일이 바뀌면 최종 승인 때 일수를 다시 세고, 그 사이 잔여가 줄었으면 승인하지 않는다
+    @Test
+    void 최종_승인_때_일수를_다시_세고_잔여를_다시_본다() throws Exception {
+        String emp = login(employee.getUsername());
+        String mgr = login(manager.getUsername());
+        String adm = login(admin.getUsername());
+        // 2099-05-05(화)~07(목) 3일
+        long id = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-05-05\",\"endDate\":\"2099-05-07\",\"reason\":\"가족 행사\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isOk());
+
+        java.util.Map<java.time.LocalDate, String> saved = new java.util.HashMap<>();
+        com.company.cms.domain.holiday.Holidays.between(java.time.LocalDate.of(1900, 1, 1), java.time.LocalDate.of(2200, 12, 31))
+                .forEach(h -> saved.put(h.date(), h.name()));
+        java.util.Map<java.time.LocalDate, String> withNew = new java.util.HashMap<>(saved);
+        withNew.put(java.time.LocalDate.of(2099, 5, 6), "임시공휴일");
+        com.company.cms.domain.holiday.Holidays.replaceAll(withNew);
+        try {
+            mockMvc.perform(post("/api/intranet/leaves/" + id + "/approve").header("Authorization", "Bearer " + adm))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.days").value(2.0));
+        } finally {
+            com.company.cms.domain.holiday.Holidays.replaceAll(saved);
+        }
+        mockMvc.perform(get("/api/intranet/leaves/balance").param("year", "2099").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.used").value(2.0));
+
+        // 2099-06-02(화)~03(수) 2일 신청 뒤 잔여가 1일로 줄면 최종 승인하지 않는다
+        long second = request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-06-02\",\"endDate\":\"2099-06-03\",\"reason\":\"여행\"}");
+        mockMvc.perform(post("/api/intranet/leaves/" + second + "/approve").header("Authorization", "Bearer " + mgr)).andExpect(status().isOk());
+        var balance = balanceRepository.findById(new com.company.cms.domain.leave.entity.LeaveBalanceId(employee.getId(), 2099)).orElseThrow();
+        balance.use(new java.math.BigDecimal("12.0"));
+        balanceRepository.save(balance);
+        mockMvc.perform(post("/api/intranet/leaves/" + second + "/approve").header("Authorization", "Bearer " + adm))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("남은 연차가 부족해 승인할 수 없습니다. (2099년 남은 연차 1일)"));
+        mockMvc.perform(get("/api/intranet/leaves/pending").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$[0].id").value(second))
+                .andExpect(jsonPath("$[0].step").value("ADMIN"));
+    }
+
+    private User extra(User user) {
+        extraUsers.add(user);
+        return user;
     }
 
     private long request(String token, String json) throws Exception {

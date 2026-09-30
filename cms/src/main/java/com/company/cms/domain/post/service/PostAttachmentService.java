@@ -45,7 +45,7 @@ public class PostAttachmentService {
                 .originalFilename(file.getOriginalFilename())
                 .storedUrl(storedUrl)
                 .fileSize(file.getSize())
-                .contentType(file.getContentType())
+                .contentType(com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(file.getOriginalFilename()))
                 .build();
 
         return postAttachmentRepository.save(attachment).getId();
@@ -60,7 +60,7 @@ public class PostAttachmentService {
         return new AttachmentDownload(
                 fileStorageService.load(attachment.getStoredUrl()),
                 attachment.getOriginalFilename(),
-                attachment.getContentType());
+                com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(attachment.getOriginalFilename()));
     }
 
     @Transactional

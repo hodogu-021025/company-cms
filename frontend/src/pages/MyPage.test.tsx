@@ -101,7 +101,7 @@ describe("MyPage 이메일 변경", () => {
     await waitFor(() =>
       expect(client.apiJson).toHaveBeenCalledWith("/users/me", {
         method: "PUT",
-        body: JSON.stringify({ fullName: "새 이름", email: "member@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: null }),
+        body: JSON.stringify({ fullName: "새 이름", email: "member@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: null, currentPassword: null }),
       }),
     );
   });
@@ -126,11 +126,17 @@ describe("MyPage 이메일 변경", () => {
     expect(client.apiJson).toHaveBeenCalledWith("/auth/email/verify", { method: "POST", body: JSON.stringify({ email: "new@star.com", code: "123456" }) });
     await screen.findByRole("status", { name: "이메일 인증 완료" });
 
+    // 이메일을 바꿀 때는 현재 비밀번호도 받는다
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(screen.getByText("이메일을 바꾸려면 현재 비밀번호를 입력해주세요.")).toBeInTheDocument();
+    expect(client.apiJson).not.toHaveBeenCalledWith("/users/me", expect.anything());
+    await userEvent.type(screen.getByLabelText("현재 비밀번호", { selector: "#profile-emailPassword" }), "mypass1234");
+
     await userEvent.click(screen.getByRole("button", { name: "저장" }));
     await waitFor(() =>
       expect(client.apiJson).toHaveBeenCalledWith("/users/me", {
         method: "PUT",
-        body: JSON.stringify({ fullName: "김회원", email: "new@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: "verified-token" }),
+        body: JSON.stringify({ fullName: "김회원", email: "new@star.com", phoneNumber: "010-1111-2222", emailVerificationToken: "verified-token", currentPassword: "mypass1234" }),
       }),
     );
   });

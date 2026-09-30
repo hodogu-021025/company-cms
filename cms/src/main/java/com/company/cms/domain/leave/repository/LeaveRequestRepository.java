@@ -115,4 +115,26 @@ public interface LeaveRequestRepository extends JpaRepository<LeaveRequest, Long
                                                    @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     List<LeaveRequest> findAllByUserId(Long userId);
+
+    // 신청자 번호만 (엔티티를 읽지 않는다 — 신청자 행을 잠근 뒤에 신청을 새로 읽으려고)
+    @Query("SELECT l.user.id FROM LeaveRequest l WHERE l.id = :id")
+    Optional<Long> findOwnerId(@Param("id") Long id);
+
+    // 그 해에 걸친 승인 대기 연차·반차 (잔여에서 미리 뺀다. 연말을 걸친 신청은 그 해 몫만 센다)
+    @Query("""
+        SELECT l FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.PENDING
+          AND l.type IN (:annualTypes) AND l.startDate <= :to AND l.endDate >= :from
+        """)
+    List<LeaveRequest> findPendingAnnualOverlapping(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                                                    @Param("annualTypes") List<com.company.cms.domain.leave.entity.LeaveType> annualTypes);
+
+    // 그날 승인된 반차 종류 (지각·조퇴 기준을 옮긴다)
+    @Query("""
+        SELECT l.type FROM LeaveRequest l
+        WHERE l.user.id = :userId AND l.status = com.company.cms.domain.leave.entity.LeaveStatus.APPROVED
+          AND l.type IN (com.company.cms.domain.leave.entity.LeaveType.HALF_AM, com.company.cms.domain.leave.entity.LeaveType.HALF_PM)
+          AND l.startDate = :date
+        """)
+    List<com.company.cms.domain.leave.entity.LeaveType> findApprovedHalfDayTypes(@Param("userId") Long userId, @Param("date") LocalDate date);
 }

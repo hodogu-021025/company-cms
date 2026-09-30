@@ -2,12 +2,16 @@ package com.company.cms.domain.messenger.service;
 
 import com.company.cms.domain.leave.event.LeaveDecidedEvent;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.event.EventListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDate;
 
-// STAR Bot 의 휴가 알림: 신청자에게 승인·반려 진행 상태표를 보낸다 (같은 트랜잭션 안에서 이벤트를 받는다).
+// STAR Bot 의 휴가 알림: 신청자에게 승인·반려 진행 상태표를 보낸다.
+// 결정이 커밋된 뒤에 보낸다: 알림을 저장하다 실패해도 휴가 결정이 되돌려지지 않게 (실패는 로그만 남긴다).
 // 결정권자(팀장·관리자)에게는 봇 알림 대신 인트라넷 왼쪽 "알림" 카드에 결정할 신청이 뜬다 (NotificationCard).
 // 신청자의 알림 카드 기록은 notification 도메인의 LeaveDecisionNotifier 가 남긴다.
 // 양식: 첫 줄 "[알림]"(화면에서 파란색), 그 아래 줄들.
@@ -18,11 +22,17 @@ public class LeaveNotificationListener {
     public static final String PREFIX = "[알림]";
     private static final String[] WEEKDAYS = {"월", "화", "수", "목", "금", "토", "일"};
 
+    private static final Logger log = LoggerFactory.getLogger(LeaveNotificationListener.class);
+
     private final MessengerService messengerService;
 
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onDecided(LeaveDecidedEvent e) {
-        messengerService.sendBotMessage(e.requesterId(), statusBoard(e));
+        try {
+            messengerService.sendBotMessage(e.requesterId(), statusBoard(e));
+        } catch (RuntimeException ex) {
+            log.warn("STAR Bot 휴가 알림을 보내지 못했습니다: leaveId={}, requesterId={}", e.leaveId(), e.requesterId(), ex);
+        }
     }
 
     // 신청자에게 보내는 진행 상태표

@@ -60,6 +60,7 @@ public class AttendanceCorrectionService {
     private final NotificationService notificationService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRepository;
 
     @Transactional
     public CorrectionDtos.Response create(Long userId, CorrectionDtos.CreateRequest request) {
@@ -178,8 +179,11 @@ public class AttendanceCorrectionService {
             checkAgainst(record, correction.getClockIn(), correction.getClockOut());
             LocalDate day = correction.getWorkDate();
             LocalDateTime clockOut = correction.getClockOut() != null ? correction.getClockOut() : record == null ? null : record.getClockOut();
-            boolean late = AttendanceRules.isLate(day, correction.getClockIn().toLocalTime());
-            boolean earlyLeave = clockOut != null && AttendanceRules.isEarlyLeave(day, clockOut);
+            // 그날 승인된 반차가 있으면 지각·조퇴 기준을 옮긴다 (출퇴근과 같은 판정)
+            List<com.company.cms.domain.leave.entity.LeaveType> halfDays = leaveRepository.findApprovedHalfDayTypes(correction.getUser().getId(), day);
+            com.company.cms.domain.leave.entity.LeaveType halfDay = halfDays.isEmpty() ? null : halfDays.get(0);
+            boolean late = AttendanceRules.isLate(day, correction.getClockIn().toLocalTime(), halfDay);
+            boolean earlyLeave = clockOut != null && AttendanceRules.isEarlyLeave(day, clockOut, halfDay);
             if (record == null) {
                 record = new AttendanceRecord(correction.getUser(), day, correction.getClockIn(), late);
                 if (clockOut != null) record.clockOut(clockOut, earlyLeave);

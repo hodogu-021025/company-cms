@@ -3,12 +3,13 @@ import { formatDateTime } from "../../lib/format";
 
 // 휴가 신청 목록과 승인함이 함께 쓰는 조각: 상태 칩, 결정 내역, 작은 버튼 스타일
 
+// 테마 토큰을 써서 어두운 테마에서도 읽히게 한다
 const STATUS_COLOR: Record<string, string> = {
-  "팀장 승인 대기": "#d97706",
-  "관리자 승인 대기": "#d97706",
-  승인: "#16a34a",
-  반려: "#dc2626",
-  취소: "#6b7280",
+  "팀장 승인 대기": "var(--color-warning)",
+  "관리자 승인 대기": "var(--color-warning)",
+  승인: "var(--color-success)",
+  반려: "var(--color-danger)",
+  취소: "var(--color-text-muted)",
 };
 
 export function StatusChip({ leave }: { leave: Pick<LeaveRequest, "status" | "step"> }) {

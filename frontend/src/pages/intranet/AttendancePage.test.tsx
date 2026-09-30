@@ -203,6 +203,17 @@ describe("AttendancePage", () => {
     expect(await screen.findAllByText("테스트공휴일")).toHaveLength(2);
   });
 
+  it("근무 중인데 점심시간이면 상태를 '점심시간'으로 띄우고, 멈춘 근무 시간과 다시 세는 시각을 곁들인다", async () => {
+    // 09:12 출근, 지금 12:30 → 점심 전까지 2시간 48분에서 멈춰 있다
+    api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(12, 30), record: working });
+    renderPage();
+    expect(await screen.findByText("점심시간", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("2시간 48분 근무 · 13:00부터 다시 셉니다")).toBeInTheDocument();
+    expect(screen.queryByText(/근무 중$/, { selector: "strong" })).toBeNull();
+    // 근무 중이므로 퇴근 버튼은 그대로
+    expect(screen.getByRole("button", { name: "퇴근" })).toBeInTheDocument();
+  });
+
   it("출근 전에는 출근 버튼, 누르면 기록되고 근무 중(퇴근 버튼)으로 바뀐다", async () => {
     api.clockIn.mockImplementation(() => {
       api.fetchTodayAttendance.mockResolvedValue({ ...before, now: at(10, 0), record: working });

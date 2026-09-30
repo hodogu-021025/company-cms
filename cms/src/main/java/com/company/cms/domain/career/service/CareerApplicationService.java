@@ -121,7 +121,7 @@ public class CareerApplicationService {
                 posting.group(), posting.id(), posting.title(), posting.postedOn(), posting.deadline(), applicant,
                 applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
                 request.message() == null || request.message().isBlank() ? null : request.message().strip(),
-                file.getOriginalFilename(), storedUrl, file.getSize(), file.getContentType()));
+                file.getOriginalFilename(), storedUrl, file.getSize(), AttachmentPolicy.contentTypeOf(file.getOriginalFilename())));
         // 적성검사는 지금 바로 시작된다 (30분). 메일은 검사 결과가 나올 때 AptitudeTestService 가 보낸다
         testService.beginForNewApplication(application);
         return application.getId();
@@ -207,7 +207,7 @@ public class CareerApplicationService {
     public InquiryAttachmentDownload download(CareerScope scope, Long id) {
         CareerApplication application = find(scope, id);
         return new InquiryAttachmentDownload(
-                fileStorageService.load(application.getStoredUrl()), application.getOriginalFilename(), application.getContentType());
+                fileStorageService.load(application.getStoredUrl()), application.getOriginalFilename(), AttachmentPolicy.contentTypeOf(application.getOriginalFilename()));
     }
 
     // 지원서와 이력서 파일을 함께 지운다 (채용 관리의 삭제)

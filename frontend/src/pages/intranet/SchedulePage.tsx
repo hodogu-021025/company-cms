@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import {
   SCHEDULE_TYPE_COLOR,
   SCHEDULE_TYPE_LABEL,
+  chipBackground,
   createSchedule,
   deleteSchedule,
   fetchSchedules,
@@ -15,11 +16,13 @@ import {
   type ScheduleType,
 } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
+import { isAdmin } from "../../api/types";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
 import { holidayName, useHolidays, yearsAround } from "../../api/holidays";
 import { fetchLeaveCalendar, LEAVE_TYPE_LABEL, onLeaveApprovalsChanged, type LeaveCalendarEntry } from "../../api/leaves";
+import { useHourTick } from "../../lib/useHourTick";
 import { panelCardStyle } from "../../styles/shared";
 
 // 인트라넷 일정: 월간 달력. 일자 칸을 누르면 그 주 아래로 칸이 확장되어 0~23시 1시간 단위 슬롯이 나오고,
@@ -79,7 +82,12 @@ export function SchedulePage() {
         setSchedules(list);
         setError(null);
       })
-      .catch((err) => !cancelled && setError(err instanceof ApiError ? err.message : "일정을 불러오지 못했습니다."));
+      .catch((err) => {
+        if (cancelled) return;
+        // 이전 달의 일정이 오류와 함께 남아 새 달의 것처럼 보이지 않게 비운다
+        setSchedules(null);
+        setError(err instanceof ApiError ? err.message : "일정을 불러오지 못했습니다.");
+      });
     return () => {
       cancelled = true;
     };
@@ -128,7 +136,8 @@ export function SchedulePage() {
     return map;
   }, [leaves, rangeFrom, rangeTo]);
 
-  const todayKey = toDateKey(new Date());
+  // 자정이 지나면 오늘 표시도 옮겨 간다
+  const todayKey = toDateKey(new Date(useHourTick()));
 
   function closeEditor() {
     if (selectedKey === null) return;
@@ -143,17 +152,23 @@ export function SchedulePage() {
     setClosingKey(null);
     setSelectedKey(key);
   }
-  function moveMonth(delta: number) {
-    setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1));
+  // 달을 옮기면 이전 달의 일정·휴가를 비우고 로딩을 보여준다 (새 달을 받는 동안 "일정 없음"처럼 보이지 않게)
+  function showMonth(next: Date) {
+    if (next.getFullYear() === month.getFullYear() && next.getMonth() === month.getMonth()) return;
+    setMonth(next);
+    setSchedules(null);
+    setLeaves([]);
+    setError(null);
     setSelectedKey(null);
     setClosingKey(null);
+  }
+  function moveMonth(delta: number) {
+    showMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
   }
   // 이번 달로 돌아간다 (날짜 칸은 자동으로 열지 않는다)
   function goThisMonth() {
     const now = new Date();
-    setMonth(new Date(now.getFullYear(), now.getMonth(), 1));
-    setSelectedKey(null);
-    setClosingKey(null);
+    showMonth(new Date(now.getFullYear(), now.getMonth(), 1));
   }
   // 열려 있거나 닫히는 중인 날짜
   const displayKey = selectedKey ?? closingKey;
@@ -250,6 +265,17 @@ function WeekRow({
         const selected = i === selectedIndex && !closing;
         const isToday = cell.key === todayKey;
         const holiday = holidayName(cell.key);
+        const leaveCount = (leavesByDate.get(cell.key) ?? []).length;
+        // 화면 낭독기가 칸 안의 글을 이어 읽지 않고 날짜와 건수를 한 번에 읽게 한다
+        const cellLabel = [
+          `${cell.date.getMonth() + 1}월 ${cell.date.getDate()}일 ${WEEKDAYS[cell.date.getDay()]}요일`,
+          isToday ? "오늘" : null,
+          holiday,
+          items.length > 0 ? `일정 ${items.length}건` : "일정 없음",
+          leaveCount > 0 ? `휴가 ${leaveCount}명` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
         return (
           <button
             key={cell.key}
@@ -257,6 +283,7 @@ function WeekRow({
             onClick={() => onSelect(cell.key)}
             className={`schedule-day${selected ? " is-selected" : ""}`}
             aria-pressed={selected}
+            aria-label={cellLabel}
             style={{
               minHeight: 96,
               padding: "8px 8px 6px",
@@ -264,7 +291,7 @@ function WeekRow({
               border: "none",
               borderTop: "1px solid var(--color-border)",
               borderLeft: i === 0 ? "none" : "1px solid var(--color-border)",
-              backgroundColor: selected ? "rgba(37, 99, 235, 0.08)" : "transparent",
+              backgroundColor: selected ? "color-mix(in srgb, var(--color-primary) 8%, transparent)" : "transparent",
               color: cell.inMonth ? "var(--color-text)" : "var(--color-text-muted)",
               opacity: cell.inMonth ? 1 : 0.55,
               cursor: "pointer",
@@ -309,6 +336,7 @@ function WeekRow({
               return (
                 <span
                   key={`leave-${leave.id}`}
+                  className="schedule-chip"
                   title={`${leave.userName}${leave.department && !leave.mine ? ` (${leave.department})` : ""} ${LEAVE_TYPE_LABEL[leave.type]}${pending ? " (승인 대기)" : ""}`}
                   style={{
                     fontSize: 11,
@@ -316,7 +344,7 @@ function WeekRow({
                     padding: "0 6px",
                     borderRadius: 4,
                     color: pending ? LEAVE_CHIP_COLOR : "#fff",
-                    backgroundColor: pending ? "transparent" : LEAVE_CHIP_COLOR,
+                    backgroundColor: pending ? "transparent" : chipBackground(LEAVE_CHIP_COLOR),
                     border: pending ? `1px dashed ${LEAVE_CHIP_COLOR}` : "none",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -331,6 +359,7 @@ function WeekRow({
             {items.slice(0, MAX_CHIPS).map((s) => (
               <span
                 key={s.id}
+                className="schedule-chip"
                 title={`${formatHourRange(s.startHour, s.endHour)} ${s.title}`}
                 style={{
                   fontSize: 11,
@@ -338,7 +367,7 @@ function WeekRow({
                   padding: "0 6px",
                   borderRadius: 4,
                   color: "#fff",
-                  backgroundColor: SCHEDULE_TYPE_COLOR[s.type],
+                  backgroundColor: chipBackground(SCHEDULE_TYPE_COLOR[s.type]),
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
@@ -396,8 +425,11 @@ function DayEditor({
     const timer = window.setTimeout(onClosed, EDITOR_CLOSE_MS + 50);
     return () => window.clearTimeout(timer);
   }, [closing, onClosed]);
-  // 열려 있는 입력 폼: 새 일정(startHour~endHour) 또는 기존 일정 수정(schedule)
-  const [draft, setDraft] = useState<{ startHour: number; endHour: number; schedule: Schedule | null } | null>(null);
+  // 열려 있는 입력 폼: 새 일정(startHour~endHour) 또는 기존 일정 수정(schedule).
+  // seq 는 폼을 새로 열 때만 바뀐다 — 폼 안에서 시간을 고치면 범위만 따라오고 폼은 그대로다
+  // (예전에는 시작 시간을 바꾸면 폼이 새로 그려져 적던 제목·내용이 지워지고 종류가 팀일정으로 돌아갔다)
+  const [draft, setDraft] = useState<{ startHour: number; endHour: number; schedule: Schedule | null; seq: number } | null>(null);
+  const draftSeq = useRef(0);
   const [message, setMessage] = useState<string | null>(null);
   // 빈 슬롯을 두 번 눌러 범위를 정한다: 첫 클릭 = 시작 시간, 두 번째 클릭 = 마지막 시간(그 시간대까지 포함)
   const [pendingStart, setPendingStart] = useState<number | null>(null);
@@ -413,7 +445,7 @@ function DayEditor({
     const to = Math.max(pendingStart, h);
     setPendingStart(null);
     setHoverHour(null);
-    setDraft({ startHour: from, endHour: to + 1, schedule: null });
+    setDraft({ startHour: from, endHour: to + 1, schedule: null, seq: ++draftSeq.current });
   }
   // 범위를 고르는 중에는 커서가 올라간 슬롯까지, 입력칸이 열린 뒤에는 폼에 적힌 시간 범위를 회색으로 칠해 준다.
   // 입력칸에서 시작·종료 시간을 바꾸면 onRangeChange 로 draft 가 따라와 칠해진 범위도 같이 움직인다.
@@ -517,6 +549,8 @@ function DayEditor({
               onClick={() => pickSlot(h)}
               onMouseEnter={() => pendingStart !== null && setHoverHour(h)}
               onMouseLeave={() => pendingStart !== null && setHoverHour(null)}
+              onFocus={() => pendingStart !== null && setHoverHour(h)}
+              onBlur={() => pendingStart !== null && setHoverHour(null)}
               aria-label={pendingStart === null ? `${h}시 시간 칸에서 일정 추가` : `${h}시까지 선택 (시간 칸)`}
               aria-pressed={pendingStart === h}
               style={{
@@ -550,6 +584,8 @@ function DayEditor({
               onClick={() => pickSlot(h)}
               onMouseEnter={() => pendingStart !== null && setHoverHour(h)}
               onMouseLeave={() => pendingStart !== null && setHoverHour(null)}
+              onFocus={() => pendingStart !== null && setHoverHour(h)}
+              onBlur={() => pendingStart !== null && setHoverHour(null)}
               aria-label={pendingStart === null ? `${h}시에 일정 추가` : `${h}시까지 선택`}
               aria-pressed={pendingStart === h}
               style={{
@@ -584,7 +620,7 @@ function DayEditor({
           >
             <button
               type="button"
-              onClick={() => { setPendingStart(null); setDraft({ startHour: s.startHour, endHour: s.endHour, schedule: s }); }}
+              onClick={() => { setPendingStart(null); setDraft({ startHour: s.startHour, endHour: s.endHour, schedule: s, seq: ++draftSeq.current }); }}
               title={[formatHourRange(s.startHour, s.endHour), s.title, ownerLabel(s, myUserId)].filter(Boolean).join(" · ")}
               style={{
                 flex: 1,
@@ -633,7 +669,7 @@ function DayEditor({
 
       {draft && (
         <ScheduleForm
-          key={draft.schedule?.id ?? `new-${draft.startHour}`}
+          key={draft.schedule ? `edit-${draft.schedule.id}` : `new-${draft.seq}`}
           dateKey={cell.key}
           startHour={draft.startHour}
           endHour={draft.endHour}
@@ -678,6 +714,14 @@ function ScheduleForm({
   onRangeChange?: (startHour: number, endHour: number) => void;
 }) {
   const readOnly = schedule !== null && !schedule.editable;
+  const { user } = useAuth();
+  // 고를 수 있는 종류 (서버 규칙과 같다): 회사일정은 관리자만(이미 회사일정인 것은 그대로 보여 준다),
+  // 남의 일정(팀장·관리자가 고치는 팀일정)은 개인일정으로 바꿀 수 없다
+  const mine = schedule === null || schedule.ownerId === myUserId;
+  const typeOptions = (Object.keys(SCHEDULE_TYPE_LABEL) as ScheduleType[])
+    .filter((t) => t !== "COMPANY" || isAdmin(user) || schedule?.type === "COMPANY")
+    .filter((t) => t !== "PERSONAL" || mine)
+    .map((t) => ({ value: t, label: SCHEDULE_TYPE_LABEL[t] }));
   const [title, setTitle] = useState(schedule?.title ?? "");
   const [description, setDescription] = useState(schedule?.description ?? "");
   const [startHour, setStartHour] = useState(schedule?.startHour ?? initialStart);
@@ -707,7 +751,7 @@ function ScheduleForm({
     <form onSubmit={handleSubmit} style={{ margin: "0 16px 16px", padding: 14, border: `1px solid ${SCHEDULE_TYPE_COLOR[type]}`, borderRadius: 8, display: "grid", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <strong style={{ fontSize: 14, color: "var(--color-text)" }}>{schedule ? (readOnly ? "일정 보기" : "일정 수정") : "새 일정"}</strong>
-        <SelectMenu ariaLabel="일정 종류" value={type} onChange={setType} disabled={readOnly} minWidth={110} options={(Object.keys(SCHEDULE_TYPE_LABEL) as ScheduleType[]).map((t) => ({ value: t, label: SCHEDULE_TYPE_LABEL[t] }))} />
+        <SelectMenu ariaLabel="일정 종류" value={type} onChange={setType} disabled={readOnly} minWidth={110} options={typeOptions} />
         <SelectMenu
           ariaLabel="시작 시간"
           value={String(startHour)}

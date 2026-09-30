@@ -73,7 +73,7 @@ public class S3FileStorageService implements FileStorageService {
                     PutObjectRequest.builder()
                             .bucket(bucket)
                             .key(key)
-                            .contentType(file.getContentType())
+                            .contentType(AttachmentPolicy.contentTypeOf(file.getOriginalFilename()))
                             .contentLength(file.getSize())
                             .build(),
                     RequestBody.fromInputStream(in, file.getSize()));

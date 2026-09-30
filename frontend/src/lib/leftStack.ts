@@ -34,11 +34,21 @@ export function resetLeftStackMedia(): void {
 
 // 인트라넷 왼쪽 고정 카드 묶음(알림·오늘 할 일)의 너비.
 // 카드 오른쪽 끝이 본문 시작점에서 STACK_LEFT 만큼 떨어지도록 늘린다 (왼쪽 여백과 같은 간격).
-// 화면마다 본문 너비가 달라(640~1080px) 고정값 대신 지금 보이는 본문의 시작 위치로 계산한다.
+// 본문 시작점은 인트라넷 화면의 공통 본문 폭으로 계산한다 (intranetContentLeft).
 export const STACK_LEFT = 20;
 export const STACK_MIN_WIDTH = 272;
 // 아주 넓은 모니터에서 카드가 지나치게 넓어지지 않게 한다
 export const STACK_MAX_WIDTH = 560;
+
+// 인트라넷 화면은 모두 본문 최대 폭 1080px, 좌우 여백 24px 로 맞춘다 (페이지마다 폭이 다르면 카드 크기가 오락가락했다).
+// 카드 묶음은 실제 본문을 재지 않고 이 값으로 본문 시작점을 계산해, 페이지를 옮기는 중(본문이 아직 없을 때)에도 크기가 그대로다
+export const INTRANET_CONTENT_WIDTH = 1080;
+export const INTRANET_CONTENT_PADDING = 24;
+
+// 화면(스크롤바 뺀) 너비에서 인트라넷 본문 내용이 시작하는 x 좌표
+export function intranetContentLeft(viewportWidth: number): number {
+  return Math.max(0, (viewportWidth - INTRANET_CONTENT_WIDTH) / 2) + INTRANET_CONTENT_PADDING;
+}
 
 // 최소 너비로 놓아도 본문과 STACK_LEFT 만큼 떨어지는지. 아니면 카드 묶음을 숨겨 본문을 덮지 않게 한다
 export function stackFits(contentLeft: number): boolean {

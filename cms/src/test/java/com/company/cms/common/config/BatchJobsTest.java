@@ -5,6 +5,7 @@ import com.company.cms.domain.career.service.AptitudeTestService;
 import com.company.cms.domain.holiday.HolidayService;
 import com.company.cms.domain.notification.service.NotificationService;
 import com.company.cms.domain.user.service.EmailVerificationService;
+import com.company.cms.domain.user.service.RefreshTokenService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -21,6 +22,7 @@ class BatchJobsTest {
             .withBean(HolidayService.class, () -> mock(HolidayService.class))
             .withBean(EmailVerificationService.class, () -> mock(EmailVerificationService.class))
             .withBean(NotificationService.class, () -> mock(NotificationService.class))
+            .withBean(RefreshTokenService.class, () -> mock(RefreshTokenService.class))
             .withUserConfiguration(BatchJobs.class);
 
     @Test
@@ -34,12 +36,14 @@ class BatchJobsTest {
             jobs.syncHolidays();
             jobs.purgeEmailVerifications();
             jobs.purgeOldNotifications();
+            jobs.purgeRefreshTokens();
             verify(context.getBean(AttendanceService.class)).autoClockOut();
             verify(context.getBean(AttendanceService.class)).autoEndOvertime();
             verify(context.getBean(AptitudeTestService.class)).expireOverdue();
             verify(context.getBean(HolidayService.class)).syncMonthly();
             verify(context.getBean(EmailVerificationService.class)).purgeStale();
             verify(context.getBean(NotificationService.class)).purgeOldRead();
+            verify(context.getBean(RefreshTokenService.class)).purgeExpired();
         });
     }
 

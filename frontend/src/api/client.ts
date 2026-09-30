@@ -6,6 +6,15 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+// 로그인한 줄 알고 보낸 요청이 401 을 받고 재발급(refresh)까지 실패하면 로그인 세션이 끝난 것이다.
+// AuthProvider 가 이 알림을 받아 화면의 로그인 상태도 풀어, 로그인된 것처럼 보이는데 요청만 계속 실패하는 일이 없게 한다
+const sessionExpiredListeners = new Set<() => void>();
+
+export function onSessionExpired(listener: () => void): () => void {
+  sessionExpiredListeners.add(listener);
+  return () => sessionExpiredListeners.delete(listener);
+}
+
 interface ApiErrorBody {
   message?: string;
 }
@@ -70,11 +79,13 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
   // /auth/**는 재시도 대상에서 제외: 로그인 실패(401)를 재발급 시도로 오해하면 안 되고,
   // /auth/refresh 자체가 401이면 재발급도 이미 실패한 것이라 재시도할 게 없다.
   if (response.status === 401 && !path.startsWith("/auth/")) {
+    const hadSession = accessToken !== null;
     const refreshed = await refreshAccessToken();
     if (refreshed) {
       const [retryUrl, retryInit] = buildRequest(path, options);
       return fetch(retryUrl, retryInit);
     }
+    if (hadSession) sessionExpiredListeners.forEach((listener) => listener());
   }
 
   return response;

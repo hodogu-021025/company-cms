@@ -107,6 +107,55 @@ describe("TeamAttendancePage", () => {
     await waitFor(() => expect(api.fetchTeamAttendance).toHaveBeenLastCalledWith(`${prev.getFullYear()}-${pad(prev.getMonth() + 1)}`, undefined));
   });
 
+  it("오늘 현황을 팀별 카드로 정해진 순서로 보여주고, 근무 중·출근 전·기타 탭을 누르면 그 사람들 이름이 펼쳐진다 (미배정은 빼고 센다)", async () => {
+    const before = { state: "BEFORE" as const, clockIn: null, clockOut: null, status: null };
+    api.fetchTeamAttendance.mockResolvedValue({
+      ...team,
+      all: true,
+      departments: ["개발팀", "영업팀", "운영팀"],
+      members: [
+        member(11, "최영업", "영업팀", before),
+        member(12, "한영업", "영업팀", { state: "WORKING", clockIn: `${todayIso}T08:55:00`, clockOut: null, status: "NORMAL" }),
+        member(13, "정운영", "운영팀", { state: "DONE", clockIn: `${todayIso}T07:00:00`, clockOut: `${todayIso}T16:00:00`, status: "NORMAL" }),
+        member(14, "오개발", "개발팀", before),
+        member(15, "유개발", "개발팀", before),
+        member(17, "강개발", "개발팀", { state: "LEAVE", clockIn: null, clockOut: null, status: null, leaveType: "SICK" }),
+        member(16, "무소속", "", before),
+      ],
+    });
+    renderPage();
+    await screen.findByRole("table");
+
+    const overview = screen.getByLabelText("오늘 현황");
+    // 미배정(무소속)은 합계에도 팀 카드에도 없다
+    expect(overview).toHaveTextContent("출근 전 3명");
+    expect(overview).not.toHaveTextContent("무소속");
+    const cards = within(overview).getAllByLabelText(/ 오늘 현황$/);
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["개발팀 오늘 현황", "운영팀 오늘 현황", "영업팀 오늘 현황"]);
+    expect(cards[0]).toHaveTextContent("출근 0 / 3명");
+    expect(cards[2]).toHaveTextContent("출근 1 / 2명");
+
+    // 탭: 처음에는 이름이 접혀 있고, 사람이 없는 탭은 누를 수 없다
+    const dev = cards[0];
+    expect(within(dev).getByRole("button", { name: "근무 중 0명" })).toBeDisabled();
+    expect(within(dev).queryByLabelText("개발팀 출근 전")).toBeNull();
+
+    await userEvent.click(within(dev).getByRole("button", { name: "출근 전 2명" }));
+    expect(within(dev).getByLabelText("개발팀 출근 전")).toHaveTextContent("오개발");
+    expect(within(dev).getByLabelText("개발팀 출근 전")).toHaveTextContent("유개발");
+
+    // 기타: 휴가 종류를 이름 옆에 붙인다. 다른 탭을 누르면 바뀌고, 같은 탭을 다시 누르면 접힌다
+    await userEvent.click(within(dev).getByRole("button", { name: "기타 1명" }));
+    expect(within(dev).queryByLabelText("개발팀 출근 전")).toBeNull();
+    expect(within(dev).getByLabelText("개발팀 기타")).toHaveTextContent("강개발병가");
+    await userEvent.click(within(dev).getByRole("button", { name: "기타 1명" }));
+    expect(within(dev).queryByLabelText("개발팀 기타")).toBeNull();
+
+    // 근무 중 탭: 퇴근한 사람은 표시를 붙인다
+    await userEvent.click(within(cards[1]).getByRole("button", { name: "근무 중 1명" }));
+    expect(within(cards[1]).getByLabelText("운영팀 근무 중")).toHaveTextContent("정운영퇴근");
+  });
+
   it("줄을 누르면 그 사람의 날짜별 기록이 펼쳐지고, 다시 누르면 접힌다", async () => {
     api.fetchTeamMemberAttendance.mockResolvedValue({
       month: monthIso,

@@ -1,7 +1,9 @@
 package com.company.cms;
 
 import com.company.cms.domain.attendance.AttendanceRules;
+import com.company.cms.domain.attendance.dto.TeamRecordRow;
 import com.company.cms.domain.attendance.entity.AttendanceStatus;
+import com.company.cms.domain.leave.entity.LeaveType;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -25,6 +27,22 @@ class AttendanceRulesTest {
         assertFalse(AttendanceRules.isEarlyLeave(MONDAY, LocalTime.of(18, 0)));
     }
 
+    // 승인된 반차가 있는 날은 기준이 바뀐다: 오전 반차면 13:10 까지 출근해도 지각이 아니고, 오후 반차면 12:00 부터 퇴근해도 조퇴가 아니다
+    @Test
+    void 반차가_있는_날은_지각_조퇴_기준이_반나절만큼_옮겨진다() {
+        assertFalse(AttendanceRules.isLate(MONDAY, LocalTime.of(13, 10), LeaveType.HALF_AM));
+        assertTrue(AttendanceRules.isLate(MONDAY, LocalTime.of(13, 11), LeaveType.HALF_AM));
+        assertTrue(AttendanceRules.isLate(MONDAY, LocalTime.of(9, 30), null));
+        // 오후 반차는 출근 기준을 바꾸지 않는다
+        assertTrue(AttendanceRules.isLate(MONDAY, LocalTime.of(9, 30), LeaveType.HALF_PM));
+
+        assertFalse(AttendanceRules.isEarlyLeave(MONDAY, MONDAY.atTime(12, 0), LeaveType.HALF_PM));
+        assertTrue(AttendanceRules.isEarlyLeave(MONDAY, MONDAY.atTime(11, 59), LeaveType.HALF_PM));
+        assertTrue(AttendanceRules.isEarlyLeave(MONDAY, MONDAY.atTime(12, 0), null));
+        // 오전 반차는 퇴근 기준을 바꾸지 않는다
+        assertTrue(AttendanceRules.isEarlyLeave(MONDAY, MONDAY.atTime(17, 0), LeaveType.HALF_AM));
+    }
+
     @Test
     void 점심시간과_겹치는_만큼은_근무에서_빠진다() {
         // 09:00~18:00 이면 12:00~13:00 한 시간이 빠진다
@@ -35,6 +53,17 @@ class AttendanceRulesTest {
         assertEquals(30, AttendanceRules.lunchBreakMinutes(MONDAY, MONDAY.atTime(12, 30), MONDAY.atTime(15, 0)));
         // 점심 뒤 구간은 그대로
         assertEquals(0, AttendanceRules.lunchBreakMinutes(MONDAY, MONDAY.atTime(14, 0), MONDAY.atTime(18, 0)));
+    }
+
+    @Test
+    void 근무_시간은_초_단위로_점심시간을_뺀_뒤_분으로_내린다() {
+        // 11:17:22 출근, 12:30:50 퇴근: 73분 28초 - 점심 30분 50초 = 42분 38초 → 42분
+        // (따로 분으로 내린 뒤 빼면 73 - 30 = 43분이 되어, 점심시간에 근무가 1분 늘어난 것처럼 보였다)
+        TeamRecordRow row = new TeamRecordRow(1L, MONDAY, MONDAY.atTime(11, 17, 22), MONDAY.atTime(12, 30, 50), null, null, null, null);
+        assertEquals(42L, row.workedMinutes());
+        // 점심 전후로 온종일: 09:00:30 ~ 18:00:10 → 8시간 59분 40초 - 1시간 = 7시간 59분 40초 → 479분
+        TeamRecordRow day = new TeamRecordRow(1L, MONDAY, MONDAY.atTime(9, 0, 30), MONDAY.atTime(18, 0, 10), null, null, null, null);
+        assertEquals(479L, day.workedMinutes());
     }
 
     @Test

@@ -146,7 +146,7 @@ export function LoginPage() {
             </label>
 
             {error && (
-              <p style={{ color: "var(--color-danger)", fontSize: 13, margin: "8px 0 0" }}>{error}</p>
+              <p role="alert" style={{ color: "var(--color-danger)", fontSize: 13, margin: "8px 0 0" }}>{error}</p>
             )}
 
             <button

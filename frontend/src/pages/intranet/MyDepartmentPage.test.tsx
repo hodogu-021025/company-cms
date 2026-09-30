@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DepartmentGroup } from "../../api/departments";
 
@@ -15,8 +16,8 @@ const group: DepartmentGroup = {
   id: 1,
   name: "개발팀",
   members: [
-    { id: 1, username: "lead", fullName: "박팀장", email: "lead@x.com", phoneNumber: "010-1111-2222", manager: true, admin: false, online: true, lastSeenAt: new Date().toISOString() },
-    { id: 2, username: "me", fullName: "김직원", email: "me@x.com", phoneNumber: null, manager: false, admin: false, online: false, lastSeenAt: null },
+    { id: 1, fullName: "박팀장", email: "lead@x.com", phoneNumber: "010-1111-2222", manager: true, admin: false, online: true, lastSeenAt: new Date().toISOString(), inactive: false },
+    { id: 2, fullName: "김직원", email: "me@x.com", phoneNumber: null, manager: false, admin: false, online: false, lastSeenAt: null, inactive: false },
   ],
 };
 
@@ -28,12 +29,12 @@ describe("MyDepartmentPage", () => {
     render(<MyDepartmentPage />);
     expect(await screen.findByRole("heading", { name: "개발팀" })).toBeInTheDocument();
     expect(screen.getByText("2명")).toBeInTheDocument();
-    const lead = screen.getByLabelText("박팀장 구성원");
+    const lead = screen.getByText("박팀장").closest("li")!;
     expect(within(lead).getByText("팀장")).toBeInTheDocument();
     expect(within(lead).getByText("온라인")).toBeInTheDocument();
     expect(within(lead).getByRole("link", { name: "lead@x.com" })).toHaveAttribute("href", "mailto:lead@x.com");
     expect(within(lead).getByRole("link", { name: "010-1111-2222" })).toHaveAttribute("href", "tel:010-1111-2222");
-    const me = screen.getByLabelText("김직원 구성원");
+    const me = screen.getByText("김직원").closest("li")!;
     expect(within(me).getByText("(나)")).toBeInTheDocument();
     expect(within(me).getByText("접속 기록 없음")).toBeInTheDocument();
     expect(within(me).queryByRole("link", { name: /^tel:/ })).toBeNull(); // 전화번호가 없으면 줄이 빠진다
@@ -42,6 +43,15 @@ describe("MyDepartmentPage", () => {
   it("부서가 없으면 안내를 보여준다", async () => {
     api.fetchMyDepartment.mockResolvedValue(null);
     render(<MyDepartmentPage />);
+    expect(await screen.findByText(/아직 배정된 부서가 없습니다/)).toBeInTheDocument();
+    expect(screen.getByText(/관리자가 부서 관리에서 부서를 배정하면/)).toBeInTheDocument();
+  });
+
+  it("불러오지 못하면 다시 시도 버튼으로 다시 읽는다", async () => {
+    api.fetchMyDepartment.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(null);
+    render(<MyDepartmentPage />);
+    expect(await screen.findByText("부서 정보를 불러오지 못했습니다.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
     expect(await screen.findByText(/아직 배정된 부서가 없습니다/)).toBeInTheDocument();
   });
 });

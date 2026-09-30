@@ -33,11 +33,13 @@ public interface AttendanceDay {
         return getOvertimeStart() != null && getOvertimeEnd() == null;
     }
 
-    // 출근부터 퇴근까지의 분에서 점심시간(12:00~13:00)을 뺀 값. 아직 퇴근 전이면 null
+    // 출근부터 퇴근까지에서 점심시간(12:00~13:00)을 뺀 분. 아직 퇴근 전이면 null.
+    // 초 단위로 먼저 빼고 한 번만 분으로 내린다 (따로 내리고 빼면 1분씩 어긋났다)
     default Long workedMinutes() {
         if (getClockOut() == null) return null;
-        long total = Duration.between(getClockIn(), getClockOut()).toMinutes();
-        return Math.max(0, total - AttendanceRules.lunchBreakMinutes(getWorkDate(), getClockIn(), getClockOut()));
+        Duration worked = Duration.between(getClockIn(), getClockOut())
+                .minus(AttendanceRules.lunchBreak(getWorkDate(), getClockIn(), getClockOut()));
+        return Math.max(0, worked.toMinutes());
     }
 
     // 초과 근무 분. 버튼으로 시작해 끝낸 구간만 센다 (진행 중이면 아직 0)

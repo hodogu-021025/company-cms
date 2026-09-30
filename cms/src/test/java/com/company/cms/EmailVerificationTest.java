@@ -49,7 +49,8 @@ class EmailVerificationTest {
 
     @AfterEach
     void tearDown() {
-        for (String email : List.of(EMAIL, "resend_" + EMAIL, "other_" + EMAIL)) {
+        String adminEmail = userRepository.findByUsername("admin").map(u -> u.getEmail().toLowerCase()).orElse("");
+        for (String email : List.of(EMAIL, "resend_" + EMAIL, "other_" + EMAIL, adminEmail)) {
             verificationRepository.findByEmailAndPurpose(email, VerificationPurpose.SIGNUP).ifPresent(verificationRepository::delete);
         }
         userRepository.findByUsername(USERNAME).ifPresent(user -> {
@@ -141,7 +142,19 @@ class EmailVerificationTest {
                 .andExpect(jsonPath("$.message").value("인증코드를 보냈습니다.\n메일함을 확인해주세요."));
         assertNull(mailer.lastCodeFor(adminEmail.toLowerCase()));
         assertEquals(List.of(adminEmail.toLowerCase()), mailer.alreadyRegisteredNotices());
-        assertTrue(verificationRepository.findByEmailAndPurpose(adminEmail.toLowerCase(), VerificationPurpose.SIGNUP).isEmpty());
+
+        // 가입 안 된 이메일과 똑같이 60초 안의 재요청은 429 (응답으로 가입 여부를 가를 수 없다)
+        mockMvc.perform(post("/api/auth/email/send-code").contentType(MediaType.APPLICATION_JSON).content("{\"email\": \"" + adminEmail + "\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value(containsString("초 뒤에 다시 받을 수 있습니다.")));
+    }
+
+    @Test
+    void 가짜_인증으로_가입해도_이메일이_가입돼_있는지는_알려주지_않는다() throws Exception {
+        String adminEmail = userRepository.findByUsername("admin").orElseThrow().getEmail();
+        mockMvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content(signupJson(adminEmail, "made-up-token")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
     }
 
     @Test

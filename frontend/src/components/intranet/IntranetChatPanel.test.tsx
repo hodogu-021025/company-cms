@@ -66,6 +66,20 @@ function renderPanel(onUnreadChange?: (counts: UnreadCounts) => void, admin = tr
 }
 
 describe("IntranetChatPanel", () => {
+  // 키보드·터치에서도 상단 고정 메뉴를 열 수 있다 (공지 방·봇 방에는 메뉴가 없다)
+  it("대화방 줄의 메뉴 버튼으로 상단 고정할 수 있다", async () => {
+    api.fetchRooms.mockResolvedValue([company, direct]);
+    api.setRoomPinned.mockResolvedValue(undefined);
+    renderPanel();
+    await screen.findByRole("button", { name: "김직원 대화방 열기" });
+    expect(screen.queryByRole("button", { name: "공지 대화방 메뉴 열기" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "김직원 대화방 메뉴 열기" }));
+    const item = screen.getByRole("menuitem", { name: "상단 고정" });
+    expect(item).toHaveFocus();
+    await userEvent.click(item);
+    expect(api.setRoomPinned).toHaveBeenCalledWith(2, true);
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     resetChatCaches();
@@ -306,7 +320,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     expect(screen.getByText("회의록.pdf")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "보내기" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "보내기" }));
-    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "");
+    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "", null);
     expect(api.sendMessage).not.toHaveBeenCalled();
 
     // 말풍선에 파일 이름·크기가 있고, 자동 본문("📎 이름")은 따로 적지 않는다
@@ -334,7 +348,7 @@ describe("IntranetChatPanel 전체 방 쓰기 권한", () => {
     await userEvent.upload(screen.getByLabelText("파일 첨부"), file);
     await userEvent.type(screen.getByLabelText("메시지 입력"), "이번 분기 표입니다");
     await userEvent.click(screen.getByRole("button", { name: "보내기" }));
-    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "이번 분기 표입니다");
+    expect(api.sendAttachment).toHaveBeenCalledWith(2, file, "이번 분기 표입니다", null);
     expect(await screen.findByText("이번 분기 표입니다")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "파일 받기: 표.xlsx" })).toBeInTheDocument();
   });
@@ -701,26 +715,44 @@ describe("IntranetChatPanel 실시간 신호", () => {
     await waitFor(() => expect(api.fetchRooms).toHaveBeenCalledTimes(3));
   });
 
-  it("방 화면에서는 그 방 신호와 방 번호 없는 신호에만 메시지를 다시 읽고, 목록은 읽지 않는다", async () => {
+  it("방 화면에서는 그 방 신호와 방 번호 없는 신호에 메시지를 다시 읽고, 다른 방 신호에는 목록(안 읽은 수)만 읽는다", async () => {
     renderPanel();
     await userEvent.click(await screen.findByRole("button", { name: "공지 대화방 열기" }));
     await screen.findByText("회의 10시");
     expect(api.fetchMessages).toHaveBeenCalledTimes(1);
     const roomCalls = api.fetchRooms.mock.calls.length;
 
-    emitChatChanged([2]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(api.fetchMessages).toHaveBeenCalledTimes(1);
-
+    // 보고 있는 방만 바뀐 신호: 메시지만 읽고 목록은 읽지 않는다
     api.fetchMessages.mockResolvedValue([message(10, "회의 10시", false), message(12, "장소는 3층", false)]);
-    emitChatChanged([2, 1]);
+    emitChatChanged([1]);
     expect(await screen.findByText("장소는 3층")).toBeInTheDocument();
+    expect(api.fetchRooms).toHaveBeenCalledTimes(roomCalls);
+
+    // 다른 방 신호: 메시지는 그대로, 목록을 읽어 다른 방의 안 읽은 수를 맞춘다
+    emitChatChanged([2]);
+    await waitFor(() => expect(api.fetchRooms).toHaveBeenCalledTimes(roomCalls + 1));
     expect(api.fetchMessages).toHaveBeenCalledTimes(2);
 
-    // 재연결 뒤 전체 재조회(방 번호 없음)에도 끊긴 동안 온 메시지를 메우려고 읽는다
+    // 재연결 뒤 전체 재조회(방 번호 없음)에는 둘 다 읽는다
     emitChatChanged([]);
     await waitFor(() => expect(api.fetchMessages).toHaveBeenCalledTimes(3));
-    expect(api.fetchRooms).toHaveBeenCalledTimes(roomCalls);
+    await waitFor(() => expect(api.fetchRooms).toHaveBeenCalledTimes(roomCalls + 2));
+  });
+
+  it("방 안에 있을 때 다른 방에 새 메시지가 오면 버튼 배지(보고 있는 방 제외)와 뒤로 가기 숫자로 알린다", async () => {
+    const onUnread = vi.fn();
+    renderPanel(onUnread);
+    await userEvent.click(await screen.findByRole("button", { name: "김직원 대화방 열기" }));
+    await screen.findByText("회의 10시");
+    // 공지 방의 안 읽은 3건이 뒤로 가기 버튼에 붙는다
+    expect(screen.getByRole("button", { name: "대화 목록으로" })).toHaveAccessibleDescription("다른 대화방에 안 읽은 메시지 3건");
+
+    // 김직원 방(보고 있는 방)에도 안 읽은 수가 잠깐 잡혀 있지만 세지 않는다. 다른 방이 늘면 버튼에 알린다
+    onUnread.mockClear();
+    api.fetchRooms.mockResolvedValue([{ ...company, unreadCount: 5 }, { ...direct, unreadCount: 2 }]);
+    emitChatChanged([1]);
+    await waitFor(() => expect(onUnread).toHaveBeenCalledWith({ messages: 5 }));
+    expect(screen.getByRole("button", { name: "대화 목록으로" })).toHaveAccessibleDescription("다른 대화방에 안 읽은 메시지 5건");
   });
 
   it("연결돼 있으면 메시지를 짧은 간격으로 폴링하지 않는다", async () => {

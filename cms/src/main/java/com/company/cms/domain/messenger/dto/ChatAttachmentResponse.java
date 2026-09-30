@@ -10,7 +10,8 @@ public record ChatAttachmentResponse(String filename, long size, String contentT
         return new ChatAttachmentResponse(
                 message.getAttachmentFilename(),
                 message.getAttachmentSize(),
-                message.getAttachmentContentType(),
+                // 저장된 값(예전에 브라우저가 보낸 것)이 아니라 확장자로 정한다. 화면은 이 값으로 사진 미리보기를 정한다
+                com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(message.getAttachmentFilename()),
                 "/api/intranet/chat/attachments/" + message.getId() + "/download");
     }
 }

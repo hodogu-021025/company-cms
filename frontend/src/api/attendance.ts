@@ -112,15 +112,17 @@ export function formatClock(iso: string): string {
 // 초과 근무를 나타내는 색 (지각·조퇴 경고와 같은 계열의 주황). 근태 화면과 왼쪽 "오늘 근무" 카드가 같이 쓴다
 export const OVERTIME_COLOR = "#d97706";
 
-// 출근부터 nowMs 까지 일한 분. 점심시간은 뺀다 (서버가 저장할 때 쓰는 기준과 같다)
+// 출근부터 nowMs 까지 일한 분. 점심시간은 뺀다 (서버가 저장할 때 쓰는 기준과 같다).
+// 밀리초 단위로 점심시간을 먼저 뺀 뒤 한 번만 분으로 내린다 — 따로 반올림해 빼면 점심시간 동안에도
+// 값이 42 ↔ 43 처럼 오르내렸다. 이렇게 하면 점심시간에는 멈춰 있고, 줄어들지 않는다
 export function workedMinutesSoFar(record: AttendanceRecord, lunchStart: string, lunchEnd: string, nowMs: number): number {
   const from = new Date(record.clockIn).getTime();
   const lunchFrom = new Date(`${record.workDate}T${lunchStart}:00`).getTime();
   const lunchTo = new Date(`${record.workDate}T${lunchEnd}:00`).getTime();
   const overlapStart = Math.max(from, lunchFrom);
   const overlapEnd = Math.min(nowMs, lunchTo);
-  const lunch = overlapEnd > overlapStart ? Math.round((overlapEnd - overlapStart) / 60_000) : 0;
-  return Math.max(0, Math.round((nowMs - from) / 60_000) - lunch);
+  const lunchMs = overlapEnd > overlapStart ? overlapEnd - overlapStart : 0;
+  return Math.max(0, Math.floor((nowMs - from - lunchMs) / 60_000));
 }
 
 // 진행 중인 초과 근무의 분. 서버는 그 근무일 24:00 에 자동으로 끝내고 기록도 24:00 까지만 남기므로,
@@ -163,7 +165,8 @@ export interface TeamAttendanceMember {
   userId: number;
   name: string;
   department: string | null;
-  today: { state: TeamTodayState; clockIn: string | null; clockOut: string | null; status: AttendanceStatus | null };
+  // leaveType: 오늘 승인된 휴가가 있으면 그 종류 (연차·반차·병가)
+  today: { state: TeamTodayState; clockIn: string | null; clockOut: string | null; status: AttendanceStatus | null; leaveType?: LeaveType | null };
   summary: AttendanceSummary;
 }
 

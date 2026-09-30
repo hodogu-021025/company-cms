@@ -17,6 +17,10 @@
   --color-primary-text: #ffffff;
   --color-danger: #dc2626;
   --color-success: #16a34a;
+  /* 승인 대기·주의 안내 */
+  --color-warning: #d97706;
+  /* 관리자 배지 등 보조 강조색 */
+  --color-accent: #7c3aed;
   --color-button-bg: #f3f4f6;
   --color-button-bg-hover: #e5e7eb;
 }
@@ -33,6 +37,8 @@
   --color-primary-text: #ffffff;
   --color-danger: #f87171;
   --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-accent: #a78bfa;
   --color-button-bg: #1f2937;
   --color-button-bg-hover: #374151;
 }
@@ -835,6 +841,20 @@ body {
 .schedule-slot:not(.is-picking):hover {
   background-color: rgba(37, 99, 235, 0.06) !important;
 }
+/* 좁은 화면(휴대폰)에서는 날짜 칸이 40px 대로 좁아 칩 글자가 거의 잘린다.
+   글자는 감추고 종류 색 막대만 남긴다 (칸을 누르면 아래 편집기에서 제목·시간을 본다) */
+@media (max-width: 600px) {
+  .schedule-day {
+    min-height: 64px !important;
+    padding: 6px 4px !important;
+  }
+  .schedule-chip {
+    height: 5px;
+    padding: 0 !important;
+    font-size: 0 !important;
+    line-height: 0 !important;
+  }
+}
 /* 선택 중인 칸의 색은 인라인(일정 종류 색)으로 정하므로 hover 색이 덮지 않게 한다 */
 .schedule-slot.is-picking:hover {
   filter: brightness(0.95);
@@ -1199,6 +1219,18 @@ body {
 .chat-message-row:hover .chat-message-more,
 .chat-message-more:focus-visible,
 .chat-message-more[aria-expanded="true"] {
+  opacity: 1;
+}
+/* 대화방 줄의 ⋯ (상단 고정 메뉴): 줄 오른쪽 가운데. 줄에 커서가 오거나 줄 안에 포커스가 있으면 보인다 */
+.chat-room-more {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 6px;
+}
+.chat-room-row:hover .chat-room-more,
+.chat-room-row:focus-within .chat-room-more {
   opacity: 1;
 }
 @media (hover: none) {

@@ -21,6 +21,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -35,6 +37,7 @@ class DepartmentControllerTest {
     private static final String RAW_PASSWORD = "test1234!";
     private static final String NAME = "부서테스트_개발팀";
     private static final String RENAMED = "부서테스트_플랫폼팀";
+    private static final String LATIN = "DeptTest_Sales";
 
     @Autowired
     private MockMvc mockMvc;
@@ -73,6 +76,7 @@ class DepartmentControllerTest {
         deleteUser(admin);
         departmentRepository.findByName(NAME).ifPresent(departmentRepository::delete);
         departmentRepository.findByName(RENAMED).ifPresent(departmentRepository::delete);
+        departmentRepository.findAll().stream().filter(d -> d.getName().equalsIgnoreCase(LATIN)).forEach(departmentRepository::delete);
     }
 
     @Test
@@ -84,8 +88,12 @@ class DepartmentControllerTest {
         // 직원만 조직도를 본다. 배정 전에는 미배정에 있다
         mockMvc.perform(get("/api/intranet/departments/organization").header("Authorization", "Bearer " + mem)).andExpect(status().isForbidden());
         mockMvc.perform(get("/api/intranet/departments/mine").header("Authorization", "Bearer " + emp)).andExpect(status().isNoContent());
+        // 직원용 조직도에는 미배정 목록을 싣지 않는다 (화면이 그리지 않는 사람의 연락처를 보내지 않게). 관리자용에는 있다
         mockMvc.perform(get("/api/intranet/departments/organization").header("Authorization", "Bearer " + emp))
-                .andExpect(jsonPath("$.unassigned[?(@.id == %d)].username".formatted(employee.getId())).value(employee.getUsername()));
+                .andExpect(jsonPath("$.unassigned.length()").value(0));
+        mockMvc.perform(get("/api/admin/departments/organization").header("Authorization", "Bearer " + emp)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/departments/organization").header("Authorization", "Bearer " + adm))
+                .andExpect(jsonPath("$.unassigned[?(@.id == %d)].fullName".formatted(employee.getId())).value(employee.getFullName()));
 
         // 직원은 부서를 못 만든다. 관리자가 만들고 같은 이름은 거절
         mockMvc.perform(post("/api/admin/departments").header("Authorization", "Bearer " + emp).contentType(MediaType.APPLICATION_JSON)
@@ -103,9 +111,9 @@ class DepartmentControllerTest {
         assign(adm, employee.getId(), id);
         assign(adm, manager.getId(), id);
         mockMvc.perform(get("/api/intranet/departments/organization").header("Authorization", "Bearer " + emp))
-                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[0].username".formatted(id)).value(manager.getUsername()))
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[0].id".formatted(id)).value(manager.getId().intValue()))
                 .andExpect(jsonPath("$.departments[?(@.id == %d)].members[0].manager".formatted(id)).value(true))
-                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[1].username".formatted(id)).value(employee.getUsername()));
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[1].id".formatted(id)).value(employee.getId().intValue()));
         mockMvc.perform(get("/api/intranet/departments/mine").header("Authorization", "Bearer " + emp))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value(NAME))
@@ -130,6 +138,76 @@ class DepartmentControllerTest {
         mockMvc.perform(delete("/api/admin/departments/" + id).header("Authorization", "Bearer " + adm)).andExpect(status().isNoContent());
         mockMvc.perform(get("/api/intranet/departments").header("Authorization", "Bearer " + emp))
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
+    }
+
+    @Test
+    void 잠긴_계정은_직원_조직도와_내_부서에서_빠지고_관리_조직도에는_남으며_응답에_로그인_아이디가_없다() throws Exception {
+        String adm = login(admin.getUsername());
+        String emp = login(employee.getUsername());
+        long id = createDepartment(adm, NAME);
+        assign(adm, employee.getId(), id);
+        assign(adm, manager.getId(), id);
+
+        mockMvc.perform(post("/api/admin/users/" + manager.getId() + "/lock").header("Authorization", "Bearer " + adm))
+                .andExpect(status().is2xxSuccessful());
+
+        MvcResult org = mockMvc.perform(get("/api/intranet/departments/organization").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members.length()".formatted(id)).value(1))
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[0].id".formatted(id)).value(employee.getId().intValue()))
+                .andReturn();
+        assertFalse(org.getResponse().getContentAsString().contains("\"username\""));
+        mockMvc.perform(get("/api/intranet/departments/mine").header("Authorization", "Bearer " + emp))
+                .andExpect(jsonPath("$.members.length()").value(1));
+
+        // 관리 화면은 잠긴 사람도 보여 준다 (옮기거나 지울 수 있게). 부서 인원도 같은 기준이라 삭제가 막힌다
+        mockMvc.perform(get("/api/admin/departments/organization").header("Authorization", "Bearer " + adm))
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members.length()".formatted(id)).value(2))
+                .andExpect(jsonPath("$.departments[?(@.id == %d)].members[?(@.id == %d)].inactive".formatted(id, manager.getId())).value(true));
+        mockMvc.perform(delete("/api/admin/departments/" + id).header("Authorization", "Bearer " + adm)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 회원_계정에는_부서를_줄_수_없고_직원_역할을_모두_빼면_부서가_비워져_부서를_지울_수_있다() throws Exception {
+        String adm = login(admin.getUsername());
+        long id = createDepartment(adm, NAME);
+
+        mockMvc.perform(put("/api/admin/departments/users/" + member.getId()).header("Authorization", "Bearer " + adm)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":" + id + "}"))
+                .andExpect(status().isBadRequest());
+
+        assign(adm, employee.getId(), id);
+        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_EMPLOYEE").header("Authorization", "Bearer " + adm))
+                .andExpect(status().is2xxSuccessful());
+        assertNull(userRepository.findById(employee.getId()).orElseThrow().getDepartment());
+        mockMvc.perform(delete("/api/admin/departments/" + id).header("Authorization", "Bearer " + adm)).andExpect(status().isNoContent());
+    }
+
+    @Test
+    void 대소문자만_바꾸는_이름_변경은_자기_자신과_충돌로_보지_않는다() throws Exception {
+        String adm = login(admin.getUsername());
+        long id = createDepartment(adm, LATIN);
+        mockMvc.perform(put("/api/admin/departments/" + id).header("Authorization", "Bearer " + adm).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + LATIN.toLowerCase() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(LATIN.toLowerCase()));
+    }
+
+    @Test
+    void 팀장도_부서_관리는_못_한다() throws Exception {
+        String mgr = login(manager.getUsername());
+        mockMvc.perform(post("/api/admin/departments").header("Authorization", "Bearer " + mgr).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + NAME + "\"}")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/departments/organization").header("Authorization", "Bearer " + mgr)).andExpect(status().isForbidden());
+    }
+
+    private long createDepartment(String adminToken, String name) throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/admin/departments").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"" + name + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
     }
 
     private void assign(String token, Long userId, Long departmentId) throws Exception {

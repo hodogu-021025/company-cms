@@ -154,11 +154,12 @@ export function searchMessages(roomId: number, query: string): Promise<ChatMessa
   return apiJson<ChatMessage[]>(`/intranet/chat/rooms/${roomId}/messages/search?q=${encodeURIComponent(query)}`);
 }
 
-// 파일을 붙여 보낸다. content 는 함께 적는 글로, 비워도 된다.
-export function sendAttachment(roomId: number, file: File, content: string): Promise<ChatMessage> {
+// 파일을 붙여 보낸다. content 는 함께 적는 글로, 비워도 된다. replyToId 를 주면 그 메시지에 대한 답장이 된다
+export function sendAttachment(roomId: number, file: File, content: string, replyToId: number | null = null): Promise<ChatMessage> {
   const form = new FormData();
   form.append("file", file);
   if (content.trim()) form.append("content", content.trim());
+  if (replyToId !== null) form.append("replyToId", String(replyToId));
   return apiJson<ChatMessage>(`/intranet/chat/rooms/${roomId}/attachments`, { method: "POST", body: form });
 }
 
@@ -166,10 +167,14 @@ export function sendAttachment(roomId: number, file: File, content: string): Pro
 // 서버 것으로 바꿔서 수정·삭제가 반영되고, 창보다 오래된 것은 그대로 둔다.
 // 내용이 같으면 기존 배열을 그대로 돌려줘 React 가 다시 그리지 않게 한다 (3초마다 목록이 깜빡이거나 스크롤이 튀지 않도록).
 // 서버 창보다 새 id 를 가진 화면의 메시지(방금 보내서 붙인 것으로, 응답이 창에 담기기 전에 출발한 폴링)는 남긴다.
-export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[]): ChatMessage[] {
+// 창이 꽉 찼는데(windowSize 개) 화면과 겹치는 메시지가 하나도 없으면, 화면의 마지막 메시지와 창 사이에 받지 못한 메시지가
+// 있을 수 있다 (숨긴 탭에서 창 크기보다 많이 쌓인 경우). 빈 구간을 이어 붙이지 않고 화면을 창으로 바꾼다 (위로 올리면 이전 메시지를 다시 받는다)
+export function reconcileMessages(current: ChatMessage[], latest: ChatMessage[], windowSize = OLDER_PAGE): ChatMessage[] {
   if (latest.length === 0) return current.length === 0 ? current : [];
   const first = latest[0].id;
   const last = latest[latest.length - 1].id;
+  const overlaps = current.some((m) => m.id >= first && m.id <= last);
+  if (!overlaps && latest.length >= windowSize && current.some((m) => m.id < first)) return latest;
   const next = [...current.filter((m) => m.id < first), ...latest, ...current.filter((m) => m.id > last)];
   return sameMessages(current, next) ? current : next;
 }

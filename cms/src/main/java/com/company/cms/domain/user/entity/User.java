@@ -94,17 +94,8 @@ public class User extends BaseTimeEntity {
         this.passwordChangedAt = LocalDateTime.now();
     }
 
-    // 비밀번호를 이 횟수만큼 연속으로 틀리면 계정이 잠긴다. 해제는 관리자 계정 관리 화면의 "잠금 해제"(unlock()).
-    public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
-
-    public void increaseFailedLoginAttempts() {
-        this.failedLoginAttempts++;
-        if (this.failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS) {
-            lock();
-        }
-    }
-
-    // 관리자 조치·자동 잠금이 함께 쓰는 잠금. 해제는 unlock().
+    // 관리자가 계정 관리에서 거는 잠금. 해제는 unlock().
+    // (로그인 실패로는 계정을 잠그지 않는다 — 실패 제한은 LoginThrottle 이 계정+IP 단위로 잠시 막는다)
     public void lock() {
         this.status = UserStatus.LOCKED;
     }

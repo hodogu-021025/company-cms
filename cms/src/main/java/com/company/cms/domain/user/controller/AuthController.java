@@ -101,9 +101,11 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
-        TokenResponse tokens = authService.login(request);
-        setRefreshCookie(response, tokens.refreshToken());
+    public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request,
+                                                     HttpServletRequest httpRequest, HttpServletResponse response) {
+        // 프록시 뒤의 실제 접속 IP (forward-headers-strategy: framework 가 X-Forwarded-For 로 바꿔 둔다)
+        TokenResponse tokens = authService.login(request, httpRequest.getRemoteAddr());
+        setRefreshCookie(response, tokens.refreshToken(), tokens.persistent());
         return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken(), "user", tokens.user()));
     }
 
@@ -116,15 +118,16 @@ public class AuthController {
         }
 
         TokenResponse tokens = authService.refresh(refreshToken);
-        setRefreshCookie(response, tokens.refreshToken());
+        setRefreshCookie(response, tokens.refreshToken(), tokens.persistent());
         return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken(), "user", tokens.user()));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletResponse response) {
-        // 무상태(stateless) JWT라 서버에 저장된 토큰 자체를 무효화할 방법은 없고,
-        // 브라우저가 더 이상 refreshToken을 보내지 않도록 쿠키만 지운다.
-        // (탈취된 토큰이 쿠키 삭제 이전에 이미 다른 곳에 유출됐다면 만료 전까지는 여전히 유효함)
+    public ResponseEntity<Void> logout(
+            @CookieValue(value = "refreshToken", required = false) String refreshToken,
+            HttpServletResponse response) {
+        // 서버에 남긴 그 로그인 유지 토큰 계열을 폐기하고(RefreshTokenService), 브라우저의 쿠키도 지운다
+        authService.logout(refreshToken);
         clearRefreshCookie(response);
         return ResponseEntity.noContent().build();
     }
@@ -140,17 +143,19 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
     }
 
-    private void setRefreshCookie(HttpServletResponse response, String refreshToken) {
+    // persistent=false(자동 로그인 끔)면 Max-Age 없는 세션 쿠키로 준다 — 브라우저를 닫으면 사라진다 (공용 PC 에서 다음 사람이 이어받지 않게)
+    private void setRefreshCookie(HttpServletResponse response, String refreshToken, boolean persistent) {
         // SameSite=Strict 전제: 배포 시 nginx가 프론트(정적 파일)와 /api를 같은 도메인으로 묶는다.
         // 프론트/백엔드가 서로 다른 도메인(예: Vercel + 별도 API 서버)으로 배포되면 Strict(및 Lax)에서 쿠키가
         // 아예 전송되지 않아 refresh가 깨지므로, 그 경우 SameSite=None; Secure로 바꾸고 CSRF 방어를 별도로 추가해야 함.
-        ResponseCookie refreshCookie = ResponseCookie.from("refreshToken", refreshToken)
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .path("/")
-                .maxAge(Duration.ofMillis(refreshTokenExpirationMs))
-                .sameSite("Strict")
-                .build();
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+                .sameSite("Strict");
+        if (persistent) {
+            builder.maxAge(Duration.ofMillis(refreshTokenExpirationMs));
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, builder.build().toString());
     }
 }

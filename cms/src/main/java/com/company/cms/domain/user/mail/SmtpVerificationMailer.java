@@ -83,6 +83,28 @@ public class SmtpVerificationMailer implements VerificationMailer {
         send(to, "[STAR] 비밀번호 재설정 인증코드 " + code, html);
     }
 
+    @Override
+    public void sendEmailChanged(String oldEmail, String newEmail) {
+        String masked = maskEmail(newEmail);
+        String html = """
+                <div style="font-family:-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;color:#1f2933">
+                  <p style="font-size:20px;font-weight:700;margin:0 0 20px">계정 이메일이 바뀌었습니다</p>
+                  <p style="font-size:14px;line-height:1.6;margin:0 0 20px">STAR 계정의 이메일이 이 주소에서 <b>%s</b> 로 바뀌었습니다.</p>
+                  <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 바꾼 것이 아니라면 바로 비밀번호를 바꾸고 고객센터로 알려 주세요.</p>
+                </div>
+                """.formatted(masked);
+        send(oldEmail, "[STAR] 계정 이메일이 바뀌었습니다", html);
+    }
+
+    // 새 주소를 옛 주소로 보내는 알림에 그대로 적지 않는다 (옛 메일함이 남의 손에 있을 수도 있다): ab***@example.com
+    private static String maskEmail(String email) {
+        int at = email.indexOf('@');
+        if (at <= 0) return "***";
+        String local = email.substring(0, at);
+        String visible = local.length() <= 2 ? local.substring(0, 1) : local.substring(0, 2);
+        return visible + "***" + email.substring(at);
+    }
+
     private void send(String to, String subject, String html) {
         try {
             MimeMessage message = mailSender.createMimeMessage();

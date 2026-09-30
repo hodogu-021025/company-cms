@@ -34,15 +34,54 @@ describe("LeaveApprovalPage", () => {
     api.fetchLeaveApprovals.mockResolvedValue([item]);
   });
 
-  it("팀장은 같은 부서 신청을 보고 1차 승인한다", async () => {
+  it("팀장은 같은 부서 신청을 보고 한 번 더 확인한 뒤 1차 승인한다", async () => {
     api.approveLeave.mockResolvedValue({ ...item, step: "ADMIN" });
     api.fetchLeaveApprovals.mockResolvedValueOnce([item]).mockResolvedValue([]);
     render(<LeaveApprovalPage />);
     const card = await screen.findByLabelText("김직원 연차 신청");
     expect(within(card).getByText("연차 · 2026-10-05 ~ 2026-10-06 · 2일")).toBeInTheDocument();
     await userEvent.click(within(card).getByRole("button", { name: "1차 승인" }));
+    // 버튼 한 번으로는 승인되지 않는다. 확인 단계에서 취소할 수 있다
+    expect(api.approveLeave).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole("button", { name: "취소" }));
+    expect(within(card).queryByLabelText("승인 메모")).toBeNull();
+
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인" }));
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인 확정" }));
     expect(api.approveLeave).toHaveBeenCalledWith(7, null);
     expect(await screen.findByText("결정할 신청이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("승인 메모를 적으면 함께 보낸다", async () => {
+    api.approveLeave.mockResolvedValue({ ...item, step: "ADMIN" });
+    render(<LeaveApprovalPage />);
+    const card = await screen.findByLabelText("김직원 연차 신청");
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인" }));
+    await userEvent.type(within(card).getByLabelText("승인 메모"), "  잘 다녀오세요 ");
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인 확정" }));
+    expect(api.approveLeave).toHaveBeenCalledWith(7, "잘 다녀오세요");
+  });
+
+  it("결정이 실패하면 목록을 새로 읽고 이유를 보여준다", async () => {
+    const { ApiError } = await import("../../api/client");
+    api.approveLeave.mockRejectedValue(new ApiError("이미 처리된 신청입니다.", 400));
+    api.fetchLeaveApprovals.mockResolvedValueOnce([item]).mockResolvedValue([]);
+    render(<LeaveApprovalPage />);
+    const card = await screen.findByLabelText("김직원 연차 신청");
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인" }));
+    await userEvent.click(within(card).getByRole("button", { name: "1차 승인 확정" }));
+    expect(await screen.findByText("이미 처리된 신청입니다.")).toBeInTheDocument();
+    expect(screen.getByText("결정할 신청이 없습니다.")).toBeInTheDocument();
+    expect(api.fetchLeaveApprovals).toHaveBeenCalledTimes(2);
+  });
+
+  it("팀장이 아닌 관리자에게 보이는 팀장 단계 신청은 팀장이 없는 신청이라 바로 최종 승인한다", async () => {
+    auth.roles = ["ROLE_ADMIN"];
+    render(<LeaveApprovalPage />);
+    const card = await screen.findByLabelText("김직원 연차 신청");
+    expect(within(card).getByText("1차 승인할 팀장이 없어 관리자가 바로 결정합니다.")).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: "1차 승인" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "최종 승인" })).toBeInTheDocument();
   });
 
   it("반려는 사유를 적어야 확정된다", async () => {

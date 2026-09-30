@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { apiJson, ApiError } from "../../api/client";
-import { assignDepartment, createDepartment, deleteDepartment, fetchOrganization, renameDepartment, type Organization } from "../../api/departments";
+import { assignDepartment, createDepartment, deleteDepartment, fetchAdminOrganization, renameDepartment, type Organization } from "../../api/departments";
 import type { UserSummary } from "../../api/types";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
@@ -23,7 +23,7 @@ export function DepartmentAdminPage() {
   const [filter, setFilter] = useState("");
 
   const reload = useCallback(() => {
-    return Promise.all([fetchOrganization(), apiJson<UserSummary[]>("/admin/users")])
+    return Promise.all([fetchAdminOrganization(), apiJson<UserSummary[]>("/admin/users")])
       .then(([o, u]) => {
         setOrg(o);
         // 직원·팀장·관리자만 배정 대상

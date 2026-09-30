@@ -38,6 +38,21 @@ public final class AttendanceRules {
         return isWorkday(date) && clockOut.isBefore(WORK_END);
     }
 
+    // 승인된 반차가 있는 날: 오전 반차면 출근 기준이 13:00(+지각 허용 10분), 오후 반차면 퇴근 기준이 12:00
+    public static boolean isLate(LocalDate date, LocalTime clockIn, com.company.cms.domain.leave.entity.LeaveType halfDay) {
+        if (halfDay == com.company.cms.domain.leave.entity.LeaveType.HALF_AM) {
+            return isWorkday(date) && clockIn.isAfter(LUNCH_END.plusMinutes(LATE_ALLOWANCE_MINUTES));
+        }
+        return isLate(date, clockIn);
+    }
+
+    public static boolean isEarlyLeave(LocalDate workDate, LocalDateTime clockOut, com.company.cms.domain.leave.entity.LeaveType halfDay) {
+        if (halfDay == com.company.cms.domain.leave.entity.LeaveType.HALF_PM) {
+            return isWorkday(workDate) && clockOut.isBefore(workDate.atTime(LUNCH_START));
+        }
+        return isEarlyLeave(workDate, clockOut);
+    }
+
     // 퇴근이 다음 날로 넘어갈 수 있으므로 날짜까지 함께 본다 (자정을 넘긴 퇴근은 조퇴가 아니다)
     public static boolean isEarlyLeave(LocalDate workDate, LocalDateTime clockOut) {
         return isWorkday(workDate) && clockOut.isBefore(workDate.atTime(WORK_END));
@@ -73,13 +88,17 @@ public final class AttendanceRules {
         return date.atTime(WORK_END);
     }
 
-    // from~to 가 그날 점심시간(12:00~13:00)과 겹치는 분. 근무 시간에서 이만큼 뺀다
-    public static long lunchBreakMinutes(LocalDate workDate, LocalDateTime from, LocalDateTime to) {
-        if (from == null || to == null || !to.isAfter(from)) return 0;
+    // from~to 가 그날 점심시간(12:00~13:00)과 겹치는 시간. 근무 시간에서 이만큼 뺀다
+    public static Duration lunchBreak(LocalDate workDate, LocalDateTime from, LocalDateTime to) {
+        if (from == null || to == null || !to.isAfter(from)) return Duration.ZERO;
         LocalDateTime lunchFrom = workDate.atTime(LUNCH_START);
         LocalDateTime lunchTo = workDate.atTime(LUNCH_END);
         LocalDateTime overlapStart = from.isAfter(lunchFrom) ? from : lunchFrom;
         LocalDateTime overlapEnd = to.isBefore(lunchTo) ? to : lunchTo;
-        return overlapEnd.isAfter(overlapStart) ? Duration.between(overlapStart, overlapEnd).toMinutes() : 0;
+        return overlapEnd.isAfter(overlapStart) ? Duration.between(overlapStart, overlapEnd) : Duration.ZERO;
+    }
+
+    public static long lunchBreakMinutes(LocalDate workDate, LocalDateTime from, LocalDateTime to) {
+        return lunchBreak(workDate, from, to).toMinutes();
     }
 }

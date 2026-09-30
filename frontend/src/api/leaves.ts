@@ -1,4 +1,5 @@
 import { apiJson } from "./client";
+import { countWorkdays } from "./holidays";
 import type { PageResponse } from "./types";
 
 // 근태 2단계: 휴가 신청·잔여·승인 (/api/intranet/leaves, 직원 이상).
@@ -80,6 +81,24 @@ export interface LeaveRequestInput {
 export function leaveStatusLabel(leave: Pick<LeaveRequest, "status" | "step">): string {
   if (leave.status === "PENDING") return leave.step === "TEAM_LEAD" ? "팀장 승인 대기" : "관리자 승인 대기";
   return { APPROVED: "승인", REJECTED: "반려", CANCELED: "취소" }[leave.status];
+}
+
+// 신청 일수를 해마다 나눠 센다. 서버의 LeaveRules.daysByYear 와 같은 기준이다:
+// 반차는 근무일일 때만 0.5 (주말·공휴일 반차는 받지 않는다), 연말을 걸친 휴가는 해마다 그 해 연차에서 빠지고, 0일인 해는 넣지 않는다.
+// 공휴일 표를 아직 못 받았으면 주말만 빠진다
+export function leaveDaysByYear(type: LeaveType, startKey: string, endKey: string): Map<number, number> {
+  const result = new Map<number, number>();
+  const startYear = Number(startKey.slice(0, 4));
+  if (isHalfDay(type)) {
+    if (countWorkdays(startKey, startKey) > 0) result.set(startYear, 0.5);
+    return result;
+  }
+  const endYear = Number(endKey.slice(0, 4));
+  for (let year = startYear; year <= endYear; year++) {
+    const days = countWorkdays(year === startYear ? startKey : `${year}-01-01`, year === endYear ? endKey : `${year}-12-31`);
+    if (days > 0) result.set(year, days);
+  }
+  return result;
 }
 
 export function formatLeaveDays(days: number): string {

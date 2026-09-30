@@ -11,6 +11,8 @@ public record ProfileUpdateRequest(
         @NotBlank(message = "이메일을 입력해주세요.") @Email(message = "이메일 형식이 올바르지 않습니다.")
         @Size(max = 100, message = "이메일은 100자 이하여야 합니다.") String email,
         @NotBlank(message = "전화번호를 입력해주세요.") @Size(max = 20, message = "전화번호는 20자 이하여야 합니다.") String phoneNumber,
-        String emailVerificationToken
+        String emailVerificationToken,
+        // 이메일을 바꿀 때만 필요 (그대로면 비워 둔다)
+        String currentPassword
 ) {
 }

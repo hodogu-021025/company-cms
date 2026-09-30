@@ -13,6 +13,9 @@ import logoIcon from "../image/company_logo.webp";
 // 가입 때는 하이픈 없이 010으로 시작하는 휴대폰 번호 11자리만 받는다 (서버 SignupRequest 와 같은 규칙)
 const PHONE_PATTERN = /^010\d{8}$/;
 const PHONE_ERROR = "전화번호는 010으로 시작하는 숫자 11자리로 입력해주세요. (예: 01012345678)";
+// 아이디: 영문으로 시작하는 4~30자 영문·숫자·밑줄 (서버 SignupRequest 와 같은 규칙. 숫자만으로 된 아이디는 받지 않는다)
+const USERNAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{3,29}$/;
+const USERNAME_ERROR = "아이디는 영문으로 시작하는 4~30자의 영문·숫자·밑줄(_)로 입력해주세요.";
 // 확인 결과를 보여 주는 칸의 테두리. 상태로만 정한다(틀리면 빨강 > 입력 중이면 파랑 > 기본).
 // 다른 칸처럼 포커스 때 DOM 색을 직접 바꾸면 React 가 다시 그린 테두리와 섞여 빨강이 사라진다
 function fieldBorder(invalid: boolean, focused: boolean): string {
@@ -51,6 +54,10 @@ export function SignupPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    if (!USERNAME_PATTERN.test(username)) {
+      setError(USERNAME_ERROR);
+      return;
+    }
     if (!emailVerified) {
       setError("이메일 인증을 완료해주세요.");
       return;
@@ -133,8 +140,12 @@ export function SignupPage() {
                 onBlur={blurInput}
                 autoComplete="username"
                 required
+                aria-describedby="username-hint"
                 style={inputStyle}
               />
+              <p id="username-hint" style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-text-muted)" }}>
+                영문으로 시작하는 4~30자 (영문·숫자·밑줄)
+              </p>
             </div>
 
             <div style={{ marginBottom: 16 }}>

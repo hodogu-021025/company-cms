@@ -16,6 +16,14 @@ spring:
       max-file-size: 20MB
       max-request-size: 20MB
 
+  # @Scheduled 작업 스레드. 기본 1개면 실시간 연결 유지 신호(연결마다 쓰기)·18:00 자동 퇴근·자정 초과 근무 종료·정리 작업이
+  # 한 줄로 돌아, 느린 연결 하나에 쓰기가 막히면 근태 작업까지 늦어진다
+  task:
+    scheduling:
+      pool:
+        size: 4
+      thread-name-prefix: cms-scheduling-
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/company_cms?useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8&serverTimezone=Asia/Seoul

@@ -96,7 +96,7 @@ export function PostDetailPage() {
     return (
       <div>
         <Header />
-        <div style={{ maxWidth: 720, margin: "80px auto", padding: "0 24px", textAlign: "center" }}>
+        <div style={{ maxWidth: 1080, margin: "80px auto", padding: "0 24px", textAlign: "center" }}>
           <p style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 700, color: "var(--color-text)" }}>글을 표시할 수 없습니다</p>
           <p style={{ margin: "0 0 24px", fontSize: 14, color: "var(--color-text-muted)" }}>{error} 삭제되었거나 주소가 잘못되었을 수 있습니다.</p>
           <button

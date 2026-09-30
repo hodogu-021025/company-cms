@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiJson, setAccessToken } from "./client";
+import { ApiError, apiJson, onSessionExpired, setAccessToken } from "./client";
 
 function response(status: number, body?: unknown): Response {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
@@ -56,12 +56,21 @@ describe("apiJson", () => {
     ]);
   });
 
-  it("refresh까지 실패하면 원래 401을 ApiError로 던진다", async () => {
+  it("refresh까지 실패하면 원래 401을 ApiError로 던지고, 로그인해 있던 세션이 끝났다고 알린다", async () => {
+    const expired = vi.fn();
+    const stop = onSessionExpired(expired);
     setAccessToken("stale");
     fetchMock.mockResolvedValueOnce(response(401)).mockResolvedValueOnce(response(401));
 
     await expect(apiJson("/users/me")).rejects.toMatchObject({ status: 401 });
     expect(requests()).toHaveLength(2);
+    expect(expired).toHaveBeenCalledTimes(1);
+
+    // 처음부터 로그인하지 않은 상태의 401 은 세션이 끝난 것이 아니다
+    fetchMock.mockResolvedValueOnce(response(401)).mockResolvedValueOnce(response(401));
+    await expect(apiJson("/users/me")).rejects.toMatchObject({ status: 401 });
+    expect(expired).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   it("/auth/ 경로의 401(로그인 실패)은 재발급을 시도하지 않는다", async () => {

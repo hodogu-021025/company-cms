@@ -21,7 +21,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -47,10 +46,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Claims claims = jwtTokenProvider.parseClaims(token);
             String username = claims.getSubject();
             Long userId = claims.get("userId", Long.class);
-            List<String> roles = claims.get("roles", List.class);
-            Set<String> roleSet = roles == null ? Set.of() : new HashSet<>(roles);
 
-            if (isStillValid(userId, claims)) {
+            // 로그인 토큰만 받는다 (로그인 유지 토큰을 Bearer 로 보내면 인증하지 않는다 — userId 가 없어 500 이 나던 것도 막는다)
+            UserSecurityState state = JwtTokenProvider.isAccessToken(claims) && userId != null ? currentState(userId, claims) : null;
+            if (state != null) {
+                // 권한은 토큰에 적힌 것이 아니라 지금 DB 의 것 (권한을 빼면 바로 막힌다)
+                Set<String> roleSet = state.roles();
                 List<SimpleGrantedAuthority> authorities = roleSet.stream().map(SimpleGrantedAuthority::new).toList();
 
                 AuthenticatedUser principal = new AuthenticatedUser(userId, username, roleSet);
@@ -63,23 +64,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    // 계정이 잠겼거나, 이 토큰이 마지막 비밀번호 변경 이전에 발급됐다면 서명이 유효해도 거부한다.
+    // 계정이 사용 중이 아니거나(잠김·비활성), 이 토큰이 마지막 비밀번호 변경 이전에 발급됐다면 서명이 유효해도 거부한다(null).
     // JWT는 무상태라 개별 토큰을 직접 폐기할 수 없으므로, 매 요청마다(캐시로 저렴하게) 이 상태를 확인해
-    // "비밀번호 변경/계정 잠금이 access token 만료 시각까지 기다리지 않고 즉시 반영"되도록 한다.
-    private boolean isStillValid(Long userId, Claims claims) {
+    // "비밀번호 변경/계정 잠금/권한 회수가 access token 만료 시각까지 기다리지 않고 즉시 반영"되도록 한다.
+    private UserSecurityState currentState(Long userId, Claims claims) {
         UserSecurityState state;
         try {
             state = userSecurityStateService.getSecurityState(userId);
         } catch (EntityNotFoundException e) {
-            return false;
+            return null;
         }
 
-        if (state.status() == UserStatus.LOCKED) {
-            return false;
+        if (state.status() != UserStatus.ACTIVE) {
+            return null;
         }
 
         LocalDateTime issuedAt = claims.getIssuedAt().toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
-        return !issuedAt.isBefore(state.passwordChangedAt().minusSeconds(GRACE_SECONDS));
+        return issuedAt.isBefore(state.passwordChangedAt().minusSeconds(GRACE_SECONDS)) ? null : state;
     }
 
     private String resolveToken(HttpServletRequest request) {

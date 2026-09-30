@@ -4,7 +4,7 @@ import careersLogo from "../image/careers_logo.webp";
 import functionLogo from "../image/function_logo.webp";
 import subscribeLogo from "../image/subscribe_logo.webp";
 
-// 사이트 메뉴 정의. 헤더(데스크탑 hover 메뉴·메가 패널·모바일 드롭다운)와 푸터가 모두 이 배열에서 그려지므로
+// 사이트 메뉴 정의. 헤더(공개: hover 메가 패널 / 인트라넷: hover 드롭다운·세부 메뉴 띠, 모바일 드롭다운)와 푸터가 모두 이 배열에서 그려지므로
 // 메뉴를 추가/변경할 때 여기만 고치면 된다.
 export interface NavSubLink {
   label: string;
@@ -17,9 +17,10 @@ export interface NavMenu {
   key: string;
   label: string;
   to: string;
-  panelTitle: string;
-  panelImage: string;
-  panelAlt: string;
+  // 공개 헤더의 확장(메가) 패널에 띄우는 제목과 사진. 인트라넷 메뉴는 작은 드롭다운이라 없다
+  panelTitle?: string;
+  panelImage?: string;
+  panelAlt?: string;
   subLinks: NavSubLink[];
   // 있으면 이 역할 중 하나를 가진 사용자에게만 메뉴 전체가 보인다 (예: 인트라넷의 채용은 팀장·관리자)
   roles?: string[];
@@ -68,16 +69,21 @@ export const NAV_MENUS: NavMenu[] = [
 ];
 
 // 인트라넷(직원 전용) 상단 메뉴. /intranet 아래(및 사내 게시판 /board)에 있을 때 헤더가 공개 메뉴 대신 이것을 그린다.
-// 인트라넷 확장 패널은 그림을 그리지 않으므로(Header 참고) panelImage 는 형식만 맞춘 값이다.
 export const INTRANET_MENUS: NavMenu[] = [
-  { key: "in-notices", label: "공지", to: "/intranet/notices", panelTitle: "공지", panelImage: companyView, panelAlt: "사내 공지", subLinks: [{ label: "공지사항", to: "/intranet/notices" }] },
+  {
+    key: "in-notices",
+    label: "공지",
+    to: "/intranet/notices",
+    // 팀 공지는 공지 화면의 범위 탭(?scope=team)으로 바로 연다
+    subLinks: [
+      { label: "전체 공지", to: "/intranet/notices" },
+      { label: "팀 공지", to: "/intranet/notices?scope=team" },
+    ],
+  },
   {
     key: "in-board",
     label: "게시판",
     to: "/board",
-    panelTitle: "게시판",
-    panelImage: functionLogo,
-    panelAlt: "사내 게시판",
     subLinks: [
       { label: "전체 글", to: "/board" },
       { label: "내 글", to: "/board/my" },
@@ -88,31 +94,26 @@ export const INTRANET_MENUS: NavMenu[] = [
     key: "in-department",
     label: "부서",
     to: "/intranet/department",
-    panelTitle: "부서",
-    panelImage: companyView,
-    panelAlt: "부서",
     subLinks: [
       { label: "내 부서", to: "/intranet/department" },
       { label: "조직도", to: "/intranet/department/chart" },
     ],
   },
-  { key: "in-schedule", label: "일정", to: "/intranet/schedule", panelTitle: "일정", panelImage: subscribeLogo, panelAlt: "일정 관리", subLinks: [{ label: "일정표", to: "/intranet/schedule" }] },
-  { key: "in-attendance", label: "근태", to: "/intranet/attendance", panelTitle: "근태", panelImage: careersLogo, panelAlt: "근태 관리", subLinks: [
+  { key: "in-schedule", label: "일정", to: "/intranet/schedule", subLinks: [{ label: "일정표", to: "/intranet/schedule" }] },
+  // 팀 근태는 팀장·관리자가 가장 자주 여는 화면이라 맨 위에 둔다
+  { key: "in-attendance", label: "근태", to: "/intranet/attendance", subLinks: [
+      { label: "팀 근태", to: "/intranet/attendance/team", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
       { label: "출퇴근 기록", to: "/intranet/attendance" },
       { label: "휴가 신청", to: "/intranet/attendance/leave" },
       { label: "휴가 승인", to: "/intranet/attendance/approvals", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
-      { label: "팀 근태", to: "/intranet/attendance/team", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
     ],
   },
-  { key: "in-approval", label: "결재", to: "/intranet/approval", panelTitle: "결재", panelImage: inquiriesLogo, panelAlt: "전자 결재", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
+  { key: "in-approval", label: "결재", to: "/intranet/approval", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
   // 채용: 팀장은 자기 부서 직군의 지원서·적성검사 문항을, 관리자는 전부 다룬다
   {
     key: "in-careers",
     label: "채용",
     to: "/intranet/careers",
-    panelTitle: "채용",
-    panelImage: careersLogo,
-    panelAlt: "채용 관리",
     roles: ["ROLE_MANAGER", "ROLE_ADMIN"],
     subLinks: [
       { label: "채용 관리", to: "/intranet/careers" },

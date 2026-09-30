@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apiJson, setAccessToken } from "../api/client";
@@ -6,9 +6,15 @@ import type { CurrentUser } from "../api/types";
 import { useAuth } from "./AuthContext";
 import { AuthProvider } from "./AuthProvider";
 
+// 요청 도중 세션이 끝났다는 알림을 테스트에서 직접 보낼 수 있게 받아 둔다
+const sessionExpired = vi.hoisted(() => ({ listener: null as null | (() => void) }));
 vi.mock("../api/client", () => ({
   apiJson: vi.fn(),
   setAccessToken: vi.fn(),
+  onSessionExpired: vi.fn((listener: () => void) => {
+    sessionExpired.listener = listener;
+    return () => {};
+  }),
 }));
 
 const apiJsonMock = vi.mocked(apiJson);
@@ -113,6 +119,8 @@ describe("AuthProvider login/logout", () => {
     await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("user:tester"));
     expect(localStorage.getItem("autoLogin")).toBe("true");
     expect(sessionStorage.getItem("sessionAuthed")).toBe("true");
+    // 자동 로그인 여부를 서버에도 보낸다 (끄면 로그인 유지 쿠키가 세션 쿠키로 온다)
+    expect(apiJsonMock).toHaveBeenCalledWith("/auth/login", expect.objectContaining({ body: expect.stringContaining('"rememberMe":true') }));
 
     await user.click(screen.getByRole("button", { name: "logout" }));
 
@@ -120,5 +128,17 @@ describe("AuthProvider login/logout", () => {
     expect(localStorage.getItem("autoLogin")).toBeNull();
     expect(sessionStorage.getItem("sessionAuthed")).toBeNull();
     expect(setAccessTokenMock).toHaveBeenLastCalledWith(null);
+  });
+
+  it("요청 도중 로그인 세션이 끝나면(재발급 실패) 화면의 로그인 상태도 푼다", async () => {
+    mockApi({ "/auth/login": { accessToken: "issued", user: ME } });
+    const user = userEvent.setup();
+    renderProvider();
+    await user.click(screen.getByRole("button", { name: "login-remember" }));
+    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("user:tester"));
+
+    act(() => sessionExpired.listener?.());
+    await waitFor(() => expect(screen.getByTestId("state")).toHaveTextContent("anon"));
+    expect(localStorage.getItem("autoLogin")).toBeNull();
   });
 });

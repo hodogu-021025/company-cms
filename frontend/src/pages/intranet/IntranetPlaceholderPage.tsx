@@ -6,7 +6,7 @@ export function IntranetPlaceholderPage({ title, description }: { title: string;
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 24px" }}>
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <div style={{ ...panelCardStyle, padding: "30px 24px" }}>
           <h1 style={{ margin: "0 0 8px", fontSize: 22, color: "var(--color-text)" }}>{title}</h1>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>{description}</p>

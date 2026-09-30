@@ -5,6 +5,8 @@ import com.company.cms.domain.leave.entity.LeaveType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.TreeMap;
 
 // 휴가 계산 규칙. 1단계 근태와 같은 평일(월~금) 기준을 쓴다.
 public final class LeaveRules {
@@ -28,9 +30,24 @@ public final class LeaveRules {
         return count;
     }
 
-    // 신청 일수: 반차는 0.5(하루), 그 밖에는 평일 수
+    // 신청 일수: 반차는 근무일일 때 0.5 (주말·공휴일 반차는 0 — 신청을 받지 않는다), 그 밖에는 평일 수
     public static BigDecimal daysOf(LeaveType type, LocalDate start, LocalDate end) {
-        if (type.isHalfDay()) return HALF;
-        return new BigDecimal(countWorkdays(start, end)).setScale(1);
+        return daysByYear(type, start, end).values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(1);
+    }
+
+    // 연도별 일수. 연말을 걸친 휴가(12/30~1/4)는 해마다 그 해 연차에서 나눠 뺀다 (0일인 해는 넣지 않는다)
+    public static Map<Integer, BigDecimal> daysByYear(LeaveType type, LocalDate start, LocalDate end) {
+        Map<Integer, BigDecimal> result = new TreeMap<>();
+        if (type.isHalfDay()) {
+            if (AttendanceRules.isWorkday(start)) result.put(start.getYear(), HALF);
+            return result;
+        }
+        for (int year = start.getYear(); year <= end.getYear(); year++) {
+            LocalDate from = year == start.getYear() ? start : LocalDate.of(year, 1, 1);
+            LocalDate to = year == end.getYear() ? end : LocalDate.of(year, 12, 31);
+            int workdays = countWorkdays(from, to);
+            if (workdays > 0) result.put(year, new BigDecimal(workdays).setScale(1));
+        }
+        return result;
     }
 }

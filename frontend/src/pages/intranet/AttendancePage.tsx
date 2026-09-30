@@ -201,8 +201,7 @@ export function AttendancePage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "0 auto", padding: "32px 24px 48px" }}>
-        <h1 style={{ margin: "0 0 16px", fontSize: 22, color: "var(--color-text)" }}>근태</h1>
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px" }}>
         {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
         {notice && <p role="status" style={{ margin: "0 0 12px", color: "var(--color-primary)", fontSize: 14 }}>{notice}</p>}
 
@@ -328,8 +327,17 @@ function TodayCard({
 
   const phase = !record ? "before" : overtimeRunning ? "overtime" : record.clockOut ? "done" : "working";
   // 상태를 색 하나로 잇는다: 출근 전은 회색, 근무 중은 파랑, 초과 근무는 주황, 퇴근 완료는 초록
-  const phaseColor =
-    phase === "working" ? "var(--color-primary)" : phase === "overtime" ? OVERTIME_COLOR : phase === "done" ? "#16a34a" : "var(--color-text-muted)";
+  // 근무 중인데 오늘(근무일) 점심시간이면 상태를 '점심시간'으로 띄운다 (근무 시간은 13:00 까지 멈춰 있다)
+  const onLunch = phase === "working" && lunchTime && record?.workDate === today.date;
+  const phaseColor = onLunch
+    ? "var(--color-text-muted)"
+    : phase === "working"
+      ? "var(--color-primary)"
+      : phase === "overtime"
+        ? OVERTIME_COLOR
+        : phase === "done"
+          ? "#16a34a"
+          : "var(--color-text-muted)";
   // 막대는 근무 시간대(09:00~18:00)만 그린다. 초과 근무는 막대에 넣지 않고 상태 문구와 아래 월별 표로만 보여준다.
   // 분은 그 근무일 자정부터 세므로 자정을 넘겨도 이어진다
   const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -359,7 +367,9 @@ function TodayCard({
         : afterWorkEnd
           ? "근무 시간 종료"
           : "출근 전"
-      : phase === "working"
+      : onLunch
+        ? "점심시간"
+        : phase === "working"
         ? `${formatMinutes(elapsedMinutes)} 근무 중`
         : phase === "overtime"
           ? "초과 근무 중"
@@ -405,6 +415,11 @@ function TodayCard({
             <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 999, backgroundColor: phaseColor, boxShadow: `0 0 0 4px color-mix(in srgb, ${phaseColor} 20%, transparent)` }} />
             {/* 1분마다 바뀌는 글이라 aria-live 는 붙이지 않는다 (낭독기가 매분 읽어 주지 않게) */}
             <strong style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.01em", color: "var(--color-text)" }}>{statusText}</strong>
+            {onLunch && (
+              <span style={{ fontSize: 14, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
+                {formatMinutes(elapsedMinutes)} 근무 · {today.lunchEnd}부터 다시 셉니다
+              </span>
+            )}
           </div>
         </div>
         {phase === "before" && !afterWorkEnd && !lunchTime && (

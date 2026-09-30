@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { formatDate } from "../../lib/format";
 import { Link } from "react-router-dom";
 import { fetchBoardPosts, fetchNoticePreview } from "../../api/notices";
-import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
+import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, chipBackground, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import type { PostSummary } from "../../api/types";
 import { CommentCount, NewBadge, PostTagBadge, TeamBadge } from "../../components/PostTagBadge";
@@ -44,7 +44,7 @@ export function IntranetHomePage() {
     <div>
       <Header />
       {/* 위 여백 32px 는 왼쪽 알림·오늘 할 일 카드(.today-stack top)와 윗줄을 맞추는 값이라 바꾸지 않는다 */}
-      <div style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
         {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
         {/* 공지는 카드 하나 안에서 왼쪽 전체 공지 / 오른쪽 팀 공지 두 열. 게시글 카드와 같은 얼개이되, 두 열이 무엇인지 소제목으로 알린다 */}
@@ -186,7 +186,7 @@ function WeekSchedule() {
               <div style={{ fontSize: 14, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : "var(--color-text)" }}>{d.getDate()}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: items.length > 0 ? 4 : 0 }}>
                 {items.slice(0, 2).map((s) => (
-                  <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: SCHEDULE_TYPE_COLOR[s.type], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: chipBackground(SCHEDULE_TYPE_COLOR[s.type]), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {s.title}
                   </span>
                 ))}

@@ -53,17 +53,31 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // 사용자 엔티티와 역할 컬렉션을 통째로 읽던 것을 대신한다 — 회원(ROLE_MEMBER)만 있는 계정은 아예 오지 않는다
     String STAFF_MEMBER_ROWS = """
         SELECT new com.company.cms.domain.department.dto.DepartmentMemberRow(
-            u.id, u.username, u.fullName, u.email, u.phoneNumber, u.department, u.lastSeenAt, u.lastLoginAt, r.roleName)
+            u.id, u.fullName, u.email, u.phoneNumber, u.department, u.status, u.lastSeenAt, u.lastLoginAt, r.roleName)
         FROM User u JOIN u.userRoles ur JOIN ur.role r
         WHERE r.roleName IN :staffRoles
         """;
+    // 직원에게 보이는 조직도·내 부서는 사용 중인 계정만 (잠기거나 비활성화된 퇴사자의 연락처가 계속 보이지 않게. 메신저와 같은 기준)
+    String ACTIVE_ONLY = " AND u.status = com.company.cms.domain.user.entity.UserStatus.ACTIVE";
 
-    @Query(STAFF_MEMBER_ROWS + " ORDER BY u.id")
+    @Query(STAFF_MEMBER_ROWS + ACTIVE_ONLY + " ORDER BY u.id")
     List<DepartmentMemberRow> findStaffMemberRows(@Param("staffRoles") Collection<String> staffRoles);
 
-    @Query(STAFF_MEMBER_ROWS + " AND u.department = :department ORDER BY u.id")
+    // 부서 관리(관리자): 잠긴·비활성 계정도 부서에 남아 있으면 옮기거나 지울 수 있게 모두 본다
+    @Query(STAFF_MEMBER_ROWS + " ORDER BY u.id")
+    List<DepartmentMemberRow> findAllStaffMemberRows(@Param("staffRoles") Collection<String> staffRoles);
+
+    @Query(STAFF_MEMBER_ROWS + ACTIVE_ONLY + " AND u.department = :department ORDER BY u.id")
     List<DepartmentMemberRow> findStaffMemberRowsByDepartment(@Param("staffRoles") Collection<String> staffRoles,
                                                               @Param("department") String department);
+
+    // 부서 삭제 판단: 그 부서에 남은 직원 수 (상태와 무관). 관리 화면의 인원(findAllStaffMemberRows)과 같은 기준이라
+    // 화면은 0명인데 서버가 "1명이 있다"며 거절하는 일이 없다
+    @Query("""
+        SELECT COUNT(DISTINCT u.id) FROM User u JOIN u.userRoles ur JOIN ur.role r
+        WHERE u.department = :department AND r.roleName IN :staffRoles
+        """)
+    long countStaffByDepartment(@Param("department") String department, @Param("staffRoles") Collection<String> staffRoles);
 
     // 팀 근태: 직원 역할이 있는 사람마다 한 행 (역할이 여러 개여도 한 번만). 이름순
     String TEAM_MEMBER_ROWS = """
@@ -87,6 +101,27 @@ public interface UserRepository extends JpaRepository<User, Long> {
     int renameDepartment(@Param("from") String from, @Param("to") String to);
 
     long countByDepartment(String department);
+
+    // 한 사람의 휴가 신청·승인·취소를 차례로 처리하려고 그 사람 행을 잠근다 (연차 잔여 lost update·중복 신청·동시 승인/취소 방지)
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.id = :id")
+    Optional<User> findAndLockById(@Param("id") Long id);
+
+    // 그 부서에 (본인 말고) 사용 중인 팀장이 있는지. 없으면 휴가 1차 승인을 할 사람이 없어 관리자 단계로 보낸다
+    @Query("""
+        SELECT COUNT(u) > 0 FROM User u JOIN u.userRoles ur
+        WHERE ur.role.roleName = 'ROLE_MANAGER' AND u.department = :department AND u.id <> :excludeUserId
+          AND u.status = com.company.cms.domain.user.entity.UserStatus.ACTIVE
+        """)
+    boolean existsActiveManagerInDepartment(@Param("department") String department, @Param("excludeUserId") Long excludeUserId);
+
+    // 사용 중인 팀장이 있는 부서들 (관리자 승인함이 팀장 없는 부서의 대기 신청을 가려내는 데 쓴다)
+    @Query("""
+        SELECT DISTINCT u.department FROM User u JOIN u.userRoles ur
+        WHERE ur.role.roleName = 'ROLE_MANAGER' AND u.department IS NOT NULL
+          AND u.status = com.company.cms.domain.user.entity.UserStatus.ACTIVE
+        """)
+    java.util.Set<String> findDepartmentsWithActiveManager();
 
     @Modifying(clearAutomatically = true)
     @Query("UPDATE User u SET u.lastSeenAt = :at WHERE u.id = :userId AND (u.lastSeenAt IS NULL OR u.lastSeenAt < :staleBefore)")

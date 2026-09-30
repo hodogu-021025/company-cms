@@ -82,7 +82,7 @@ public class InquiryService {
                 .originalFilename(file.getOriginalFilename())
                 .storedUrl(storedUrl)
                 .fileSize(file.getSize())
-                .contentType(file.getContentType())
+                .contentType(com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(file.getOriginalFilename()))
                 .build();
     }
 
@@ -104,7 +104,7 @@ public class InquiryService {
         return new InquiryAttachmentDownload(
                 fileStorageService.load(attachment.getStoredUrl()),
                 attachment.getOriginalFilename(),
-                attachment.getContentType());
+                com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(attachment.getOriginalFilename()));
     }
 
     public static final int DEFAULT_PAGE_SIZE = 10;

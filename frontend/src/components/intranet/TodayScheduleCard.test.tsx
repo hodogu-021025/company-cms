@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SCHEDULES_CHANGED_EVENT, toDateKey } from "../../api/schedules";
 
 const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] } as { userId: number; username: string; roles: string[] } | null }));
@@ -195,6 +195,11 @@ describe("TodayScheduleCard 좁은 화면", () => {
   });
 });
 
+// 화면(스크롤바 뺀) 너비. jsdom 은 0 이라 테스트마다 정한다
+function setViewport(width: number) {
+  Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: width });
+}
+
 describe("TodayScheduleCard 너비", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -203,8 +208,13 @@ describe("TodayScheduleCard 너비", () => {
     api.fetchNotifications.mockResolvedValue([]);
     api.fetchSchedules.mockResolvedValue([]);
   });
+  afterEach(() => {
+    // 인스턴스에 덮어쓴 값을 지워 원래(프로토타입의) clientWidth 로 돌린다
+    delete (document.documentElement as { clientWidth?: number }).clientWidth;
+  });
 
-  it("왼쪽 카드 묶음을 본문 시작점까지 늘리고, 헤더에 떠 있는 패널은 본문으로 보지 않는다", async () => {
+  it("묶음 너비는 인트라넷 공통 본문 폭(1080px)의 시작점까지로, 페이지 본문 폭이 달라도 그대로다. 위 끝은 본문 첫 줄에 맞춘다", async () => {
+    setViewport(1910);
     const { container } = render(
       <MemoryRouter initialEntries={["/intranet"]}>
         <div>
@@ -217,50 +227,40 @@ describe("TodayScheduleCard 너비", () => {
     );
     await screen.findByText("오늘 등록된 일정이 없습니다.");
     const rect = (left: number, width: number, top = 0) => () => ({ left, width, top, bottom: top, right: left + width, height: 0, x: left, y: top, toJSON: () => ({}) });
-    screen.getByTestId("panel").getBoundingClientRect = rect(0, 800);
-    // 1910px 화면의 게시판: 본문(960px)이 475px 에서 시작하고 안쪽 여백 24px, 헤더(73px) 아래 위 여백 40px
-    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 73);
+    screen.getByTestId("panel").getBoundingClientRect = rect(0, 800, 73);
+    // 1910px 화면: 본문(1080px)이 415px 에서 시작하고 안쪽 여백 24px → 카드 오른쪽 끝이 본문 내용에서 20px 떨어지게 399px
+    screen.getByTestId("page").getBoundingClientRect = rect(415, 1080, 73);
     fireEvent(window, new Event("resize"));
     const stack = container.querySelector<HTMLElement>(".today-stack")!;
-    expect(stack.style.width).toBe("459px");
-    // 위 끝은 본문 첫 줄(73 + 40)에 맞춘다
+    expect(stack.style.width).toBe("399px");
+    // 위 끝은 본문 첫 줄(73 + 40)에 맞춘다 (헤더에 떠 있는 패널은 본문으로 보지 않는다)
     expect(stack.style.top).toBe("113px");
 
     // 스크롤해 본문 첫 줄이 헤더 아래로 올라가면 기본 위치(105px)에 머문다
-    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, -300);
+    screen.getByTestId("page").getBoundingClientRect = rect(415, 1080, -300);
     fireEvent(window, new Event("scroll"));
     await waitFor(() => expect(stack.style.top).toBe("105px"));
-    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 73);
+    screen.getByTestId("page").getBoundingClientRect = rect(415, 1080, 73);
     fireEvent(window, new Event("scroll"));
     await waitFor(() => expect(stack.style.top).toBe("113px"));
 
-    // 본문이 넓은 화면(1080px)으로 옮기면 그만큼 좁아진다
-    screen.getByTestId("page").getBoundingClientRect = rect(415, 1080);
+    // 본문 폭이 다른 화면이어도(예: 960px) 묶음 너비는 바뀌지 않는다
+    screen.getByTestId("page").getBoundingClientRect = rect(475, 960, 73);
     fireEvent(window, new Event("resize"));
     expect(stack.style.width).toBe("399px");
-    expect(stack.style.visibility).toBe("");
 
     // 최소 너비로도 본문과 겹치는 창 크기면 숨겼다가, 창이 넓어지면 다시 보인다
-    screen.getByTestId("page").getBoundingClientRect = rect(220, 1120);
+    setViewport(1500);
     fireEvent(window, new Event("resize"));
     expect(stack.style.visibility).toBe("hidden");
-    screen.getByTestId("page").getBoundingClientRect = rect(395, 1120);
+    setViewport(1830);
     fireEvent(window, new Event("resize"));
     expect(stack.style.visibility).toBe("");
-    expect(stack.style.width).toBe("379px");
-  });
-});
-
-describe("TodayScheduleCard 너비 (지연 로딩 페이지)", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
-    api.fetchLeaveApprovals.mockResolvedValue([]);
-    api.fetchNotifications.mockResolvedValue([]);
-    api.fetchSchedules.mockResolvedValue([]);
+    expect(stack.style.width).toBe("359px");
   });
 
-  it("카드보다 본문이 늦게 붙어도(창 크기 변화 없이) 본문이 붙는 순간 너비를 맞춘다", async () => {
+  it("페이지를 옮기는 중이라 본문이 아직 없어도 너비는 바로 정하고, 위 끝은 본문이 붙는 순간 맞춘다", async () => {
+    setViewport(1910);
     const { container } = render(
       <MemoryRouter initialEntries={["/intranet"]}>
         <div data-testid="route" />
@@ -269,17 +269,19 @@ describe("TodayScheduleCard 너비 (지연 로딩 페이지)", () => {
     );
     await screen.findByText("오늘 등록된 일정이 없습니다.");
     const stack = container.querySelector<HTMLElement>(".today-stack")!;
-    expect(stack.style.width).toBe(""); // 아직 본문이 없어 기본 너비(CSS 272px)
+    expect(stack.style.width).toBe("399px");
+    expect(stack.style.top).toBe(""); // 아직 본문이 없어 기본 위치(CSS 105px)
 
-    // 지연 로딩된 페이지가 헤더와 본문을 붙인다 (1910px 화면의 인트라넷 메인: 본문 1120px 이 395px 에서 시작, 안쪽 여백 24px)
+    // 지연 로딩된 페이지가 헤더와 본문을 붙인다 (헤더 73px 아래, 위 여백 32px)
     const header = document.createElement("header");
     const page = document.createElement("div");
-    page.style.paddingLeft = "24px";
-    page.getBoundingClientRect = () => ({ left: 395, width: 1120, top: 0, bottom: 0, right: 1515, height: 0, x: 395, y: 0, toJSON: () => ({}) });
+    page.style.paddingTop = "32px";
+    page.getBoundingClientRect = () => ({ left: 415, width: 1080, top: 73, bottom: 73, right: 1495, height: 0, x: 415, y: 73, toJSON: () => ({}) });
     act(() => {
       screen.getByTestId("route").append(header, page);
     });
-    await waitFor(() => expect(stack.style.width).toBe("379px"));
+    await waitFor(() => expect(stack.style.top).toBe("105px"));
+    expect(stack.style.width).toBe("399px");
     expect(stack.style.visibility).toBe("");
   });
 });

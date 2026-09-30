@@ -132,6 +132,16 @@ public class LeaveRequest extends BaseTimeEntity {
         this.step = LeaveStep.DONE;
     }
 
+    // 최종 승인 때 그 시점의 공휴일 표로 일수를 다시 계산한다 (신청 뒤 임시공휴일이 생겼을 수 있다)
+    public void recalculateDays(BigDecimal days) {
+        this.days = days;
+    }
+
+    // 결정할 팀장이 없는 신청(부서가 없거나 팀장이 없는 부서)을 관리자 단계로 넘긴다
+    public void escalateToAdmin() {
+        if (step == LeaveStep.TEAM_LEAD) this.step = LeaveStep.ADMIN;
+    }
+
     public void cancel() {
         this.status = LeaveStatus.CANCELED;
         this.step = LeaveStep.DONE;

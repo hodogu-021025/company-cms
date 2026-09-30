@@ -18,4 +18,7 @@ public interface VerificationMailer {
 
     // 비밀번호 재설정 인증코드
     void sendPasswordResetCode(String to, String code, Duration validFor);
+
+    // 계정 이메일이 바뀌었을 때 옛 주소로 보내는 알림 (본인이 바꾼 게 아니면 알아챌 수 있게)
+    void sendEmailChanged(String oldEmail, String newEmail);
 }

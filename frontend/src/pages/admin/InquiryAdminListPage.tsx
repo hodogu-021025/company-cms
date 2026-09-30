@@ -69,7 +69,7 @@ export function InquiryAdminListPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 960, margin: "40px auto", padding: "0 24px" }}>
+      <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 24 }}>
           <h1 style={{ margin: 0, color: "var(--color-text)" }}>문의 관리</h1>
           <InquiryStatusFilter status={status} onChange={changeStatus} />

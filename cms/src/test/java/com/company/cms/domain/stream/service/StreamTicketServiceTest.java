@@ -21,6 +21,22 @@ class StreamTicketServiceTest {
     private final MutableClock clock = new MutableClock(Instant.parse("2026-09-15T00:00:00Z"));
     private final StreamTicketService service = new StreamTicketService(clock, 30);
 
+    // 연달아 발급받아 메모리를 채우지 못하게, 한 사람의 미사용 티켓은 5개까지만 두고 넘으면 가장 오래된 것을 버린다
+    @Test
+    void 한_사람의_미사용_티켓은_정해진_수까지만_남는다() {
+        AuthenticatedUser other = new AuthenticatedUser(8L, "other", Set.of("ROLE_EMPLOYEE"));
+        String othersTicket = service.issue(other).ticket();
+        java.util.List<String> mine = new java.util.ArrayList<>();
+        for (int i = 0; i <= StreamTicketService.MAX_OUTSTANDING_PER_USER; i++) {
+            clock.advance(Duration.ofMillis(10));
+            mine.add(service.issue(EMPLOYEE).ticket());
+        }
+        assertEquals(StreamTicketService.MAX_OUTSTANDING_PER_USER + 1, service.outstanding());
+        assertEquals(Optional.empty(), service.consume(mine.get(0)));
+        assertEquals(Optional.of(EMPLOYEE), service.consume(mine.get(mine.size() - 1)));
+        assertEquals(Optional.of(other), service.consume(othersTicket));
+    }
+
     @Test
     void 티켓은_한_번만_쓸_수_있다() {
         StreamTicketService.Issued issued = service.issue(EMPLOYEE);

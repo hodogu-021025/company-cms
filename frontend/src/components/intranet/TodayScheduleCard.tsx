@@ -5,7 +5,8 @@ import { isEmployee } from "../../api/types";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, fetchSchedules, formatHourRange, onSchedulesChanged, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
 import { useAuth } from "../../auth/AuthContext";
 import { isIntranetPath } from "../../data/navMenus";
-import { stackFits, stackTopFor, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
+import { useHourTick } from "../../lib/useHourTick";
+import { intranetContentLeft, stackFits, stackTopFor, stackWidthFor, useLeftStackShown } from "../../lib/leftStack";
 import { EmptyStateCard } from "../EmptyStateCard";
 import { LogoLoader } from "../LogoLoader";
 import { NotificationCard } from "./NotificationCard";
@@ -14,7 +15,7 @@ import { WorkStatusCard } from "./WorkStatusCard";
 // 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
 // 위에는 "오늘 근무"(실시간 근무 상태)와 "알림"(휴가 승인 필요·승인 결과) 카드가 붙는다 (.today-stack 이 차례로 세로로 쌓는다).
 // 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨긴다.
-// 너비는 본문 시작점까지 늘려 카드와 본문 사이에 빈 공간이 남지 않게 한다 (화면마다 본문 너비가 달라 실제 위치로 잰다).
+// 너비는 본문 시작점까지 늘려 카드와 본문 사이에 빈 공간이 남지 않게 한다 (인트라넷 공통 본문 폭으로 계산해 화면을 옮겨도 그대로다).
 export function TodayScheduleCard() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
@@ -26,7 +27,8 @@ export function TodayScheduleCard() {
   // 1560px 미만이면 CSS 가 묶음을 숨긴다. 그때는 카드를 아예 그리지 않아 숨겨진 채로 일정·알림·근태를 읽지 않게 한다
   const shown = useLeftStackShown();
   const active = !loading && isEmployee(user) && isIntranetPath(pathname) && shown;
-  const today = new Date();
+  // 정각마다 다시 그려 "진행 중/지남" 표시를 옮기고, 자정이 지나면 오늘 날짜(와 읽는 일정)도 바뀐다
+  const today = new Date(useHourTick());
   const todayKey = toDateKey(today);
   // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다).
   // 훅은 카드를 그리지 않을 때도 실행되므로, 그때는 빈 목록을 넘겨 공개 화면의 방문자가 인트라넷 API 를 부르지 않게 한다
@@ -54,7 +56,7 @@ export function TodayScheduleCard() {
     };
   }, [active, todayKey, pathname, version]);
 
-  // 카드 묶음의 너비는 지금 페이지 본문의 시작점에, 위 끝은 본문 첫 줄(위 여백 안쪽)에 맞춘다.
+  // 카드 묶음의 너비는 인트라넷 공통 본문 폭의 시작점에(화면 너비로만 정해진다), 위 끝은 지금 페이지 본문 첫 줄(위 여백 안쪽)에 맞춘다.
   // 화면 크기가 바뀌거나, 스크롤하거나, 페이지를 옮겨 본문이 새로 그려질 때 다시 잰다.
   // 상태로 두면 잴 때마다 다시 그려지므로 DOM 스타일에 바로 쓴다.
   const stackRef = useRef<HTMLDivElement>(null);
@@ -62,11 +64,14 @@ export function TodayScheduleCard() {
     const stack = stackRef.current;
     if (!active || !stack) return;
     const measure = () => {
-      const content = pageContent();
-      if (!content) return;
-      const left = contentLeftOf(content);
+      // 화면 너비를 아직 모르면(레이아웃 전) 재지 않는다 — 0 으로 계산하면 자리가 없다고 보고 묶음을 숨겨 버린다
+      const viewport = document.documentElement.clientWidth;
+      if (!viewport) return;
+      const left = intranetContentLeft(viewport);
       const width = `${stackWidthFor(left)}px`;
-      const top = `${stackTopFor(contentTopOf(content))}px`;
+      // 위 끝만 실제 본문으로 잰다. 본문이 아직 그려지지 않았으면(페이지를 옮기는 중) 지금 자리에 둔다
+      const content = pageContent();
+      const top = content ? `${stackTopFor(contentTopOf(content))}px` : stack.style.top;
       // 1560px 이상이어도 본문이 넓어 최소 너비로도 본문을 덮게 되면 숨긴다
       const visibility = stackFits(left) ? "" : "hidden";
       // 값이 그대로면 쓰지 않는다 (아래 감시가 자주 불러도 레이아웃을 다시 잡지 않게)
@@ -187,18 +192,14 @@ const emptyStyle = { margin: 0, fontSize: 13, color: "var(--color-text-muted)" }
 function pageContent(): HTMLElement | null {
   let el = document.querySelector("header")?.nextElementSibling ?? null;
   while (el) {
-    if (el instanceof HTMLElement) {
+    // 헤더 아래 세부 메뉴 띠(data-subnav)는 화면 폭 전체라 본문이 아니다
+    if (el instanceof HTMLElement && el.dataset.subnav === undefined) {
       const position = getComputedStyle(el).position;
       if (position !== "fixed" && position !== "absolute" && el.getBoundingClientRect().width > 0) return el;
     }
     el = el.nextElementSibling;
   }
   return null;
-}
-
-// 본문 내용이 실제로 시작하는 x 좌표 (안쪽 여백이 있는 페이지는 그만큼 안쪽)
-function contentLeftOf(el: HTMLElement): number {
-  return el.getBoundingClientRect().left + (Number.parseFloat(getComputedStyle(el).paddingLeft) || 0);
 }
 
 // 본문 첫 줄(첫 카드)의 y 좌표, 화면 기준. 위 여백은 뺀다

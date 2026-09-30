@@ -7,7 +7,7 @@ vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => null }));
 
 const api = vi.hoisted(() => ({
-  fetchOrganization: vi.fn(),
+  fetchAdminOrganization: vi.fn(),
   createDepartment: vi.fn(),
   renameDepartment: vi.fn(),
   deleteDepartment: vi.fn(),
@@ -21,7 +21,7 @@ import { DepartmentAdminPage } from "./DepartmentAdminPage";
 
 const org: Organization = {
   departments: [
-    { id: 1, name: "개발팀", members: [{ id: 3, username: "emp", fullName: "김직원", email: "", phoneNumber: null, manager: false, admin: false, online: false, lastSeenAt: null }] },
+    { id: 1, name: "개발팀", members: [{ id: 3, fullName: "김직원", email: "", phoneNumber: null, manager: false, admin: false, online: false, lastSeenAt: null, inactive: false }] },
     { id: 2, name: "영업팀", members: [] },
   ],
   unassigned: [],
@@ -35,7 +35,7 @@ const users = [
 describe("DepartmentAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    api.fetchOrganization.mockResolvedValue(org);
+    api.fetchAdminOrganization.mockResolvedValue(org);
     client.apiJson.mockResolvedValue(users);
     api.createDepartment.mockResolvedValue({ id: 3, name: "인사팀" });
     api.renameDepartment.mockResolvedValue({ id: 2, name: "세일즈팀" });
@@ -49,7 +49,7 @@ describe("DepartmentAdminPage", () => {
     await userEvent.type(within(list).getByLabelText("새 부서 이름"), "인사팀");
     await userEvent.click(within(list).getByRole("button", { name: "추가" }));
     expect(api.createDepartment).toHaveBeenCalledWith("인사팀");
-    await waitFor(() => expect(api.fetchOrganization).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.fetchAdminOrganization).toHaveBeenCalledTimes(2));
 
     await userEvent.click(within(list).getByRole("button", { name: "영업팀 이름 바꾸기" }));
     const form = within(list).getByRole("form", { name: "영업팀 이름 바꾸기" });

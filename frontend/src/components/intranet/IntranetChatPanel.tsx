@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import botAvatar from "../../image/bot_avatar.webp";
 
@@ -50,6 +50,8 @@ const ATTACHMENT_ACCEPT = ".pdf,.docx,.xlsx,.zip,.png,.jpg,.jpeg";
 // 방 목록·방 안 화면을 몇 초마다 새로 읽는 간격. 테스트에서는 크게 줘서 끈다.
 const DEFAULT_ROOMS_POLL_MS = 5000;
 const DEFAULT_MESSAGES_POLL_MS = 3000;
+// 방 안에 있는 동안 다른 방의 안 읽은 수를 확인하는 간격 (실시간 연결이 끊겼을 때만. 붙어 있으면 신호로 바로 읽는다)
+const IN_ROOM_ROOMS_POLL_MS = 15000;
 
 const mutedText: CSSProperties = { fontSize: 12, color: "var(--color-text-muted)" };
 const iconButton: CSSProperties = { border: "none", background: "transparent", color: "var(--color-text-muted)", fontSize: 18, cursor: "pointer", lineHeight: 1, padding: 4 };
@@ -160,8 +162,9 @@ export function IntranetChatPanel({
   const streamStatus = useIntranetStreamStatus();
   const connected = streamStatus === "open";
 
-  // 목록 화면일 때만 주기적으로 갱신한다 (방 안에서는 메시지 폴링이 대신한다).
-  // 방에서 목록으로 돌아올 때(openRoom → null)도 폴링이 다시 시작되며 목록을 새로 읽는다.
+  // 방 목록은 방 안에 있을 때도 읽는다: 다른 방에 새 메시지가 오면 버튼 배지·알림음과 뒤로 가기 버튼의 숫자로 알린다.
+  // 방 안에서는 목록 화면보다 길게 쉬고(실시간 연결이 붙어 있으면 신호로 바로 읽는다), 보고 있는 방은 읽는 중이라 세지 않는다
+  const openRoomId = openRoom?.id ?? null;
   const refreshRooms = usePoll(
     (isLatest) =>
       loadRooms()
@@ -171,7 +174,7 @@ export function IntranetChatPanel({
           setCachedRooms(list);
           setRooms((current) => (current !== null && sameRooms(current, list) ? current : list));
           setError(null);
-          const unread = unreadCountsOf(list);
+          const unread = unreadCountsOf(openRoomId === null ? list : list.filter((r) => r.id !== openRoomId));
           const previous = lastUnreadRef.current;
           if (!previous || previous.messages !== unread.messages) {
             lastUnreadRef.current = unread;
@@ -179,12 +182,16 @@ export function IntranetChatPanel({
           }
         })
         .catch((err) => isLatest() && setError(errorMessage(err, "대화 목록을 불러오지 못했습니다."))),
-    connected ? Math.max(roomsPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : roomsPollMs,
-    openRoom === null,
+    connected ? Math.max(roomsPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : openRoom === null ? roomsPollMs : Math.max(roomsPollMs, IN_ROOM_ROOMS_POLL_MS),
   );
-  // 어느 방이든 바뀌면 목록(마지막 메시지·안 읽은 수)을 다시 읽는다. 목록 화면이 아니면 아무것도 하지 않고,
+  // 어느 방이든 바뀌면 목록(마지막 메시지·안 읽은 수)을 다시 읽는다. 보고 있는 방만 바뀐 신호는 그 방이 메시지를 다시 읽으므로 건너뛴다.
   // 숨긴 탭이면 건너뛰었다가 다시 보일 때 읽는다 (그동안의 알림음은 버튼이 맡는다)
-  useChatChanged(() => refreshRooms());
+  useChatChanged((roomIds) => {
+    if (openRoomId !== null && roomIds.length > 0 && roomIds.every((id) => id === openRoomId)) return;
+    refreshRooms();
+  });
+  // 뒤로 가기 버튼에 붙이는 다른 방의 안 읽은 수
+  const otherUnread = openRoomId === null ? 0 : (rooms ?? []).filter((r) => r.id !== openRoomId).reduce((sum, r) => sum + r.unreadCount, 0);
 
   // 직원 목록은 "+ 새 대화"에 마우스를 올릴 때 미리 받아 두어 눌렀을 때 바로 보인다
   function preloadUsers() {
@@ -237,8 +244,12 @@ export function IntranetChatPanel({
         pollMs={connected ? Math.max(messagesPollMs, STREAM_FALLBACK_CHAT_POLL_MS) : messagesPollMs}
         canWrite={(openRoom.type !== "COMPANY" || announcer) && !openRoom.bot}
         admin={admin}
-        // 목록으로 돌아가면 위 effect 가 목록을 다시 읽는다
-        onBack={() => setOpenRoom(null)}
+        otherUnread={otherUnread}
+        // 목록으로 돌아가면 방금 읽은 방의 숫자가 빠지도록 목록을 바로 다시 읽는다
+        onBack={() => {
+          setOpenRoom(null);
+          refreshRooms();
+        }}
       />
     );
   }
@@ -380,18 +391,20 @@ export function IntranetChatPanel({
         ) : visibleRooms.length === 0 ? (
           <p style={{ ...mutedText, padding: 14 }}>"{query.trim()}"에 맞는 대화방이 없습니다.</p>
         ) : (
-          visibleRooms.map((room) => (
+          visibleRooms.map((room) => {
+            // 공지 방과 STAR Bot 방은 늘 위에 있어 고정할 필요가 없다
+            const pinnable = room.type !== "COMPANY" && !room.bot;
+            return (
+            <div key={room.id} className="chat-room-row" style={{ position: "relative" }}>
             <button
-              key={room.id}
               type="button"
               onClick={() => setOpenRoom(room)}
               onContextMenu={(e) => {
-                // 공지 방과 STAR Bot 방은 늘 위에 있어 고정할 필요가 없다
-                if (room.type === "COMPANY" || room.bot) return;
+                if (!pinnable) return;
                 e.preventDefault();
                 setRoomMenu({ room, x: e.clientX, y: e.clientY });
               }}
-              style={listButton}
+              style={pinnable ? { ...listButton, paddingRight: 40 } : listButton}
               aria-label={`${room.name} 대화방 열기`}
             >
               <Avatar name={room.type === "COMPANY" ? "공" : room.name} highlight={room.type === "COMPANY"} bot={room.bot} />
@@ -416,7 +429,30 @@ export function IntranetChatPanel({
               </span>
               {room.unreadCount > 0 && <UnreadBadge count={room.unreadCount} />}
             </button>
-          ))
+            {/* 우클릭이 없는 키보드·터치에서도 상단 고정을 할 수 있게 메뉴 버튼을 둔다 (줄에 커서·포커스가 오면 보이고, 터치 기기는 늘 보인다) */}
+            {pinnable && (
+              <button
+                type="button"
+                className="chat-message-more chat-room-more"
+                aria-label={`${room.name} 대화방 메뉴 열기`}
+                aria-haspopup="menu"
+                aria-expanded={roomMenu?.room.id === room.id}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  if (roomMenu?.room.id === room.id) {
+                    setRoomMenu(null);
+                    return;
+                  }
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setRoomMenu({ room, x: rect.right - 140, y: rect.bottom + 4 });
+                }}
+              >
+                ⋯
+              </button>
+            )}
+            </div>
+            );
+          })
         )}
       </div>
 
@@ -468,11 +504,12 @@ function ContextMenu({ label, x, y, items, onClose }: { label: string; x: number
         boxShadow: "0 10px 28px rgba(0, 0, 0, 0.18)",
       }}
     >
-      {items.map((item) => (
+      {items.map((item, index) => (
         <button
           key={item.label}
           type="button"
           role="menuitem"
+          autoFocus={index === 0}
           onClick={() => {
             onClose();
             item.onSelect();
@@ -489,7 +526,22 @@ function ContextMenu({ label, x, y, items, onClose }: { label: string; x: number
 }
 
 
-function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSummary; pollMs: number; canWrite: boolean; admin: boolean; onBack: () => void }) {
+function RoomView({
+  room,
+  pollMs,
+  canWrite,
+  admin,
+  otherUnread,
+  onBack,
+}: {
+  room: ChatRoomSummary;
+  pollMs: number;
+  canWrite: boolean;
+  admin: boolean;
+  // 다른 방의 안 읽은 메시지 수 (뒤로 가기 버튼 옆에 보인다)
+  otherUnread: number;
+  onBack: () => void;
+}) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(() => getCachedMessages(room.id));
   const [draft, setDraft] = useState("");
   // 보내기 전에 골라 둔 파일 하나 (칩으로 보여주고 × 로 뺄 수 있다)
@@ -522,6 +574,7 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
   const keepScrollRef = useRef<{ height: number; top: number } | null>(null);
   const lastMessageIdRef = useRef<number | null>(null);
   const loadedOnceRef = useRef(false);
+  const backHintId = useId();
 
   // 보낸 메시지를 목록 끝에 바로 붙인다 (다음 폴링이 서버 상태로 다시 맞춘다)
   const append = useCallback(
@@ -558,6 +611,8 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
             // 그 뒤로는 화면과 겹쳐 맞춰 스크롤 위치와 오래된 메시지를 유지한다.
             const next = current === null || first ? (current !== null && sameMessages(current, latest) ? current : latest) : reconcileMessages(current, latest);
             if (next !== current) setCachedMessages(room.id, next);
+            // 화면이 최근 창으로 바뀌어 앞쪽 메시지가 빠졌으면, 위로 올릴 때 이전 메시지를 다시 받게 한다
+            if (current !== null && current.length > 0 && next.length > 0 && next[0].id > current[0].id) olderExhaustedRef.current = false;
             return next;
           });
         })
@@ -769,7 +824,9 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
     if ((!content && !pendingFile) || sending) return;
     setSending(true);
     try {
-      const sent = pendingFile ? await sendAttachment(room.id, pendingFile, content) : await sendMessage(room.id, content, replyTarget?.id ?? null);
+      const sent = pendingFile
+        ? await sendAttachment(room.id, pendingFile, content, replyTarget?.id ?? null)
+        : await sendMessage(room.id, content, replyTarget?.id ?? null);
       nearBottomRef.current = true; // 내가 보낸 메시지는 항상 보이게 아래로 내린다
       append([sent]);
       setDraft("");
@@ -789,9 +846,20 @@ function RoomView({ room, pollMs, canWrite, admin, onBack }: { room: ChatRoomSum
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: "1px solid var(--color-border)" }}>
-        <button type="button" onClick={onBack} aria-label="대화 목록으로" style={iconButton}>
-          ‹
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label="대화 목록으로"
+          aria-describedby={otherUnread > 0 ? backHintId : undefined}
+          style={{ ...iconButton, display: "flex", alignItems: "center", gap: 2 }}
+        >
+          ‹{otherUnread > 0 && <UnreadBadge count={otherUnread} />}
         </button>
+        {otherUnread > 0 && (
+          <span id={backHintId} hidden>
+            다른 대화방에 안 읽은 메시지 {otherUnread}건
+          </span>
+        )}
         <Avatar name={room.type === "COMPANY" ? "공" : room.name} highlight={room.type === "COMPANY"} online={room.otherOnline} bot={room.bot} small />
         <span style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
           <strong style={{ fontSize: 14, color: "var(--color-text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room.name}</strong>

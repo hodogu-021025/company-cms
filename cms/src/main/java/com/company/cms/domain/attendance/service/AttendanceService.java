@@ -108,7 +108,7 @@ public class AttendanceService {
         }
         // 기록에는 사용자 참조(FK)만 필요하다. 행을 읽지 않고 참조만 건다 (로그인한 사용자라 존재한다)
         AttendanceRecord record = recordRepository.save(
-                new AttendanceRecord(userRepository.getReferenceById(userId), today, now, AttendanceRules.isLate(today, now.toLocalTime())));
+                new AttendanceRecord(userRepository.getReferenceById(userId), today, now, AttendanceRules.isLate(today, now.toLocalTime(), approvedHalfDay(userId, today))));
         changed(userId);
         return AttendanceRecordResponse.from(record);
     }
@@ -128,9 +128,15 @@ public class AttendanceService {
                 : openRecordOf(userId, today.minusDays(1))
                         .orElseThrow(() -> new IllegalArgumentException("먼저 출근을 눌러주세요."));
         // 조퇴 판정은 그 기록의 근무일 기준이다 (다음 날 새벽 퇴근은 조퇴가 아니다)
-        record.clockOut(now, AttendanceRules.isEarlyLeave(record.getWorkDate(), now));
+        record.clockOut(now, AttendanceRules.isEarlyLeave(record.getWorkDate(), now, approvedHalfDay(userId, record.getWorkDate())));
         changed(userId);
         return AttendanceRecordResponse.from(record);
+    }
+
+    // 그날 승인된 반차 종류 (없으면 null). 지각·조퇴 기준을 옮긴다
+    private com.company.cms.domain.leave.entity.LeaveType approvedHalfDay(Long userId, LocalDate date) {
+        List<com.company.cms.domain.leave.entity.LeaveType> types = leaveRepository.findApprovedHalfDayTypes(userId, date);
+        return types.isEmpty() ? null : types.get(0);
     }
 
     // 초과 근무 시작: 퇴근이 찍힌 뒤에 누른다 (18:00 자동 퇴근 뒤 더 일하는 경우).
@@ -258,10 +264,11 @@ public class AttendanceService {
                 .map(ApprovedLeave::from).toList();
         // 입사일(계정 생성일)은 바뀌지 않아 캐시에서 (월 근태를 열 때마다 사용자 행을 읽지 않는다)
         LocalDate joinedOn = joinDateLookup.joinedOn(userId);
-        // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날
+        // 결근에서 빼는 날: 기록이 있는 날과 승인된 휴가 날. 반차는 나머지 반나절을 일해야 하므로 빼지 않는다
         Set<LocalDate> excused = new HashSet<>();
         records.forEach(r -> excused.add(r.getWorkDate()));
         for (ApprovedLeave leave : leaves) {
+            if (leave.type().isHalfDay()) continue;
             for (LocalDate d = leave.startDate(); !d.isAfter(leave.endDate()); d = d.plusDays(1)) excused.add(d);
         }
         int absent = AttendanceRules.countAbsentDays(month, joinedOn, LocalDate.now(clock), excused);

@@ -15,7 +15,7 @@ export function MemberList({ members, myUserId, compact = false }: { members: De
   return (
     <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gridTemplateColumns: compact ? "1fr" : "repeat(auto-fill, minmax(220px, 1fr))", gap: compact ? 6 : 10 }}>
       {members.map((m) => (
-        <li key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: compact ? "6px 8px" : "10px 12px", borderRadius: 10, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }} aria-label={`${m.fullName} 구성원`}>
+        <li key={m.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: compact ? "6px 8px" : "10px 12px", borderRadius: 10, border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}>
           <img
             src={avatarOf(m)}
             alt=""
@@ -37,10 +37,10 @@ export function MemberList({ members, myUserId, compact = false }: { members: De
             <span style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
               <strong style={{ fontSize: 14, color: "var(--color-text)" }}>{m.fullName}</strong>
               {m.manager && <Badge color="var(--color-primary)">팀장</Badge>}
-              {m.admin && <Badge color="#7c3aed">관리자</Badge>}
+              {m.admin && <Badge color="var(--color-accent)">관리자</Badge>}
               {m.id === myUserId && <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>(나)</span>}
             </span>
-            <span style={{ fontSize: 12, color: m.online ? "#16a34a" : "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span style={{ fontSize: 12, color: m.online ? "var(--color-success)" : "var(--color-text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {formatPresence(m.online, m.lastSeenAt)}
             </span>
             {/* 연락처: 이메일은 메일 링크, 전화는 있을 때만 */}

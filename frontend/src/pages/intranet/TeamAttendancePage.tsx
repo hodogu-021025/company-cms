@@ -21,6 +21,7 @@ import { Pagination } from "../../components/Pagination";
 import { SelectMenu } from "../../components/SelectMenu";
 import { RecordsTable } from "../../components/intranet/AttendanceRecordsTable";
 import { useHolidays } from "../../api/holidays";
+import { LEAVE_TYPE_LABEL } from "../../api/leaves";
 import { panelCardStyle } from "../../styles/shared";
 import { CorrectionApprovals } from "./CorrectionApprovals";
 
@@ -42,6 +43,51 @@ const STATE_COLOR: Record<TeamTodayState, string> = {
 
 // 오늘 요약에 세는 상태 (휴무는 사람마다 같으므로 세지 않는다)
 const COUNTED_STATES: TeamTodayState[] = ["WORKING", "OVERTIME", "BEFORE", "DONE", "LEAVE"];
+
+// 팀별 오늘 현황의 팀 순서 (공지 탭과 같다). 목록에 없는 팀은 뒤에 이름순
+const TEAM_ORDER = ["개발팀", "운영팀", "영업팀", "경영진"];
+
+// 팀 카드의 탭: 근무 중(오늘 출근한 사람: 근무·초과 근무·퇴근) / 출근 전 / 기타(휴가·병가 등).
+// 탭을 누르면 그 사람들 이름이 아래에 펼쳐지고, 다시 누르면 접힌다
+const TEAM_TABS = [
+  { key: "work", label: "근무 중", states: ["WORKING", "OVERTIME", "DONE"] },
+  { key: "before", label: "출근 전", states: ["BEFORE"] },
+  { key: "other", label: "기타", states: ["LEAVE"] },
+] as const satisfies readonly { key: string; label: string; states: readonly TeamTodayState[] }[];
+type TeamTabKey = (typeof TEAM_TABS)[number]["key"];
+
+// 이름 옆 작은 표시: 근무 중 탭은 초과 근무·퇴근한 사람을, 기타 탭은 휴가 종류를 붙인다
+function nameNote(m: TeamAttendanceMember) {
+  if (m.today.state === "LEAVE") return m.today.leaveType ? LEAVE_TYPE_LABEL[m.today.leaveType] : TEAM_TODAY_LABEL.LEAVE;
+  if (m.today.state === "OVERTIME") return "초과 근무";
+  if (m.today.state === "DONE") return TEAM_TODAY_LABEL.DONE;
+  return null;
+}
+
+// 팀 카드 막대의 상태 순서와 색 (출근한 사람 → 휴가 → 출근 전)
+const BAR_STATES: TeamTodayState[] = ["WORKING", "OVERTIME", "DONE", "LEAVE", "BEFORE"];
+const BAR_COLOR: Record<TeamTodayState, string> = {
+  WORKING: "var(--color-primary)",
+  OVERTIME: OVERTIME_COLOR,
+  DONE: "color-mix(in srgb, var(--color-text) 65%, transparent)",
+  LEAVE: "color-mix(in srgb, var(--color-text-muted) 55%, transparent)",
+  BEFORE: "color-mix(in srgb, var(--color-text-muted) 22%, transparent)",
+  OFF: "color-mix(in srgb, var(--color-text-muted) 22%, transparent)",
+};
+
+function countStates(members: TeamAttendanceMember[]) {
+  return COUNTED_STATES.map((state) => [state, members.filter((m) => m.today.state === state).length] as const).filter(([, n]) => n > 0);
+}
+
+// 오늘 현황을 팀별로 나눈다 (부서가 없는 사람은 세지 않는다)
+function groupByTeam(members: TeamAttendanceMember[]) {
+  const byTeam = new Map<string, TeamAttendanceMember[]>();
+  for (const m of members) {
+    if (m.department) byTeam.set(m.department, [...(byTeam.get(m.department) ?? []), m]);
+  }
+  const rank = (team: string) => (TEAM_ORDER.includes(team) ? TEAM_ORDER.indexOf(team) : TEAM_ORDER.length);
+  return [...byTeam.entries()].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, "ko")).map(([team, people]) => ({ team, people }));
+}
 
 // 팀 근태: 팀장은 자기 부서, 관리자는 전체(부서로 거르기) 사람들의 오늘 출근 상태와 한 달 요약.
 // 아래에는 결정할 근태 정정 요청이 있으면 함께 보인다
@@ -96,28 +142,32 @@ export function TeamAttendancePage() {
   const totalPages = Math.max(1, Math.ceil(members.length / PAGE_SIZE));
   const current = Math.min(page, totalPages - 1);
   const visible = members.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
-  const counts = COUNTED_STATES.map((state) => [state, members.filter((m) => m.today.state === state).length] as const).filter(([, n]) => n > 0);
+  // 오늘 현황은 부서에 배정된 사람만 센다 (미배정은 아래 표에만 나온다)
+  const assigned = members.filter((m) => m.department);
+  const counts = countStates(assigned);
+  const teams = groupByTeam(assigned);
 
   return (
     <div>
       <Header />
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px" }}>
-        <h1 style={{ margin: "0 0 16px", fontSize: 22, color: "var(--color-text)" }}>팀 근태</h1>
         {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
-        {/* 오늘: 상태별 인원 */}
-        {data && members.length > 0 && (
-          <div aria-label="오늘 현황" style={{ ...panelCardStyle, padding: "14px 20px", marginBottom: 16, display: "flex", gap: 28, flexWrap: "wrap", alignItems: "center" }}>
-            <strong style={{ fontSize: 14, color: "var(--color-text)" }}>오늘</strong>
-            {counts.length === 0 ? (
-              <span style={{ fontSize: 14, color: "var(--color-text-muted)" }}>{TEAM_TODAY_LABEL.OFF}</span>
-            ) : (
-              counts.map(([state, n]) => (
-                <span key={state} style={{ fontSize: 14, color: "var(--color-text-muted)" }}>
-                  {TEAM_TODAY_LABEL[state]} <strong style={{ fontSize: 16, color: STATE_COLOR[state], fontVariantNumeric: "tabular-nums" }}>{n}</strong>명
-                </span>
-              ))
-            )}
+        {/* 오늘: 전체 상태별 인원, 그 아래 팀별 카드 (출근 인원·상태 막대·아직 출근 전인 사람) */}
+        {data && assigned.length > 0 && (
+          <div aria-label="오늘 현황" style={{ ...panelCardStyle, padding: "16px 20px", marginBottom: 16 }}>
+            <div style={{ display: "flex", gap: "10px 16px", flexWrap: "wrap", alignItems: "center" }}>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginRight: 4 }}>
+                <strong style={{ fontSize: 16, color: "var(--color-text)" }}>오늘</strong>
+                <span style={{ fontSize: 13, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>전체 {assigned.length}명</span>
+              </div>
+              <StateCounts counts={counts} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(230px, 1fr))", gap: 12, marginTop: 14 }}>
+              {teams.map(({ team, people }) => (
+                <TeamTodayCard key={team} team={team} people={people} />
+              ))}
+            </div>
           </div>
         )}
 
@@ -192,6 +242,128 @@ export function TeamAttendancePage() {
     </div>
   );
 }
+
+// 팀 하나의 오늘: 머리에 팀 이름과 출근한 인원, 상태별 색 막대, 근무 중 / 출근 전 / 기타 탭.
+// 탭을 누르면 그 사람들 이름이 펼쳐진다 (사람이 없는 탭은 누를 수 없다)
+function TeamTodayCard({ team, people }: { team: string; people: TeamAttendanceMember[] }) {
+  const [open, setOpen] = useState<TeamTabKey | null>(null);
+  const clockedIn = people.filter((m) => m.today.clockIn).length;
+  const segments = BAR_STATES.map((state) => [state, people.filter((m) => m.today.state === state).length] as const).filter(([, n]) => n > 0);
+  const tabs = TEAM_TABS.map((tab) => ({ ...tab, people: people.filter((m) => (tab.states as readonly TeamTodayState[]).includes(m.today.state)) }));
+  const offToday = people.every((m) => m.today.state === "OFF");
+  const openTab = tabs.find((tab) => tab.key === open);
+  return (
+    <section
+      aria-label={`${team} 오늘 현황`}
+      style={{ display: "flex", flexDirection: "column", gap: 10, padding: "14px 16px", borderRadius: 10, border: "1px solid var(--color-border)", backgroundColor: "var(--color-bg)" }}
+    >
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
+        <strong style={{ fontSize: 15, color: "var(--color-text)" }}>{team}</strong>
+        <span style={{ fontSize: 13, color: "var(--color-text-muted)", fontVariantNumeric: "tabular-nums" }}>
+          출근 <strong style={{ fontSize: 15, color: "var(--color-text)" }}>{clockedIn}</strong> / {people.length}명
+        </span>
+      </div>
+      <div aria-hidden="true" style={{ display: "flex", gap: 2, height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: BAR_COLOR.OFF }}>
+        {segments.map(([state, n]) => (
+          <span key={state} style={{ flex: n, backgroundColor: BAR_COLOR[state] }} />
+        ))}
+      </div>
+      {offToday ? (
+        <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{TEAM_TODAY_LABEL.OFF}</span>
+      ) : (
+        <div style={{ display: "flex", gap: 4, padding: 3, borderRadius: 8, backgroundColor: "var(--color-button-bg)" }}>
+          {tabs.map((tab) => {
+            const active = open === tab.key;
+            const empty = tab.people.length === 0;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={active}
+                aria-label={`${tab.label} ${tab.people.length}명`}
+                disabled={empty}
+                onClick={() => setOpen(active ? null : tab.key)}
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  alignItems: "baseline",
+                  justifyContent: "center",
+                  gap: 5,
+                  padding: "6px 4px",
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  borderRadius: 6,
+                  border: "none",
+                  cursor: empty ? "default" : "pointer",
+                  backgroundColor: active ? "var(--color-surface)" : "transparent",
+                  boxShadow: active ? "0 1px 3px rgba(15, 23, 42, 0.12)" : "none",
+                  color: active ? "var(--color-primary)" : empty ? "color-mix(in srgb, var(--color-text-muted) 60%, transparent)" : "var(--color-text-muted)",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {tab.label}
+                <strong style={{ fontSize: 14, fontVariantNumeric: "tabular-nums", color: active ? "var(--color-primary)" : empty ? "inherit" : "var(--color-text)" }}>
+                  {tab.people.length}
+                </strong>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {openTab && (
+        <div aria-label={`${team} ${openTab.label}`} style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {openTab.people.map((m) => {
+            const note = nameNote(m);
+            return (
+              <span key={m.userId} style={nameChipStyle}>
+                {m.name}
+                {note && <span style={{ marginLeft: 5, fontSize: 11, fontWeight: 500, color: "var(--color-text-muted)" }}>{note}</span>}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// 오늘 상태별 인원 배지 ("● 근무 중 3명"). 점 색은 팀 카드 막대와 같아 막대 색의 범례도 된다.
+// 셀 사람이 없으면(주말·공휴일) 휴무
+function StateCounts({ counts }: { counts: ReturnType<typeof countStates> }) {
+  if (counts.length === 0) return <span style={{ fontSize: 14, color: "var(--color-text-muted)" }}>{TEAM_TODAY_LABEL.OFF}</span>;
+  return (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      {counts.map(([state, n]) => (
+        <span
+          key={state}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            padding: "5px 12px 5px 10px",
+            borderRadius: 999,
+            border: "1px solid var(--color-border)",
+            backgroundColor: "var(--color-bg)",
+            fontSize: 13,
+            fontWeight: 600,
+            color: "var(--color-text)",
+          }}
+        >
+          <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", backgroundColor: BAR_COLOR[state], flexShrink: 0 }} />
+          {TEAM_TODAY_LABEL[state]}{" "}
+          <strong style={{ fontSize: 15, fontWeight: 800, color: SUMMARY_NUMBER_COLOR[state] ?? "var(--color-text)", fontVariantNumeric: "tabular-nums" }}>{n}</strong>
+          <span style={{ marginLeft: -4, fontWeight: 500, color: "var(--color-text-muted)" }}>명</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// 배지 숫자 색: 근무·초과 근무만 상태색, 나머지는 읽기 쉽게 본문색 (회색 숫자는 잘 안 읽혔다)
+const SUMMARY_NUMBER_COLOR: Partial<Record<TeamTodayState, string>> = {
+  WORKING: "var(--color-primary)",
+  OVERTIME: OVERTIME_COLOR,
+};
 
 // 한 사람의 줄. 누르면(또는 Enter) 아래에 그 사람의 그 달 날짜별 기록이 펼쳐진다
 function MemberRow({
@@ -298,6 +470,16 @@ const cellStyle: CSSProperties = {
   borderBottom: "1px solid var(--color-border)",
   whiteSpace: "nowrap",
   fontVariantNumeric: "tabular-nums",
+  color: "var(--color-text)",
+};
+
+const nameChipStyle: CSSProperties = {
+  padding: "3px 10px",
+  fontSize: 12,
+  fontWeight: 600,
+  borderRadius: 999,
+  border: "1px solid var(--color-border)",
+  backgroundColor: "var(--color-surface)",
   color: "var(--color-text)",
 };
 

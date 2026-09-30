@@ -3,15 +3,20 @@ import { ApiError } from "../../api/client";
 import { fetchOrganization, type Organization } from "../../api/departments";
 import { useAuth } from "../../auth/AuthContext";
 import { Header } from "../../components/Header";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { LogoLoader } from "../../components/LogoLoader";
 import { MemberList } from "../../components/intranet/MemberList";
 import { panelCardStyle } from "../../styles/shared";
 
-// 조직도: 부서별 구성원(팀장 먼저)과 아직 부서가 없는 직원
+// 조직도 맨 위에 넓게 두는 부서 (서버의 최초 관리자 부서와 같은 이름)
+const LEADERSHIP_DEPARTMENT = "경영진";
+
+// 조직도: 부서별 구성원(팀장 먼저). 사용 중인 계정만 온다
 export function OrgChartPage() {
   const { user } = useAuth();
   const [org, setOrg] = useState<Organization | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -25,11 +30,18 @@ export function OrgChartPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
+
+  function retry() {
+    setError(null);
+    setOrg(null);
+    setAttempt((n) => n + 1);
+  }
 
   const myUserId = user?.userId ?? null;
-  // 경영진(관리자가 속한 부서)은 맨 위에 가로로 넓게, 나머지 부서는 그 아래 격자로. 부서 미배정 직원은 조직도에 그리지 않는다
-  const leadership = org?.departments.filter((d) => d.members.some((m) => m.admin)) ?? [];
+  // '경영진' 부서는 맨 위에 가로로 넓게, 나머지 부서는 그 아래 격자로. 부서 미배정 직원은 조직도에 그리지 않는다.
+  // (관리자가 한 명이라도 있는 부서로 판단하면, 팀원에게 관리자 권한을 줄 때 그 팀이 경영진 자리로 올라갔다)
+  const leadership = org?.departments.filter((d) => d.name === LEADERSHIP_DEPARTMENT) ?? [];
   const teams = org?.departments.filter((d) => !leadership.includes(d)) ?? [];
   const total = org ? org.departments.reduce((n, d) => n + d.members.length, 0) : 0;
 
@@ -41,7 +53,7 @@ export function OrgChartPage() {
           <h1 style={{ margin: 0, fontSize: 22, color: "var(--color-text)" }}>조직도</h1>
           {org && <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{org.departments.length}개 부서 · {total}명</span>}
         </div>
-        {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+        {error && <ErrorRetry message={error} onRetry={retry} />}
         {org === null ? (
           !error && <LogoLoader />
         ) : (

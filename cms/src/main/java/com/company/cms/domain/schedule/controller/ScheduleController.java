@@ -36,25 +36,25 @@ public class ScheduleController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(scheduleService.listBetween(from, to, currentUser.userId(), currentUser.isAdmin()));
+        return ResponseEntity.ok(scheduleService.listBetween(from, to, currentUser));
     }
 
     @PostMapping
     public ResponseEntity<ScheduleResponse> create(
             @Valid @RequestBody ScheduleRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(scheduleService.create(request, currentUser.userId(), currentUser.isAdmin()));
+                .body(scheduleService.create(request, currentUser));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<ScheduleResponse> update(
             @PathVariable Long id, @Valid @RequestBody ScheduleRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        return ResponseEntity.ok(scheduleService.update(id, request, currentUser.userId(), currentUser.isAdmin()));
+        return ResponseEntity.ok(scheduleService.update(id, request, currentUser));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        scheduleService.delete(id, currentUser.userId(), currentUser.isAdmin());
+        scheduleService.delete(id, currentUser);
         return ResponseEntity.noContent().build();
     }
 }

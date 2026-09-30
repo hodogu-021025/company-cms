@@ -22,8 +22,6 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
@@ -34,6 +32,8 @@ public class UserService {
 
     // 인트라넷(/api/intranet/**)에 들어갈 수 있는 권한
     private static final List<String> INTRANET_ROLES = List.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
+    // 부서를 가질 수 있는 역할 (조직도에 오는 사람). DepartmentService 와 같다
+    private static final List<String> STAFF_ROLES = List.of("ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN");
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -45,6 +45,9 @@ public class UserService {
     private final InquiryAnswerRepository inquiryAnswerRepository;
     private final IntranetStreamRegistry streamRegistry;
     private final EmailVerificationService emailVerificationService;
+    private final UserDepartmentLookup departmentLookup;
+    private final RefreshTokenService refreshTokenService;
+    private final com.company.cms.domain.user.mail.VerificationMailer verificationMailer;
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 직원·팀장·관리자도 먼저 이렇게 가입하고, 관리자가 계정 관리에서 권한을 부여한다.
@@ -56,20 +59,27 @@ public class UserService {
         if (userRepository.existsByUsername(username)) {
             throw new IllegalArgumentException("이미 사용 중인 아이디입니다: " + username);
         }
-        if (userRepository.existsByEmail(email)) {
-            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + email);
+        // 인증코드를 맞힌 이메일만 가입할 수 있다. 토큰은 여기서 한 번 쓰고 지워진다.
+        // 이메일 중복은 인증을 통과한 뒤에 본다 — 먼저 보면 가짜 토큰으로도 그 이메일이 가입돼 있는지 알아낼 수 있었다
+        String normalizedEmail = EmailVerificationService.normalize(email);
+        emailVerificationService.consume(normalizedEmail, emailVerificationToken);
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
         }
-        // 인증코드를 맞힌 이메일만 가입할 수 있다. 토큰은 여기서 한 번 쓰고 지워진다
-        emailVerificationService.consume(email, emailVerificationToken);
 
         User user = User.builder()
                 .username(username)
                 .passwordHash(passwordEncoder.encode(rawPassword))
                 .fullName(fullName)
                 .phoneNumber(PhoneNumberFormatter.normalize(phoneNumber))
-                .email(email)
+                .email(normalizedEmail)
                 .build();
-        userRepository.save(user);
+        try {
+            // 같은 아이디·이메일로 동시에 가입하면 위 검사를 둘 다 통과할 수 있다. DB 고유 제약에 걸리면 500 대신 안내한다
+            userRepository.saveAndFlush(user);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("이미 사용 중인 아이디 또는 이메일입니다.");
+        }
 
         userRoleRepository.save(new UserRole(user, findRole("ROLE_MEMBER")));
 
@@ -100,17 +110,41 @@ public class UserService {
     // 가입 때와 같은 문구의 400 으로 돌려준다. 자기 이메일 그대로 저장하는 경우는 중복으로 보지 않는다.
     // 다른 주소로 바꿀 때는 가입과 같은 이메일 인증을 거쳐야 한다 (새 주소로 받은 코드 → 토큰). 토큰은 한 번만 쓰인다
     @Transactional
-    public void updateProfile(Long userId, String fullName, String email, String phoneNumber, String emailVerificationToken) {
+    // 이메일을 바꿀 때는 현재 비밀번호도 확인한다 — 로그인된 화면을 잠깐 가로챈 사람이 이메일을 바꾼 뒤
+    // 비밀번호 재설정으로 계정을 빼앗지 못하게. 바뀌면 옛 주소로 알림을 보낸다
+    public void updateProfile(Long userId, String fullName, String email, String phoneNumber, String emailVerificationToken, String currentPassword) {
         User user = findUser(userId);
-        String normalizedEmail = email.trim();
-        if (!normalizedEmail.equalsIgnoreCase(user.getEmail())) {
+        String normalizedEmail = EmailVerificationService.normalize(email);
+        String oldEmail = user.getEmail();
+        boolean emailChanged = !normalizedEmail.equalsIgnoreCase(oldEmail);
+        if (emailChanged) {
+            if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+                throw new IllegalArgumentException("이메일을 바꾸려면 현재 비밀번호를 정확히 입력해주세요.");
+            }
+            // 중복은 인증을 통과한 뒤에 본다 (가짜 토큰으로 다른 사람의 가입 여부를 알아낼 수 없게)
+            emailVerificationService.consume(normalizedEmail, emailVerificationToken);
             if (userRepository.existsByEmail(normalizedEmail)) {
                 throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
             }
-            emailVerificationService.consume(normalizedEmail, emailVerificationToken);
+            notifyEmailChangedAfterCommit(oldEmail, normalizedEmail);
         }
         // 전화번호는 입력 방식과 상관없이 "010-1234-5678" 형태로 저장한다 (PhoneNumberFormatter 참고)
         user.updateProfile(fullName.trim(), normalizedEmail, PhoneNumberFormatter.normalize(phoneNumber));
+    }
+
+    private void notifyEmailChangedAfterCommit(String oldEmail, String newEmail) {
+        Runnable send = () -> verificationMailer.sendEmailChanged(oldEmail, newEmail);
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            send.run();
+                        }
+                    });
+        } else {
+            send.run();
+        }
     }
 
     public List<UserSummary> listUsers(boolean isAdmin) {
@@ -133,6 +167,8 @@ public class UserService {
         }
 
         userRoleRepository.save(new UserRole(user, role));
+        // 새 권한이 다음 요청부터 바로 반영되게 (필터는 캐시된 지금 권한을 쓴다)
+        userSecurityStateService.evict(userId);
     }
 
     @Transactional
@@ -147,10 +183,21 @@ public class UserService {
         }
 
         userRoleRepository.deleteById(userRoleId);
+        // 뺀 권한이 토큰 만료(30분)를 기다리지 않고 다음 요청부터 바로 막히게
+        userSecurityStateService.evict(userId);
 
         // 직원·관리자 권한이 하나도 남지 않으면 인트라넷 실시간 연결도 닫는다
         if (INTRANET_ROLES.contains(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, INTRANET_ROLES)) {
             closeStreamsAfterCommit(userId);
+        }
+        // 직원 역할(직원·팀장·관리자)이 모두 빠지면 부서도 비운다. 남겨 두면 조직도에는 안 보이면서
+        // 부서 인원으로 잡혀 그 부서를 지울 수 없었다
+        if (STAFF_ROLES.contains(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, STAFF_ROLES)) {
+            User user = findUser(userId);
+            if (user.getDepartment() != null) {
+                user.changeDepartment(null);
+                departmentLookup.evictAfterCommit(userId);
+            }
         }
     }
 
@@ -164,6 +211,7 @@ public class UserService {
         }
         findUser(userId).lock();
         userSecurityStateService.evict(userId);
+        refreshTokenService.revokeAllForUser(userId);
         closeStreamsAfterCommit(userId);
     }
 
@@ -217,19 +265,9 @@ public class UserService {
         userSecurityStateService.evict(userId);
     }
 
-    // 인트라넷 실시간 연결을 bye(revoked)로 닫는다. 변경이 실제로 저장된 뒤에만 닫아야, 되돌려진 작업 때문에
-    // 멀쩡한 사용자의 연결이 끊기지 않는다 (docs/sse-migration.md 7절)
+    // 인트라넷 실시간 연결을 bye(revoked)로 닫는다. 변경이 실제로 저장된 뒤에만 닫는다 (docs/sse-migration.md 7절)
     private void closeStreamsAfterCommit(Long userId) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            streamRegistry.closeUser(userId, IntranetStreamRegistry.CloseReason.REVOKED);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                streamRegistry.closeUser(userId, IntranetStreamRegistry.CloseReason.REVOKED);
-            }
-        });
+        streamRegistry.closeUserAfterCommit(userId, IntranetStreamRegistry.CloseReason.REVOKED);
     }
 
     private User findUser(Long userId) {

@@ -359,6 +359,73 @@ class MessengerControllerTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // 브라우저가 보낸 Content-Type 은 조작할 수 있으므로 저장·응답 형식은 확장자로 정한다. 답장 중에 붙인 파일도 답장이 된다
+    @Test
+    void 파일_형식은_확장자로_정하고_파일로도_답장할_수_있다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        long original = sendAndGetId("/api/intranet/chat/rooms/" + roomId + "/messages", tokenB, "{\"content\": \"자료 있으세요?\"}");
+
+        MvcResult sent = mockMvc.perform(multipart("/api/intranet/chat/rooms/" + roomId + "/attachments")
+                        .file(new MockMultipartFile("file", "자료.png", "text/html", new byte[] {(byte) 0x89, 'P', 'N', 'G'}))
+                        .param("replyToId", String.valueOf(original))
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.attachment.contentType").value("image/png"))
+                .andExpect(jsonPath("$.replyTo.id").value(original))
+                .andExpect(jsonPath("$.replyTo.content").value("자료 있으세요?"))
+                .andReturn();
+        long messageId = objectMapper.readTree(sent.getResponse().getContentAsString()).get("id").asLong();
+        mockMvc.perform(get("/api/intranet/chat/attachments/" + messageId + "/download").header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/png"));
+
+        // 다른 방의 메시지에는 파일로도 답장할 수 없다 (파일은 저장되지 않는다)
+        mockMvc.perform(multipart("/api/intranet/chat/rooms/" + roomId + "/attachments")
+                        .file(new MockMultipartFile("file", "자료.pdf", "application/pdf", new byte[] {1}))
+                        .param("replyToId", "-1")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("답장할 메시지를 찾을 수 없습니다."));
+
+        // 저장소에 남은 파일을 지운다 (삭제하면 첨부 파일도 저장소에서 지워진다)
+        mockMvc.perform(delete("/api/intranet/chat/messages/" + messageId).header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void 잠긴_계정과는_1대1_방을_열_수_없다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        User locked = userRepository.findById(employeeB.getId()).orElseThrow();
+        locked.lock();
+        userRepository.save(locked);
+        mockMvc.perform(post("/api/intranet/chat/rooms/direct")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\": " + employeeB.getId() + "}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("사용 중인 직원·관리자와만 대화할 수 있습니다."));
+    }
+
+    // 요청의 after 값으로는 읽은 위치를 옮기지 않는다 (큰 번호를 보내 상대 화면에 "읽음"으로 보이게 할 수 없다)
+    @Test
+    void after_값으로_읽은_위치를_앞당길_수_없다() throws Exception {
+        String tokenA = login(employeeA.getUsername());
+        String tokenB = login(employeeB.getUsername());
+        long roomId = openDirect(tokenA, employeeB.getId());
+        String messagesPath = "/api/intranet/chat/rooms/" + roomId + "/messages";
+        long messageId = sendAndGetId(messagesPath, tokenA, "{\"content\": \"회의 자료 확인 부탁드려요\"}");
+
+        mockMvc.perform(get(messagesPath).param("after", String.valueOf(Long.MAX_VALUE / 2)).header("Authorization", "Bearer " + tokenB))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        mockMvc.perform(get(messagesPath).header("Authorization", "Bearer " + tokenA))
+                .andExpect(jsonPath("$[?(@.id == %d)].unreadBy".formatted(messageId)).value(1));
+        mockMvc.perform(get("/api/intranet/chat/unread").header("Authorization", "Bearer " + tokenB))
+                .andExpect(jsonPath("$.unread").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+    }
+
     @Test
     void 내_메시지의_안_읽은_수는_상대가_방을_열면_0이_되고_그때_ETag_도_바뀐다() throws Exception {
         String tokenA = login(employeeA.getUsername());
