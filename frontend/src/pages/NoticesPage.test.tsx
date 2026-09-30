@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
@@ -38,6 +38,38 @@ function pageOf(page: number, totalPages: number) {
   };
 }
 
+describe("NoticesPage 검색", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.user = { userId: 1, roles: ["ROLE_EMPLOYEE"] };
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchNoticePage.mockImplementation((page: number) => Promise.resolve(pageOf(page, 3)));
+  });
+  afterEach(() => {
+    auth.user = null;
+  });
+
+  it("검색어를 넣으면 첫 페이지부터 검색하고, 결과가 없으면 알려 주며, 비우고 검색하면 전체로 돌아간다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/intranet/notices?page=2"]}>
+        <NoticesPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("공지 11")).toBeInTheDocument();
+    api.fetchNoticePage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+    const box = screen.getByRole("search", { name: "공지사항" });
+    await userEvent.type(within(box).getByLabelText("공지사항 검색어"), "워크숍");
+    await userEvent.click(within(box).getByRole("button", { name: "검색" }));
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "all", undefined, "워크숍");
+    expect(await screen.findByText('"워크숍"에 맞는 공지가 없습니다.')).toBeInTheDocument();
+
+    await userEvent.clear(within(box).getByLabelText("공지사항 검색어"));
+    await userEvent.click(within(box).getByRole("button", { name: "검색" }));
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "all", undefined, undefined);
+  });
+});
+
 describe("NoticesPage 페이지 나눔", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -53,12 +85,12 @@ describe("NoticesPage 페이지 나눔", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("공지 11")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(1, undefined, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(1, undefined, undefined, undefined, undefined, undefined);
     expect(screen.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
 
     await userEvent.click(screen.getByRole("button", { name: "3" }));
     expect(await screen.findByText("공지 21")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2, undefined, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(2, undefined, undefined, undefined, undefined, undefined);
     expect(window.scrollTo).toHaveBeenCalled();
   });
 
@@ -127,11 +159,11 @@ describe("NoticesPage 탭", () => {
     );
     await screen.findByText("공지 11");
     expect(screen.getByRole("tab", { name: "전체" })).toHaveAttribute("aria-selected", "true");
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(1, undefined, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(1, undefined, undefined, undefined, undefined, undefined);
 
     await userEvent.click(screen.getByRole("tab", { name: "중요" }));
     await screen.findByText("공지 1");
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT", undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, "IMPORTANT", undefined, undefined, undefined, undefined);
     expect(screen.getByRole("tab", { name: "중요" })).toHaveAttribute("aria-selected", "true");
   });
 });
@@ -192,7 +224,7 @@ describe("NoticesPage 공지 범위", () => {
     expect(screen.queryByRole("tablist", { name: "공지 범위" })).toBeNull();
     // 작성자 · 작성 시각 · 조회수
     expect(screen.getByText("관리자 · 2026-09-11 10:00 · 조회 0")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, undefined, undefined);
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, undefined, undefined, undefined);
   });
 
   it("직원은 전체 공지가 기본이고, 팀 공지 탭을 누르면 scope=team 으로 다시 읽으며 부서 이름이 붙는다", async () => {
@@ -203,7 +235,7 @@ describe("NoticesPage 공지 범위", () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText("우리 팀 글")).toBeInTheDocument();
-    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, "all", undefined);
+    expect(api.fetchNoticePage).toHaveBeenCalledWith(0, undefined, undefined, "all", undefined, undefined);
     const tabs = screen.getByRole("tablist", { name: "공지 범위" });
     expect(within(tabs).getByRole("tab", { name: "전체 공지" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("post-team")).toHaveTextContent("플랫폼개발팀");
@@ -212,7 +244,7 @@ describe("NoticesPage 공지 범위", () => {
     expect(screen.getByRole("tablist", { name: "공지 종류" })).toBeInTheDocument();
 
     await userEvent.click(within(tabs).getByRole("tab", { name: "팀 공지" }));
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", undefined);
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", undefined, undefined);
     expect(within(tabs).getByRole("tab", { name: "팀 공지" })).toHaveAttribute("aria-selected", "true");
 
     // 팀 공지에서는 말머리 대신 팀 탭: 전체 + 모든 부서 (다른 팀 공지도 볼 수 있다)
@@ -221,7 +253,7 @@ describe("NoticesPage 공지 범위", () => {
     expect(within(teamTabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["전체", "개발팀", "영업팀"]);
     expect(within(teamTabs).getByRole("tab", { name: "전체" })).toHaveAttribute("aria-selected", "true");
     await userEvent.click(within(teamTabs).getByRole("tab", { name: "영업팀" }));
-    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", "영업팀");
+    expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "team", "영업팀", undefined);
     expect(within(teamTabs).getByRole("tab", { name: "영업팀" })).toHaveAttribute("aria-selected", "true");
   });
 });

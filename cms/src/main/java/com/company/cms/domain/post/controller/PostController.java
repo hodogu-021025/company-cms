@@ -83,6 +83,8 @@ public class PostController {
             @RequestParam(required = false) String team,
             // true 면 보는 사람의 부서 팀 공지만 (인트라넷 홈의 "팀 공지" 칸). 부서가 없으면 빈 목록
             @RequestParam(defaultValue = "false") boolean myTeam,
+            // 검색창: 제목·본문에 이 말이 든 글만 (최신순)
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + PostService.DEFAULT_LIST_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -99,7 +101,7 @@ public class PostController {
                 return ResponseEntity.ok(PageResponse.from(Page.empty(PageRequest.of(Math.max(page, 0), Math.max(size, 1))), Function.identity()));
             }
         }
-        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, scope, team, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
+        return ResponseEntity.ok(PageResponse.from(postService.pagePosts(categoryId, tag, scope, team, q, page, size, rolesOf(currentUser), viewerId(currentUser)), Function.identity()));
     }
 
     private static boolean hasText(String value) {
@@ -128,11 +130,12 @@ public class PostController {
     public ResponseEntity<Map<String, Long>> create(
             @Valid @RequestBody PostCreateRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        // 공지사항은 직원·관리자만 쓴다 (화면은 직원에게만 "공지 작성"을 보이지만 서버가 최종 확인). 회원은 게시판 글만
+        // 공지사항은 직원·관리자만 쓴다 (화면은 직원에게만 "공지 작성"을 보이지만 서버가 최종 확인).
+        // 그 밖의 게시판은 그 게시판을 읽을 수 있는 사람만 쓴다 (PostService.createPost)
         if (!currentUser.isEmployee() && postService.categoryIdBySlug(PostService.NOTICE_CATEGORY_SLUG).filter(id -> id.equals(request.categoryId())).isPresent()) {
             throw new AccessDeniedException("공지사항은 직원만 쓸 수 있습니다.");
         }
-        Long postId = postService.createPost(currentUser.userId(), currentUser.isAdmin(), request.categoryId(),
+        Long postId = postService.createPost(currentUser.userId(), currentUser.roles(), request.categoryId(),
                 request.title(), request.tag(), request.team(), request.content(), request.summary(), request.status());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("postId", postId));
     }

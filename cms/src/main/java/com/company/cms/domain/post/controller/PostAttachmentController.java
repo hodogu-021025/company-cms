@@ -31,7 +31,7 @@ public class PostAttachmentController {
             @PathVariable Long id,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Set<String> roles = currentUser == null ? Set.of() : currentUser.roles();
-        AttachmentDownload download = postAttachmentService.downloadAttachment(id, roles);
+        AttachmentDownload download = postAttachmentService.downloadAttachment(id, roles, currentUser == null ? null : currentUser.userId());
 
         String encodedFilename = URLEncoder.encode(download.filename(), StandardCharsets.UTF_8).replace("+", "%20");
         MediaType contentType = download.contentType() == null

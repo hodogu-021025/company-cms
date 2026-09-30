@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { ApiError, apiJson } from "../api/client";
 import type { AttachmentResponse, Category, PostDetailResponse, PostStatus, PostTag } from "../api/types";
 import { POST_TAGS, defaultTag, tagsFor, type PostKind } from "../data/postTags";
-import { BOARD_CATEGORY_SLUG, NOTICE_CATEGORY_SLUG } from "../api/notices";
+import { BOARD_CATEGORY_SLUG, MAX_POST_ATTACHMENTS, NOTICE_CATEGORY_SLUG, POST_CONTENT_MAX } from "../api/notices";
 import { AttachmentDropzone } from "../components/AttachmentDropzone";
 import { SelectMenu } from "../components/SelectMenu";
 import { useAuth } from "../auth/AuthContext";
@@ -115,7 +115,15 @@ export function PostWritePage() {
     return apiJson<void>(`/posts/${postId}/attachments`, { method: "POST", body: formData });
   }
 
-  async function handleAddFiles(files: File[]) {
+  async function handleAddFiles(picked: File[]) {
+    // 글 하나에 올릴 수 있는 첨부 수를 넘으면 앞에서부터 남은 자리만큼만 받는다 (서버도 같은 수로 거절한다)
+    const current = isEdit ? attachments.length : pendingFiles.length;
+    const room = Math.max(0, MAX_POST_ATTACHMENTS - current);
+    const files = picked.slice(0, room);
+    if (files.length < picked.length) {
+      setError(`첨부파일은 글 하나에 ${MAX_POST_ATTACHMENTS}개까지 올릴 수 있습니다.`);
+    }
+    if (files.length === 0) return;
     if (!isEdit) {
       // 새 글: 등록할 때 함께 올린다. 같은 파일(이름·크기)을 두 번 고르면 하나만 둔다
       setPendingFiles((current) => [...current, ...files.filter((f) => !current.some((c) => c.name === f.name && c.size === f.size))]);
@@ -252,9 +260,14 @@ export function PostWritePage() {
             value={content}
             onChange={(e) => setContent(e.target.value)}
             required
+            maxLength={POST_CONTENT_MAX}
+            aria-describedby="content-count"
             rows={12}
             style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }}
           />
+          <p id="content-count" style={{ margin: "4px 0 0", fontSize: 12, textAlign: "right", color: content.length >= POST_CONTENT_MAX ? "var(--color-warning)" : "var(--color-text-muted)" }}>
+            {content.length.toLocaleString()} / {POST_CONTENT_MAX.toLocaleString()}자
+          </p>
         </div>
 
         {!isEdit && (

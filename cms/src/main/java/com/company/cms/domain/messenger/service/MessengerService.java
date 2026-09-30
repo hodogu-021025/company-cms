@@ -293,14 +293,7 @@ public class MessengerService {
     //  - 영문은 InnoDB 기본 불용어(a, i, in, on …)를 "포함하는" 2글자 조각을 ngram 파서가 색인에서 빼 버려
     //    (main → "ai" 가 a 를 포함) 구절 검색이 자주 빗나간다. 채팅은 거의 한글이라 한글만 인덱스로 찾는다
     public static String fulltextQuery(String query) {
-        StringBuilder sb = new StringBuilder();
-        for (String word : query.split("\\s+")) {
-            if (word.isEmpty()) continue;
-            if (!word.matches("[\\p{IsHangul}0-9]{2,}")) return null;
-            if (sb.length() > 0) sb.append(' ');
-            sb.append('+').append('"').append(word).append('"');
-        }
-        return sb.length() == 0 ? null : sb.toString();
+        return com.company.cms.common.search.FulltextQuery.booleanPhrases(query);
     }
 
     // 방의 메시지. afterId 가 없으면 최근 50개(오래된 순), 있으면 그 뒤에 온 것만. 읽은 위치를 내려준 마지막 메시지까지 옮긴다

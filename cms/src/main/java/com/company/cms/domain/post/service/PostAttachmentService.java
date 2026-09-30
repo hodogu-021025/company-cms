@@ -22,8 +22,12 @@ import java.util.Set;
 @Transactional(readOnly = true)
 public class PostAttachmentService {
 
+    // 글 하나에 올릴 수 있는 첨부 수 (화면의 첨부 칸도 같은 값)
+    public static final int MAX_ATTACHMENTS_PER_POST = 10;
+
     private final PostAttachmentRepository postAttachmentRepository;
     private final PostRepository postRepository;
+    private final PostService postService;
     private final FileStorageService fileStorageService;
 
     @Transactional
@@ -37,6 +41,9 @@ public class PostAttachmentService {
                 .orElseThrow(() -> new EntityNotFoundException("게시글을 찾을 수 없습니다."));
 
         assertOwnerOrAdmin(post, requesterId, isAdmin);
+        if (postAttachmentRepository.countByPostId(postId) >= MAX_ATTACHMENTS_PER_POST) {
+            throw new IllegalArgumentException("첨부파일은 글 하나에 " + MAX_ATTACHMENTS_PER_POST + "개까지 올릴 수 있습니다.");
+        }
 
         String storedUrl = fileStorageService.store(file);
 
@@ -51,11 +58,12 @@ public class PostAttachmentService {
         return postAttachmentRepository.save(attachment).getId();
     }
 
-    public AttachmentDownload downloadAttachment(Long attachmentId, Set<String> viewerRoles) {
+    // 그 글을 볼 수 있는 사람만 받는다: 삭제된 글이면 없음, 임시저장 글은 작성자·관리자만, 카테고리 등급·팀 공지 (PostService.readablePost)
+    public AttachmentDownload downloadAttachment(Long attachmentId, Set<String> viewerRoles, Long viewerId) {
         PostAttachment attachment = postAttachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new EntityNotFoundException("첨부파일을 찾을 수 없습니다."));
 
-        CategoryAccessPolicy.assertReadable(attachment.getPost().getCategory().getAccessLevel(), viewerRoles);
+        postService.readablePost(attachment.getPost().getId(), viewerRoles, viewerId);
 
         return new AttachmentDownload(
                 fileStorageService.load(attachment.getStoredUrl()),

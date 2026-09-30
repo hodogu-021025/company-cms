@@ -1,10 +1,12 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../components/Header", () => ({ Header: () => null }));
 vi.mock("../components/LogoLoader", () => ({ LogoLoader: () => null }));
-vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
+const auth = vi.hoisted(() => ({ roles: ["ROLE_EMPLOYEE"] as string[] }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: auth.roles }, loading: false }) }));
 
 const api = vi.hoisted(() => ({ apiJson: vi.fn(), downloadFile: vi.fn(), fetchBlob: vi.fn() }));
 vi.mock("../api/client", async (importOriginal) => {
@@ -159,5 +161,30 @@ describe("PostDetailPage 사진 첨부", () => {
     // 목록에는 셋 다 남아 내려받을 수 있다
     expect(screen.getByRole("button", { name: /현장\.jpg/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /보고서\.pdf/ })).toBeInTheDocument();
+  });
+});
+
+describe("PostDetailPage 고정", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.roles = ["ROLE_EMPLOYEE"];
+  });
+
+  it("관리자는 게시된 글을 고정하고 풀 수 있고, 직원 작성자에게는 고정 버튼이 없다", async () => {
+    renderAt("/board/5", BOARD_CATEGORY);
+    await screen.findByText("글 제목");
+    expect(screen.queryByRole("button", { name: "고정" })).toBeNull();
+  });
+
+  it("관리자가 고정을 누르면 고정 API 를 부르고 버튼이 고정 해제로 바뀐다", async () => {
+    auth.roles = ["ROLE_ADMIN"];
+    renderAt("/board/5", BOARD_CATEGORY);
+    const base = api.apiJson.getMockImplementation()!;
+    api.apiJson.mockImplementation((url: string, init?: RequestInit) =>
+      url === "/admin/posts/5/pin" ? Promise.resolve(undefined) : base(url, init),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "고정" }));
+    expect(api.apiJson).toHaveBeenCalledWith("/admin/posts/5/pin", { method: "POST" });
+    expect(await screen.findByRole("button", { name: "고정 해제" })).toHaveAttribute("aria-pressed", "true");
   });
 });

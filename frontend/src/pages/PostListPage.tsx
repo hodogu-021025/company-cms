@@ -13,6 +13,7 @@ import { POST_TAGS, displayAuthor } from "../data/postTags";
 
 import { LogoLoader } from "../components/LogoLoader";
 import { EmptyStateCard } from "../components/EmptyStateCard";
+import { ListSearchForm } from "../components/ListSearchForm";
 const cardStyle = hoverLinkCardStyle;
 
 function hoverCard(e: MouseEvent<HTMLElement>) {
@@ -46,23 +47,33 @@ export function PostListPage() {
   // 게시판 카테고리(slug=employee-board)의 글만 10개씩 번호 페이지로 보여준다. 공지는 공지사항 목록에서 따로 본다.
   // 현재 페이지는 URL(?page=)에 둔다. 상세를 봤다가 뒤로 가도 같은 페이지로 돌아온다.
   const { page, goToPage } = usePageParam();
+  // 검색어는 주소(?q=)에 둔다. 상세를 봤다가 돌아와도 같은 검색 결과다 (탭을 바꿔도 검색어는 그대로)
+  const q = searchParams.get("q") ?? "";
+  function search(query: string) {
+    setSearchParams((prev) => {
+      if (query) prev.set("q", query);
+      else prev.delete("q");
+      prev.delete("page");
+      return prev;
+    });
+  }
   // 어떤 조건(페이지·로그인 사용자)으로 받아온 결과인지 key를 함께 저장해, 현재 조건과 key가
   // 다르면 로딩 중으로 본다. 조건을 빠르게 바꿨을 때 늦게 도착한 이전 응답이 새 결과를 덮어쓰는 것도 cancelled로 막는다.
   const [result, setResult] = useState<{ key: string; page: PageResponse<PostSummary> | null; error: string | null } | null>(null);
-  const key = `${tag}|${page}|${user?.userId ?? "anon"}`;
+  const key = `${tag}|${page}|${q}|${user?.userId ?? "anon"}`;
 
   useEffect(() => {
     // authLoading이 끝나기 전(=로그인 복원용 refresh 완료 전)에 조회하면
     // 아직 액세스 토큰이 없는 상태로 요청이 나가 권한별 카테고리/게시글이 덜 보인다.
     if (authLoading) return;
     let cancelled = false;
-    fetchBoardPage(page, tag)
+    fetchBoardPage(page, tag, undefined, q || undefined)
       .then((res) => !cancelled && setResult({ key, page: res, error: null }))
       .catch(() => !cancelled && setResult({ key, page: null, error: "게시글 목록을 불러오지 못했습니다." }));
     return () => {
       cancelled = true;
     };
-  }, [authLoading, page, tag, key]);
+  }, [authLoading, page, tag, q, key]);
 
   const loading = authLoading || result?.key !== key;
   const posts = loading ? [] : (result?.page?.content ?? []);
@@ -144,11 +155,15 @@ export function PostListPage() {
           })}
         </div>
 
+        <div style={{ display: "flex", justifyContent: "flex-end", margin: "-8px 0 16px" }}>
+          <ListSearchForm value={q} onSearch={search} label="게시판" />
+        </div>
+
         {loading && <LogoLoader />}
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
 
         {!loading && !error && posts.length === 0 && (
-          <EmptyStateCard>등록된 게시글이 없습니다.</EmptyStateCard>
+          <EmptyStateCard>{q ? `"${q}"에 맞는 게시글이 없습니다.` : "등록된 게시글이 없습니다."}</EmptyStateCard>
         )}
 
         <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>

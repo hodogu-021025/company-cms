@@ -14,7 +14,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-// 목록 조회의 팀 공지 조건(:team, :seeAllTeams): 팀 공지(p.team 이 있는 글)는 관리자(seeAllTeams)이거나 같은 부서(team)일 때만 보인다.
+// 목록 조회의 팀 공지 조건(:team, :seeAllTeams): 팀 공지(p.team 이 있는 글)는 seeAllTeams(직원)이거나 같은 부서(team)일 때만 보인다.
 // 전체 공지·게시판 글(p.team 이 null)은 조건과 무관하게 보인다
 public interface PostRepository extends JpaRepository<Post, Long> {
 
@@ -179,6 +179,72 @@ public interface PostRepository extends JpaRepository<Post, Long> {
                                @Param("scope") String scope,
                                @Param("teamFilter") String teamFilter,
                                Pageable pageable);
+
+    // 번호 페이지 검색(공지사항·게시판 검색창): 제목·본문에 검색어가 든 글, 최신순. findPage 와 같은 조건에 검색 조건만 더한다.
+    // 한글·숫자 단어는 전문 인덱스(ngram)로 찾고(searchPageFulltext), 그 밖(한 글자·영문 등)은 LIKE 로 찾는다(searchPageLike)
+    String SEARCH_PAGE_FROM = """
+        FROM posts p
+        JOIN categories c ON c.category_id = p.category_id
+        JOIN users u ON u.user_id = p.author_id
+        WHERE p.deleted_at IS NULL
+          AND p.status = 'PUBLISHED'
+          AND c.access_level IN (:allowedAccessLevels)
+          AND (:categoryId IS NULL OR p.category_id = :categoryId)
+          AND (:tag IS NULL OR p.tag = :tag)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
+          AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
+          AND (:teamFilter IS NULL OR p.team = :teamFilter)
+          AND MATCH(p.title, p.content) AGAINST (:booleanQuery IN BOOLEAN MODE)
+        """;
+
+    @Query(value = """
+        SELECT p.post_id, p.title, p.tag, p.team, p.summary, p.view_count, p.is_pinned, p.published_at,
+               c.name, c.access_level, CASE WHEN p.tag = 'ANONYMOUS' THEN '익명' ELSE u.full_name END
+        """ + SEARCH_PAGE_FROM + " ORDER BY p.post_id DESC",
+        countQuery = "SELECT COUNT(*) " + SEARCH_PAGE_FROM,
+        nativeQuery = true)
+    Page<Object[]> searchPageFulltext(@Param("allowedAccessLevels") List<String> allowedAccessLevels,
+                                      @Param("categoryId") Long categoryId,
+                                      @Param("tag") String tag,
+                                      @Param("team") String team,
+                                      @Param("seeAllTeams") boolean seeAllTeams,
+                                      @Param("scope") String scope,
+                                      @Param("teamFilter") String teamFilter,
+                                      @Param("booleanQuery") String booleanQuery,
+                                      Pageable pageable);
+
+    String SEARCH_PAGE_LIKE_WHERE = """
+        WHERE p.deletedAt IS NULL
+          AND p.status = com.company.cms.domain.post.entity.PostStatus.PUBLISHED
+          AND p.category.accessLevel IN :allowedAccessLevels
+          AND (:categoryId IS NULL OR p.category.id = :categoryId)
+          AND (:tag IS NULL OR p.tag = :tag)
+          AND (p.team IS NULL OR :seeAllTeams = true OR p.team = :team)
+          AND (:scope IS NULL OR (:scope = 'ALL' AND p.team IS NULL) OR (:scope = 'TEAM' AND p.team IS NOT NULL))
+          AND (:teamFilter IS NULL OR p.team = :teamFilter)
+          AND (LOWER(p.title) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '!'
+               OR LOWER(p.content) LIKE LOWER(CONCAT('%', :pattern, '%')) ESCAPE '!')
+        """;
+
+    @Query(value = """
+        SELECT new com.company.cms.domain.post.dto.PostSummary(
+            p.id, p.title, p.tag, p.team, p.summary, p.viewCount, p.isPinned, p.publishedAt,
+            p.category.name, p.category.accessLevel,
+            CASE WHEN p.tag = com.company.cms.domain.post.entity.PostTag.ANONYMOUS THEN '익명' ELSE p.author.fullName END)
+        FROM Post p
+        JOIN p.category
+        JOIN p.author
+        """ + SEARCH_PAGE_LIKE_WHERE + " ORDER BY p.id DESC",
+        countQuery = "SELECT COUNT(p) FROM Post p " + SEARCH_PAGE_LIKE_WHERE)
+    Page<PostSummary> searchPageLike(@Param("allowedAccessLevels") List<CategoryAccessLevel> allowedAccessLevels,
+                                     @Param("categoryId") Long categoryId,
+                                     @Param("tag") PostTag tag,
+                                     @Param("team") String team,
+                                     @Param("seeAllTeams") boolean seeAllTeams,
+                                     @Param("scope") String scope,
+                                     @Param("teamFilter") String teamFilter,
+                                     @Param("pattern") String pattern,
+                                     Pageable pageable);
 
     // 알림 카드용: 아직 열어 보지 않은 최근(since 이후) 공지. 목록의 N 표시와 같은 기준이고, 본인이 쓴 공지는 뺀다.
     // 팀 공지는 같은 부서(team)·관리자(seeAllTeams)에게만

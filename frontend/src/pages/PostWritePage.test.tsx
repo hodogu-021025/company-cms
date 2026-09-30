@@ -110,6 +110,24 @@ describe("PostWritePage 첨부파일", () => {
     });
   });
 
+  it("첨부는 글 하나에 10개까지만 받고, 넘치면 알려 준다", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderAt("/board/new");
+    const files = Array.from({ length: 11 }, (_, i) => new File([String(i)], `f${i}.pdf`, { type: "application/pdf" }));
+    await userEvent.upload(screen.getByLabelText("첨부파일 파일"), files);
+    expect(screen.getAllByText(/^f\d+\.pdf \(/)).toHaveLength(10);
+    expect(screen.getByText("첨부파일은 글 하나에 10개까지 올릴 수 있습니다.")).toBeInTheDocument();
+  });
+
+  it("본문 칸은 2만 자까지이고 글자 수를 보여 준다", async () => {
+    const { default: userEvent } = await import("@testing-library/user-event");
+    renderAt("/board/new");
+    const content = screen.getByLabelText("내용 *");
+    expect(content).toHaveAttribute("maxLength", "20000");
+    await userEvent.type(content, "안녕");
+    expect(screen.getByText("2 / 20,000자")).toBeInTheDocument();
+  });
+
   it("새 글은 파일을 골라 두었다가 등록 직후 차례로 올린다 (제거한 파일은 빼고)", async () => {
     const { default: userEvent } = await import("@testing-library/user-event");
     renderAt("/board/new");

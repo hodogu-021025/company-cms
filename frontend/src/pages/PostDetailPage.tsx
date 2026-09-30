@@ -83,6 +83,22 @@ export function PostDetailPage() {
     }
   }
 
+  // 관리자: 목록 위쪽에 고정하거나 푼다 (게시된 글만)
+  const [pinning, setPinning] = useState(false);
+  async function handleTogglePin() {
+    if (!post || pinning) return;
+    setPinning(true);
+    try {
+      await apiJson<void>(`/admin/posts/${post.id}/${post.pinned ? "unpin" : "pin"}`, { method: "POST" });
+      setPost({ ...post, pinned: !post.pinned });
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : post.pinned ? "고정을 풀지 못했습니다." : "고정하지 못했습니다.");
+    } finally {
+      setPinning(false);
+    }
+  }
+
   async function handleDownload(attachment: AttachmentResponse) {
     try {
       await downloadFile(attachment.downloadUrl, attachment.originalFilename);
@@ -153,6 +169,11 @@ export function PostDetailPage() {
           </div>
           {canManage && (
             <div style={{ display: "flex", gap: 8 }}>
+              {isAdmin(user) && post.status === "PUBLISHED" && (
+                <button type="button" onClick={() => void handleTogglePin()} disabled={pinning} aria-pressed={post.pinned} style={actionButtonStyle}>
+                  {post.pinned ? "고정 해제" : "고정"}
+                </button>
+              )}
               {post.status === "DRAFT" && (
                 <button type="button" onClick={handlePublish} style={actionButtonStyle}>
                   게시

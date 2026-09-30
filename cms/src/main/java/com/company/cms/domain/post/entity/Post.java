@@ -44,6 +44,9 @@ public class Post extends BaseTimeEntity {
     private String team;
 
     @Lob
+    // 본문 상한 (요청 검증과 화면 입력칸이 같은 값을 쓴다). 컬럼은 LONGTEXT 라 예전 글은 그대로 읽힌다
+    public static final int MAX_CONTENT_LENGTH = 20_000;
+
     @Column(name = "content", columnDefinition = "LONGTEXT", nullable = false)
     private String content;
 

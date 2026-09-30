@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,6 +38,30 @@ function pageOf(page: number, totalPages: number) {
   };
 }
 
+describe("PostListPage 검색", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.scrollTo = vi.fn();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    api.fetchBoardPage.mockImplementation((page: number) => Promise.resolve(pageOf(page, 4)));
+  });
+
+  it("검색어를 넣으면 지금 탭에서 첫 페이지부터 검색하고, 결과가 없으면 알려 준다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/board?tab=anonymous&page=2"]}>
+        <PostListPage />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("게시글 11")).toBeInTheDocument();
+    api.fetchBoardPage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+    const box = screen.getByRole("search", { name: "게시판" });
+    await userEvent.type(within(box).getByLabelText("게시판 검색어"), "동호회");
+    await userEvent.click(within(box).getByRole("button", { name: "검색" }));
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(0, "ANONYMOUS", undefined, "동호회");
+    expect(await screen.findByText('"동호회"에 맞는 게시글이 없습니다.')).toBeInTheDocument();
+  });
+});
+
 describe("PostListPage 페이지 나눔", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -57,11 +81,11 @@ describe("PostListPage 페이지 나눔", () => {
     // 댓글이 있는 글만 제목 뒤에 댓글 수가 붙는다
     expect(screen.getAllByLabelText(/^댓글 \d+개$/)).toHaveLength(1);
     expect(screen.getByLabelText("댓글 3개")).toHaveTextContent("[3]");
-    expect(api.fetchBoardPage).toHaveBeenCalledWith(0, "GENERAL");
+    expect(api.fetchBoardPage).toHaveBeenCalledWith(0, "GENERAL", undefined, undefined);
 
     await userEvent.click(screen.getByRole("button", { name: "다음 페이지" }));
     expect(await screen.findByText("게시글 11")).toBeInTheDocument();
-    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL");
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL", undefined, undefined);
     expect(screen.queryByText("게시글 1")).toBeNull();
   });
 
@@ -129,12 +153,12 @@ describe("PostListPage 게시판 탭", () => {
     );
     await screen.findByText("게시글 11");
     expect(screen.getByRole("tab", { name: "일반게시판" })).toHaveAttribute("aria-selected", "true");
-    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL");
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(1, "GENERAL", undefined, undefined);
     expect(screen.getByRole("link", { name: "글 작성" })).toHaveAttribute("href", "/board/new?tag=GENERAL");
 
     await userEvent.click(screen.getByRole("tab", { name: "익명게시판" }));
     await screen.findByText("게시글 1");
-    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(0, "ANONYMOUS");
+    expect(api.fetchBoardPage).toHaveBeenLastCalledWith(0, "ANONYMOUS", undefined, undefined);
     expect(screen.getByRole("tab", { name: "익명게시판" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("link", { name: "글 작성" })).toHaveAttribute("href", "/board/new?tag=ANONYMOUS");
   });

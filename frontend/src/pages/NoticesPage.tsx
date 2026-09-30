@@ -13,6 +13,7 @@ import { CommentCount, NewBadge, PostTagBadge, TeamBadge } from "../components/P
 
 import { LogoLoader } from "../components/LogoLoader";
 import { EmptyStateCard } from "../components/EmptyStateCard";
+import { ListSearchForm } from "../components/ListSearchForm";
 // 공지 탭. 전체 공지에서는 공지 / 중요 / 이벤트 말머리로 좁힐 수 있다 (URL 의 ?tab=).
 // 팀 공지에서는 말머리 대신 팀(부서)으로 좁힌다 (URL 의 ?team=). 직원은 모든 팀의 공지를 볼 수 있다.
 // 공지 범위 탭 (직원·관리자에게만): 전체 공지 / 팀 공지. URL 의 ?scope= 에 남는다
@@ -81,20 +82,30 @@ export function NoticesPage() {
   const detailBase = "/board";
   // 현재 페이지는 URL(?page=)에 둔다. 10개씩 끊어 읽는다.
   const { page, goToPage } = usePageParam();
+  // 검색어는 주소(?q=)에 둔다. 범위·말머리·팀 탭을 바꿔도 검색어는 그대로다
+  const q = searchParams.get("q") ?? "";
+  function search(query: string) {
+    setSearchParams((prev) => {
+      if (query) prev.set("q", query);
+      else prev.delete("q");
+      prev.delete("page");
+      return prev;
+    });
+  }
   // 어떤 탭·페이지의 결과인지 key 를 함께 두어, 탭을 바꾸면 이전 결과 대신 로딩 아이콘을 보인다
   const [loaded, setLoaded] = useState<{ key: string; page: PageResponse<PostSummary> } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const key = `${scope ?? "-"}|${tag ?? "all"}|${team}|${page}`;
+  const key = `${scope ?? "-"}|${tag ?? "all"}|${team}|${page}|${q}`;
 
   useEffect(() => {
     let cancelled = false;
-    fetchNoticePage(page, tag ?? undefined, undefined, scope, team || undefined)
+    fetchNoticePage(page, tag ?? undefined, undefined, scope, team || undefined, q || undefined)
       .then((res) => !cancelled && setLoaded({ key, page: res }))
       .catch(() => !cancelled && setError("공지사항을 불러오지 못했습니다."));
     return () => {
       cancelled = true;
     };
-  }, [page, tag, scope, team, key]);
+  }, [page, tag, scope, team, q, key]);
   const result = loaded?.key === key ? loaded.page : null;
 
   const posts = result?.content ?? null;
@@ -245,6 +256,10 @@ export function NoticesPage() {
         </div>
         )}
 
+        <div style={{ display: "flex", justifyContent: "flex-end", margin: "8px 0 12px" }}>
+          <ListSearchForm value={q} onSearch={search} label="공지사항" />
+        </div>
+
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
         {posts === null && !error && <LogoLoader />}
 
@@ -279,7 +294,11 @@ export function NoticesPage() {
           </ul>
         )}
         {/* 빈 목록은 다른 화면과 같은 빈 상태 카드 */}
-        {posts !== null && posts.length === 0 && <EmptyStateCard>{scope === "team" ? (team ? `${team} 공지가 없습니다.` : "팀 공지가 없습니다.") : "등록된 공지사항이 없습니다."}</EmptyStateCard>}
+        {posts !== null && posts.length === 0 && (
+          <EmptyStateCard>
+            {q ? `"${q}"에 맞는 공지가 없습니다.` : scope === "team" ? (team ? `${team} 공지가 없습니다.` : "팀 공지가 없습니다.") : "등록된 공지사항이 없습니다."}
+          </EmptyStateCard>
+        )}
         {result && <Pagination page={result.page} totalPages={result.totalPages} onChange={goToPage} />}
       </div>
     </div>

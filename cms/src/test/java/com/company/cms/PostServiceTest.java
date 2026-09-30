@@ -304,19 +304,19 @@ class PostServiceTest {
     }
 
     private Long createPost(Category category) {
-        Long id = postService.createPost(author.getId(), false, category.getId(), "제목", null, null, "내용", "요약", PostStatus.PUBLISHED);
+        Long id = postService.createPost(author.getId(), Set.of("ROLE_EMPLOYEE"), category.getId(), "제목", null, null, "내용", "요약", PostStatus.PUBLISHED);
         createdPostIds.add(id);
         return id;
     }
 
     private Long createDraft(Category category) {
-        Long id = postService.createPost(author.getId(), false, category.getId(), "제목", null, null, "내용", "요약", PostStatus.DRAFT);
+        Long id = postService.createPost(author.getId(), Set.of("ROLE_EMPLOYEE"), category.getId(), "제목", null, null, "내용", "요약", PostStatus.DRAFT);
         createdPostIds.add(id);
         return id;
     }
 
     private Long createPostWithContent(Category category, String title, String content) {
-        Long id = postService.createPost(author.getId(), false, category.getId(), title, null, null, content, "요약", PostStatus.PUBLISHED);
+        Long id = postService.createPost(author.getId(), Set.of("ROLE_EMPLOYEE"), category.getId(), title, null, null, content, "요약", PostStatus.PUBLISHED);
         createdPostIds.add(id);
         return id;
     }
