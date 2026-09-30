@@ -84,10 +84,13 @@ export function PostListPage() {
       <Header />
       {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 24 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap", marginBottom: 24 }}>
           <h1 style={{ margin: 0 }}>게시판</h1>
-          {user && (
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {/* 검색창은 "내 글" 왼쪽 */}
+            <ListSearchForm value={q} onSearch={search} label="게시판" />
+            {user && (
+              <>
               <Link
                 to="/board/my"
                 style={{
@@ -120,8 +123,9 @@ export function PostListPage() {
               >
                 글 작성
               </Link>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* 일반게시판 / 익명게시판 탭. 각 탭은 자기 말머리 글만 보여준다 */}
@@ -153,10 +157,6 @@ export function PostListPage() {
               </button>
             );
           })}
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", margin: "-8px 0 16px" }}>
-          <ListSearchForm value={q} onSearch={search} label="게시판" />
         </div>
 
         {loading && <LogoLoader />}

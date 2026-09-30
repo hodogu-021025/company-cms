@@ -59,6 +59,8 @@ describe("NoticesPage 검색", () => {
     expect(await screen.findByText("공지 11")).toBeInTheDocument();
     api.fetchNoticePage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
     const box = screen.getByRole("search", { name: "공지사항" });
+    // 검색창은 "공지 작성" 왼쪽에 있다
+    expect(box.compareDocumentPosition(screen.getByRole("link", { name: "공지 작성" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.type(within(box).getByLabelText("공지사항 검색어"), "워크숍");
     await userEvent.click(within(box).getByRole("button", { name: "검색" }));
     expect(api.fetchNoticePage).toHaveBeenLastCalledWith(0, undefined, undefined, "all", undefined, "워크숍");

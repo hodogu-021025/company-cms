@@ -115,8 +115,11 @@ export function NoticesPage() {
       <Header />
       {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
       <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
           <h1>공지사항</h1>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {/* 검색창은 "공지 작성" 왼쪽 */}
+          <ListSearchForm value={q} onSearch={search} label="공지사항" />
           {/* 공지는 여기서만 쓴다. 글쓰기 화면이 카테고리를 공지사항으로 고정한 채 열린다 */}
           {isEmployee(user) && (
             <Link
@@ -137,6 +140,7 @@ export function NoticesPage() {
               공지 작성
             </Link>
           )}
+          </div>
         </div>
 
         {/* 전체 공지 / 팀 공지 (직원·관리자에게만) */}
@@ -255,10 +259,6 @@ export function NoticesPage() {
           })}
         </div>
         )}
-
-        <div style={{ display: "flex", justifyContent: "flex-end", margin: "8px 0 12px" }}>
-          <ListSearchForm value={q} onSearch={search} label="공지사항" />
-        </div>
 
         {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
         {posts === null && !error && <LogoLoader />}

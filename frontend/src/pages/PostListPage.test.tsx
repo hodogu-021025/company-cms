@@ -55,6 +55,8 @@ describe("PostListPage 검색", () => {
     expect(await screen.findByText("게시글 11")).toBeInTheDocument();
     api.fetchBoardPage.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
     const box = screen.getByRole("search", { name: "게시판" });
+    // 검색창은 "내 글" 왼쪽에 있다
+    expect(box.compareDocumentPosition(screen.getByRole("link", { name: "내 글" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.type(within(box).getByLabelText("게시판 검색어"), "동호회");
     await userEvent.click(within(box).getByRole("button", { name: "검색" }));
     expect(api.fetchBoardPage).toHaveBeenLastCalledWith(0, "ANONYMOUS", undefined, "동호회");
