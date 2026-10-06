@@ -52,6 +52,8 @@ public class PostCommentService {
             throw new IllegalArgumentException("게시된 글에만 댓글을 달 수 있습니다.");
         }
         PostComment parent = null;
+        // 답글 알림을 받을 사람: 답한 그 댓글의 작성자 (답글에 답했으면 원 댓글 작성자가 아니라 그 답글 작성자)
+        Long answeredAuthorId = null;
         if (parentId != null) {
             parent = commentRepository.findById(parentId)
                     .filter(c -> c.getPost().getId().equals(postId))
@@ -59,14 +61,15 @@ public class PostCommentService {
             if (parent.isDeleted()) {
                 throw new IllegalArgumentException("삭제된 댓글에는 답글을 달 수 없습니다.");
             }
+            answeredAuthorId = parent.getAuthor().getId();
             // 한 단계만: 답글에 답하면 원 댓글 아래에 붙인다
             if (parent.getParent() != null) parent = parent.getParent();
         }
         PostComment saved = commentRepository.save(new PostComment(post, userRepository.getReferenceById(userId), parent, content.strip()));
-        // 글쓴이·원 댓글 작성자에게 알림 (CommentNotifier). 익명게시판 글이면 실명 대신 "익명"으로
+        // 글쓴이·답한 댓글의 작성자에게 알림 (CommentNotifier). 익명게시판 글이면 실명 대신 "익명"으로
         String commenterLabel = post.isAnonymous() ? "익명" : userRepository.findById(userId).map(u -> u.getFullName()).orElse("직원");
         eventPublisher.publishEvent(new CommentPostedEvent(post.getId(), post.getTitle(), userId, commenterLabel, excerpt(saved.getContent()),
-                post.getAuthor().getId(), parent == null ? null : parent.getAuthor().getId()));
+                post.getAuthor().getId(), answeredAuthorId));
         return responseFor(post, saved.getId(), userId, roles);
     }
 

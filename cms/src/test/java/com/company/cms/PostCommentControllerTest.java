@@ -153,6 +153,11 @@ class PostCommentControllerTest {
                 .andExpect(jsonPath("$[?(@.type == 'COMMENT')]", hasSize(2)));
         // 답글에 답하면 같은 원 댓글 아래에 붙는다
         long replyToReply = comment(firstToken, postId, "답글의 답글", reply);
+        // 알림은 원 댓글 작성자(본인)가 아니라 답한 답글의 작성자에게 간다
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + secondToken))
+                .andExpect(jsonPath("$[?(@.type == 'REPLY')].body").value(first.getFullName() + ": 답글의 답글"));
+        mockMvc.perform(get(notifications).header("Authorization", "Bearer " + firstToken))
+                .andExpect(jsonPath("$[?(@.type == 'REPLY')]", hasSize(1)));
         // 목록에는 답글까지 센 댓글 수가 실린다
         mockMvc.perform(get("/api/posts/page").param("categoryId", String.valueOf(board.getId())).header("Authorization", "Bearer " + writerToken))
                 .andExpect(jsonPath("$.content[?(@.id == %d)].commentCount".formatted(postId)).value(3));

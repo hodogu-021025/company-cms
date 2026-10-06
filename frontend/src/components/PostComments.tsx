@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ApiError } from "../api/client";
 import { COMMENT_MAX_LENGTH, canEditComment, commentAuthor, createComment, deleteComment, fetchComments, updateComment, type PostComment } from "../api/comments";
 import { formatDateTime } from "../lib/format";
@@ -11,13 +11,13 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError && err.message ? err.message : fallback;
 }
 
-// 글 상세 아래의 댓글. 원 댓글 아래에 답글을 들여 쓰고(한 단계), 내 댓글은 고치고 지울 수 있다 (관리자는 모든 댓글을 지운다).
+// 글 상세 아래의 댓글. 원 댓글 아래에 답글을 들여 쓰고(한 단계. 답글에 답해도 같은 원 댓글 아래에 "@이름"을 붙여 이어진다), 내 댓글은 고치고 지울 수 있다 (관리자는 모든 댓글을 지운다).
 // 익명게시판 글이면 작성자가 "글쓴이"·"익명1"… 로 보인다
 export function PostComments({ postId }: { postId: number }) {
   const [comments, setComments] = useState<PostComment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // 답글을 쓰는 중인 원 댓글, 고치는 중인 댓글
-  const [replyingTo, setReplyingTo] = useState<number | null>(null);
+  // 답글을 쓰는 중: 입력 칸이 열릴 원 댓글(rootId)과 답하는 댓글(target. 답글일 수도 있다). 고치는 중인 댓글
+  const [replyingTo, setReplyingTo] = useState<{ rootId: number; target: PostComment } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
   // 댓글이 없을 때는 입력 칸을 숨겨 두고, "첫 댓글을 남겨 보세요." 카드를 누르면 연다 (댓글이 있으면 늘 보인다)
   const [composing, setComposing] = useState(false);
@@ -109,11 +109,13 @@ export function PostComments({ postId }: { postId: number }) {
             )}
             {editingId !== comment.id && (
               <div style={{ display: "flex", gap: 12, marginTop: 6 }}>
-                {!isReply && (
-                  <button type="button" onClick={() => setReplyingTo(replyingTo === comment.id ? null : comment.id)} style={linkButtonStyle}>
-                    답글
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setReplyingTo(replyingTo?.target.id === comment.id ? null : { rootId: comment.parentId ?? comment.id, target: comment })}
+                  style={linkButtonStyle}
+                >
+                  답글
+                </button>
                 {canEditComment(comment) && (
                   <button type="button" onClick={() => setEditingId(comment.id)} style={linkButtonStyle}>
                     수정
@@ -151,13 +153,22 @@ export function PostComments({ postId }: { postId: number }) {
           {topLevel.map((comment) => (
             <div key={comment.id}>
               {renderComment(comment, false)}
-              {(repliesOf(comment.id).length > 0 || replyingTo === comment.id) && (
+              {(repliesOf(comment.id).length > 0 || replyingTo?.rootId === comment.id) && (
                 // 답글은 원 댓글 아래에 왼쪽 선을 두고 들여 쓴다
                 <div aria-label="답글" style={{ marginLeft: 20, paddingLeft: 14, borderLeft: "2px solid var(--color-border)", marginBottom: 8 }}>
                   {repliesOf(comment.id).map((reply) => renderComment(reply, true))}
-                  {replyingTo === comment.id && (
+                  {replyingTo?.rootId === comment.id && (
                     <div style={{ padding: "8px 0" }}>
-                      <CommentForm placeholder="답글을 입력하세요" submitLabel="답글 등록" onSubmit={(text) => add(text, comment.id)} onCancel={() => setReplyingTo(null)} autoFocus />
+                      {/* 답하는 댓글이 바뀌면 새 칸으로 (답글에 답하면 "@이름 "을 미리 넣는다) */}
+                      <CommentForm
+                        key={replyingTo.target.id}
+                        initial={replyingTo.target.parentId === null ? "" : `@${mentionName(replyingTo.target)} `}
+                        placeholder="답글을 입력하세요"
+                        submitLabel="답글 등록"
+                        onSubmit={(text) => add(text, replyingTo.target.id)}
+                        onCancel={() => setReplyingTo(null)}
+                        autoFocus
+                      />
                     </div>
                   )}
                 </div>
@@ -193,6 +204,12 @@ function CommentForm({
   autoFocus?: boolean;
 }) {
   const [text, setText] = useState(initial);
+  // 미리 넣은 글("@이름 ")이 있으면 커서를 그 뒤에 둔다
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (autoFocus && el) el.setSelectionRange(el.value.length, el.value.length);
+  }, [autoFocus]);
   const [busy, setBusy] = useState(false);
   const blank = text.trim() === "";
 
@@ -208,6 +225,7 @@ function CommentForm({
   return (
     <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <textarea
+        ref={textareaRef}
         aria-label={placeholder ?? submitLabel}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -229,6 +247,11 @@ function CommentForm({
       </div>
     </form>
   );
+}
+
+// 답글에 답할 때 앞에 붙이는 이름. 익명게시판이면 익명 표시만 (관리자에게도 실명이 새지 않게)
+function mentionName(comment: PostComment): string {
+  return comment.anonymousLabel ?? comment.authorName ?? "";
 }
 
 const linkButtonStyle: CSSProperties = { padding: 0, border: "none", background: "transparent", fontSize: 12, fontWeight: 600, color: "var(--color-text-muted)", cursor: "pointer", fontFamily: "inherit" };

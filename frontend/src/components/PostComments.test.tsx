@@ -57,21 +57,40 @@ describe("PostComments", () => {
     expect(screen.getByRole("heading", { name: "댓글 1" })).toBeInTheDocument();
   });
 
-  it("답글은 원 댓글 아래에 들여 쓰고, 답글 버튼으로 그 댓글에 답한다", async () => {
+  it("답글은 원 댓글 아래에 들여 쓰고, 답글에 답하면 같은 원 댓글 아래에 @이름을 붙여 이어 쓴다", async () => {
     api.fetchComments.mockResolvedValue([
       comment({ id: 1, content: "원 댓글" }),
       comment({ id: 2, parentId: 1, content: "답글입니다", authorName: "이대리" }),
+      comment({ id: 3, parentId: 1, content: "익명 답글", authorName: "박과장", anonymousLabel: "익명2" }),
     ]);
     render(<PostComments postId={5} />);
     const replies = await screen.findByLabelText("답글");
     expect(within(replies).getByText("답글입니다")).toBeInTheDocument();
-    // 답글에는 답글 버튼이 없다 (한 단계만)
-    expect(screen.getAllByRole("button", { name: "답글" })).toHaveLength(1);
+    // 원 댓글과 답글 모두에 답글 버튼이 있다
+    const buttons = screen.getAllByRole("button", { name: "답글" });
+    expect(buttons).toHaveLength(3);
 
-    await userEvent.click(screen.getByRole("button", { name: "답글" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "답글을 입력하세요" }), "저도요");
+    // 원 댓글에 답하면 빈 칸
+    await userEvent.click(buttons[0]);
+    const box = screen.getByRole("textbox", { name: "답글을 입력하세요" });
+    expect(box).toHaveValue("");
+    await userEvent.type(box, "저도요");
     await userEvent.click(screen.getByRole("button", { name: "답글 등록" }));
-    expect(api.createComment).toHaveBeenCalledWith(5, "저도요", 1);
+    expect(api.createComment).toHaveBeenLastCalledWith(5, "저도요", 1);
+
+    // 답글에 답하면 같은 원 댓글 아래 칸에 "@이름 "이 들어가고 커서는 그 뒤. 서버에는 그 답글 id 를 보낸다 (서버가 원 댓글 아래로 붙인다)
+    await userEvent.click(screen.getAllByRole("button", { name: "답글" })[1]);
+    const mention = within(screen.getByLabelText("답글")).getByRole("textbox", { name: "답글을 입력하세요" });
+    expect(mention).toHaveValue("@이대리 ");
+    expect(mention).toHaveFocus();
+    expect((mention as HTMLTextAreaElement).selectionStart).toBe("@이대리 ".length);
+    await userEvent.type(mention, "확인했습니다");
+    await userEvent.click(screen.getByRole("button", { name: "답글 등록" }));
+    expect(api.createComment).toHaveBeenLastCalledWith(5, "@이대리 확인했습니다", 2);
+
+    // 익명 표시가 있는 답글이면 실명 대신 익명 표시로 부른다
+    await userEvent.click(screen.getAllByRole("button", { name: "답글" })[2]);
+    expect(screen.getByRole("textbox", { name: "답글을 입력하세요" })).toHaveValue("@익명2 ");
   });
 
   it("익명 글의 댓글은 글쓴이·익명 번호로 보이고, 본인에게는 실명이 괄호로 붙는다", async () => {
