@@ -11,6 +11,7 @@ import { LogoLoader } from "../components/LogoLoader";
 import { formatDate, formatDay } from "../lib/format";
 import { nextBillingDate } from "../data/plans";
 import { PasswordInput } from "../components/PasswordInput";
+import { PaymentHistoryCard } from "../components/PaymentHistoryCard";
 
 const PLAN_LABELS: Record<CurrentUser["plan"], string> = { FREE: "Free", LITE: "Lite", PRO: "Pro", SUPER: "Super" };
 
@@ -162,11 +163,14 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
     ...(showPlan
       ? [["요금제", `${PLAN_LABELS[user.plan]}${user.subscribed ? ` (${user.billingCycle === "YEARLY" ? "연간" : "월간"} 구독 중)` : ""}`] as [string, string]]
       : []),
-    // 구독 중이면 시작(변경)일과 다음 결제 예정일 (데모라 실제 결제는 없다)
+    // 구독 중이면 시작(변경)일과 다음 결제(자동 갱신) 예정일 (모의 결제라 실제 금액은 청구되지 않는다)
     ...(showPlan && user.subscribed && user.subscribedAt
       ? ([
           ["구독 시작일", formatDate(user.subscribedAt)],
-          ["다음 결제 예정일", `${formatDay(nextBillingDate(user.subscribedAt, user.billingCycle === "YEARLY" ? "yearly" : "monthly"))} (데모)`],
+          [
+            "다음 결제 예정일",
+            `${user.subscriptionEndsAt ? formatDate(user.subscriptionEndsAt) : formatDay(nextBillingDate(user.subscribedAt, user.billingCycle === "YEARLY" ? "yearly" : "monthly"))} (자동 갱신)`,
+          ],
         ] as [string, string][])
       : []),
   ];
@@ -497,6 +501,8 @@ export function MyPage() {
           <>
             <ProfileCard user={user} onSaved={refreshUser} onWithdrawn={handleWithdrawn} showPlan={!intranet} />
             <PasswordCard onChanged={handlePasswordChanged} />
+            {/* 고객 계정의 구독 결제·환불 내역 (직원·관리자는 구독하지 않는다) */}
+            {!intranet && isMember(user) && <PaymentHistoryCard />}
 
             {!intranet && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>

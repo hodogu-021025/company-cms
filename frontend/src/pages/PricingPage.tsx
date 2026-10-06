@@ -1,11 +1,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { Link } from "react-router-dom";
-import { ApiError, apiJson } from "../api/client";
+import { Link, useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
+import { cancelSubscription, fetchQuote, formatWon } from "../api/billing";
 import { isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
-import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, planById, priceSummary, type Billing, type Plan, type PlanId } from "../data/plans";
+import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, planById, type Billing, type Plan, type PlanId } from "../data/plans";
 
 const buttonBase: CSSProperties = {
   display: "block",
@@ -89,6 +90,7 @@ const billingToggleButton = (active: boolean): CSSProperties => ({
 
 export function PricingPage() {
   const { user, refreshUser } = useAuth();
+  const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [billing, setBilling] = useState<Billing>(() => (user?.billingCycle === "YEARLY" ? "yearly" : "monthly"));
@@ -98,32 +100,27 @@ export function PricingPage() {
   const currentPlan: PlanId = user ? (user.plan.toLowerCase() as PlanId) : "free";
   const currentBilling: Billing = user?.billingCycle === "YEARLY" ? "yearly" : "monthly";
 
-  // 한 번 눌러 바로 바뀌지 않게 무엇으로 바뀌는지와 금액을 보여 주고 묻는다 (데모라 실제 결제는 없다)
-  function confirmText(plan: PlanId): string {
+  // 유료 플랜 구독·변경은 결제창(모의 결제)으로 간다. 금액과 남은 기간 환불은 결제창이 서버 견적으로 보여 준다
+  function changeSubscription(plan: PlanId) {
+    if (!user) return;
     if (plan === "free") {
-      return `구독을 해지할까요?\n${planById(currentPlan).name}에서 Free 플랜으로 바뀝니다.`;
+      void cancel();
+      return;
     }
-    const target = planById(plan);
-    const cycle = billing === "yearly" ? "연간 결제" : "월간 결제";
-    const verb = plan === currentPlan ? `${cycle}로 바꿀까요?` : subscribed ? "이 플랜으로 바꿀까요?" : "구독할까요?";
-    return `${target.name} · ${cycle} · ${priceSummary(target, billing)}\n${verb}\n\n데모 서비스라 실제 결제는 이루어지지 않습니다.`;
+    navigate(`/pricing/checkout?plan=${plan}&billing=${billing}`);
   }
 
-  async function changeSubscription(plan: PlanId) {
-    if (!user) return;
-    if (!window.confirm(confirmText(plan))) return;
+  // 해지: 남은 기간 환불액을 먼저 보여 주고 묻는다
+  async function cancel() {
     setError(null);
     setSubmitting(true);
     try {
-      if (plan === "free") {
-        await apiJson<void>("/users/me/unsubscribe", { method: "POST" });
-      } else {
-        await apiJson<void>("/users/me/subscribe", {
-          method: "POST",
-          body: JSON.stringify({ plan: plan.toUpperCase(), billingCycle: billing === "yearly" ? "YEARLY" : "MONTHLY" }),
-        });
-      }
+      const quote = await fetchQuote("FREE", "MONTHLY");
+      const refundText = quote.refund > 0 ? `남은 기간 ${formatWon(quote.refund)}이 결제한 카드로 환불됩니다.` : "환불할 남은 기간이 없습니다.";
+      if (!window.confirm(`구독을 해지할까요?\n${planById(currentPlan).name}에서 Free 플랜으로 바로 바뀌고, ${refundText}\n\n데모 결제라 실제 금액은 오가지 않습니다.`)) return;
+      const { refund } = await cancelSubscription();
       await refreshUser();
+      if (refund) navigate(`/mypage/payments/${refund.id}`);
     } catch (err) {
       setError(err instanceof ApiError && err.message ? err.message : "처리에 실패했습니다. 잠시 후 다시 시도해주세요.");
     } finally {
@@ -179,9 +176,9 @@ export function PricingPage() {
         <p className="page-fade-up" style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center", animationDelay: "0.1s" }}>
           사용 규모에 맞는 플랜을 선택하세요. 언제든 변경할 수 있습니다.
         </p>
-        {/* 결제 화면 없이 바로 바뀌므로 실제 돈이 나간 줄 오해하지 않게 위쪽에 알린다 */}
+        {/* 결제창이 진짜처럼 보여 실제 돈이 나간 줄 오해하지 않게 위쪽에 알린다 */}
         <p role="note" className="page-fade-up" style={{ margin: "-16px 0 28px", fontSize: 13, fontWeight: 600, color: "var(--color-warning)", textAlign: "center", animationDelay: "0.15s" }}>
-          데모 서비스로 실제 결제는 이루어지지 않습니다.
+          데모 서비스로, 결제는 테스트 카드로만 하는 모의 결제입니다. 실제 금액은 청구되지 않습니다.
         </p>
 
         <div
@@ -394,7 +391,7 @@ export function PricingPage() {
           </p>
         )}
         <p style={{ marginTop: 24, fontSize: 12, color: "var(--color-text-muted)" }}>
-          * 데모용 구독 기능으로, 실제 결제는 이루어지지 않습니다.
+          * 데모용 모의 결제로, 실제 금액은 청구되지 않습니다. 해지·변경하면 남은 기간은 일할 계산해 환불됩니다.
         </p>
       </div>
     </div>

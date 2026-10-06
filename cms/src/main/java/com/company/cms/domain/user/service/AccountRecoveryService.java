@@ -86,6 +86,10 @@ public class AccountRecoveryService {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> new IllegalArgumentException("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
         user.changePassword(passwordEncoder.encode(newPassword));
+        // 그 주소로 받은 코드를 맞혀 재설정했으니 이메일도 인증된 것이다 (인증 기록이 없던 예전 계정도 여기서 채워진다)
+        if (!user.isEmailVerified()) {
+            user.markEmailVerified(java.time.LocalDateTime.now());
+        }
         // 비밀번호를 잊어 로그인에 여러 번 실패했을 수 있으니 실패 횟수와 로그인 막힘(모든 IP)을 지운다 (관리자 잠금은 풀지 않는다)
         user.resetFailedLoginAttempts();
         loginThrottle.clearAccount(user.getUsername());

@@ -1,10 +1,11 @@
 package com.company.cms.domain.user.controller;
 
 import com.company.cms.common.security.AuthenticatedUser;
-import com.company.cms.domain.user.dto.RoleAssignRequest;
+import com.company.cms.domain.user.entity.RoleTier;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.service.UserService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,14 +29,7 @@ public class UserAdminController {
     private final UserService userService;
     private final com.company.cms.domain.audit.AdminAuditService audit;
 
-    private static String roleLabel(String roleName) {
-        return switch (roleName) {
-            case "ROLE_ADMIN" -> "관리자";
-            case "ROLE_MANAGER" -> "팀장";
-            case "ROLE_EMPLOYEE" -> "직원";
-            case "ROLE_MEMBER" -> "회원";
-            default -> roleName;
-        };
+    public record TierChangeRequest(@NotNull(message = "권한 등급을 골라주세요.") RoleTier tier) {
     }
 
     @GetMapping
@@ -42,24 +37,14 @@ public class UserAdminController {
         return ResponseEntity.ok(userService.listUsers(currentUser.isAdmin()));
     }
 
-    @PostMapping("/{id}/roles")
-    public ResponseEntity<Void> assignRole(
+    // 권한 등급 변경: 회원·직원·팀장·관리자 중 하나로 맞춘다. 관리 기록에는 "직원 → 팀장" 처럼 남긴다
+    @PutMapping("/{id}/tier")
+    public ResponseEntity<Void> changeTier(
             @PathVariable Long id,
-            @Valid @RequestBody RoleAssignRequest request,
+            @Valid @RequestBody TierChangeRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.assignRole(id, request.roleName(), currentUser.isAdmin());
-        audit.record(currentUser, roleLabel(request.roleName()) + " 권한 부여", audit.userLabel(id), null);
-        return ResponseEntity.noContent().build();
-    }
-
-    @DeleteMapping("/{id}/roles/{roleName}")
-    public ResponseEntity<Void> revokeRole(
-            @PathVariable Long id,
-            @PathVariable String roleName,
-            @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.revokeRole(id, roleName, currentUser.isAdmin(), currentUser.userId());
-        audit.record(currentUser, roleLabel(roleName) + " 권한 회수", audit.userLabel(id),
-                "ROLE_EMPLOYEE".equals(roleName) ? "팀장 권한이 있었다면 함께 회수" : null);
+        RoleTier before = userService.changeTier(id, request.tier(), currentUser.isAdmin(), currentUser.userId());
+        audit.record(currentUser, "권한 변경", audit.userLabel(id), before.label() + " → " + request.tier().label());
         return ResponseEntity.noContent().build();
     }
 

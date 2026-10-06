@@ -48,6 +48,8 @@ class UserAdminControllerTest {
     private UserRoleRepository userRoleRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private com.company.cms.domain.user.mail.LoggingVerificationMailer mailer;
 
     private User employee;
     private User admin;
@@ -67,6 +69,30 @@ class UserAdminControllerTest {
     void tearDown() {
         deleteUser(employee);
         deleteUser(admin);
+    }
+
+    // 이메일 인증을 마친 계정만 목록에 인증 표시가 붙는다. 가입은 인증을 거쳐야 하므로 가입한 계정은 인증된 계정이다
+    @Test
+    void 목록에는_이메일_인증을_마친_계정만_인증으로_표시된다() throws Exception {
+        String email = "useradmin_ctrl_signup@example.com";
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username": "useradmin_ctrl_signup", "password": "%s", "fullName": "가입회원",
+                                 "phoneNumber": "01000000000", "email": "%s", "emailVerificationToken": "%s"}
+                                """.formatted(RAW_PASSWORD, email, EmailVerificationTest.verifiedToken(mockMvc, objectMapper, mailer, email))))
+                .andExpect(status().isCreated());
+        User signedUp = userRepository.findByUsername("useradmin_ctrl_signup").orElseThrow();
+        try {
+            String adminToken = login(admin.getUsername());
+            mockMvc.perform(get("/api/admin/users").header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[?(@.username == 'useradmin_ctrl_signup')].emailVerified").value(true))
+                    // 인증 없이 만든 계정 (예전 계정·시드 계정과 같다)
+                    .andExpect(jsonPath("$[?(@.username == '%s')].emailVerified".formatted(employee.getUsername())).value(false));
+        } finally {
+            deleteUser(signedUp);
+        }
     }
 
     @Test
@@ -92,29 +118,28 @@ class UserAdminControllerTest {
     }
 
     @Test
-    void 관리자는_권한을_부여하고_회수할_수_있다() throws Exception {
+    void 관리자는_권한_등급을_올리고_내릴_수_있다() throws Exception {
         String adminToken = login(admin.getUsername());
 
-        mockMvc.perform(post("/api/admin/users/" + employee.getId() + "/roles")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"roleName": "ROLE_ADMIN"}
-                                """))
-                .andExpect(status().isNoContent());
+        changeTier(adminToken, employee.getId(), "ADMIN").andExpect(status().isNoContent());
+        // 관리자는 관리자 권한만 갖는다 (어디서나 직원으로도 취급된다)
+        org.junit.jupiter.api.Assertions.assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(employee.getId(), java.util.List.of("ROLE_ADMIN")));
+        org.junit.jupiter.api.Assertions.assertFalse(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(employee.getId(), java.util.List.of("ROLE_EMPLOYEE")));
 
-        // 이미 부여된 권한을 다시 부여하면 400
-        mockMvc.perform(post("/api/admin/users/" + employee.getId() + "/roles")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"roleName": "ROLE_ADMIN"}
-                                """))
-                .andExpect(status().isBadRequest());
+        // 같은 등급으로 다시 바꾸면 400, 없는 등급도 400
+        changeTier(adminToken, employee.getId(), "ADMIN").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이미 관리자 권한입니다."));
+        changeTier(adminToken, employee.getId(), "OWNER").andExpect(status().isBadRequest());
 
-        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_ADMIN")
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isNoContent());
+        changeTier(adminToken, employee.getId(), "EMPLOYEE").andExpect(status().isNoContent());
+        org.junit.jupiter.api.Assertions.assertFalse(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(employee.getId(), java.util.List.of("ROLE_ADMIN")));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changeTier(String token, Long userId, String tier) throws Exception {
+        return mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/users/" + userId + "/tier")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tier\": \"" + tier + "\"}"));
     }
 
     // 필터는 토큰에 적힌 권한이 아니라 지금 권한을 쓴다. 권한을 빼면 토큰 만료(30분)를 기다리지 않고 다음 요청부터 막힌다
@@ -124,9 +149,7 @@ class UserAdminControllerTest {
         mockMvc.perform(get("/api/intranet/departments").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_EMPLOYEE")
-                        .header("Authorization", "Bearer " + login(admin.getUsername())))
-                .andExpect(status().is2xxSuccessful());
+        changeTier(login(admin.getUsername()), employee.getId(), "MEMBER").andExpect(status().is2xxSuccessful());
         mockMvc.perform(get("/api/intranet/departments").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isForbidden());
     }

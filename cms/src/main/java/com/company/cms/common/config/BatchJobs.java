@@ -34,6 +34,8 @@ public class BatchJobs {
     private final com.company.cms.domain.user.service.RefreshTokenService refreshTokenService;
     private final NotificationService notificationService;
     private final com.company.cms.domain.career.service.CareerApplicationService careerApplicationService;
+    private final com.company.cms.domain.chat.service.ChatQuestionService chatQuestionService;
+    private final com.company.cms.domain.billing.BillingService billingService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
     @EventListener(ApplicationReadyEvent.class)
@@ -75,6 +77,18 @@ public class BatchJobs {
     @Scheduled(cron = "${app.careers.resume-purge-cron:0 35 4 * * *}", zone = "Asia/Seoul")
     public void purgeExpiredResumes() {
         careerApplicationService.purgeExpiredResumes();
+    }
+
+    // 매일 04:40: 보관 기간(기본 180일)이 지난 챗봇 미응답 질문 정리
+    @Scheduled(cron = "${chat.unanswered.purge-cron:0 40 4 * * *}", zone = "Asia/Seoul")
+    public void purgeChatQuestions() {
+        chatQuestionService.purgeOld();
+    }
+
+    // 매일 05:00: 이용 기간이 끝난 구독을 마지막 카드로 자동 갱신 결제 (모의 결제)
+    @Scheduled(cron = "${app.billing.renew-cron:0 0 5 * * *}", zone = "Asia/Seoul")
+    public void renewSubscriptions() {
+        billingService.renewDue();
     }
 
     // 매일 04:25: 만료된 지 하루 지난 로그인 유지 토큰 기록 정리

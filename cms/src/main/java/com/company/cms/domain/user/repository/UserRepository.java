@@ -107,6 +107,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findAndLockById(@Param("id") Long id);
 
+    // 이용 기간이 끝나 자동 갱신 결제를 할 구독 (BillingService.renewDue)
+    @Query("SELECT u.id FROM User u WHERE u.plan <> com.company.cms.domain.user.entity.SubscriptionPlan.FREE AND u.subscriptionEndsAt <= :now")
+    java.util.List<Long> findSubscriptionsEndingBy(@Param("now") java.time.LocalDateTime now);
+
     // 그 부서에 (본인 말고) 사용 중인 팀장이 있는지. 없으면 휴가 1차 승인을 할 사람이 없어 관리자 단계로 보낸다
     @Query("""
         SELECT COUNT(u) > 0 FROM User u JOIN u.userRoles ur

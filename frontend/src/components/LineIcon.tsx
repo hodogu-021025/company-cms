@@ -3,6 +3,7 @@ import arrowIcon from "../image/arrow_icon.svg";
 import attachIcon from "../image/attach_icon.png";
 import chartIcon from "../image/chart_icon.svg";
 import chatIcon from "../image/chatting_icon.webp";
+import checkIcon from "../image/check_icon.svg";
 import closeIcon from "../image/close_icon.svg";
 import ideaIcon from "../image/idea_icon.svg";
 import linkIcon from "../image/link_icon.svg";
@@ -28,6 +29,7 @@ export const LINE_ICONS = {
   idea: ideaIcon,
   close: closeIcon,
   arrow: arrowIcon,
+  check: checkIcon,
 } as const;
 
 export type LineIconName = keyof typeof LINE_ICONS;

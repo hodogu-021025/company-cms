@@ -10,6 +10,8 @@ export interface CurrentUser {
   subscribed: boolean;
   // 구독을 시작하거나 플랜·결제 주기를 바꾼 시각 (미구독이면 null). 마이페이지의 구독 시작일·다음 결제 예정일
   subscribedAt?: string | null;
+  // 이번 이용 기간 끝 = 다음 결제(자동 갱신) 예정 시각 (미구독이면 null)
+  subscriptionEndsAt?: string | null;
 }
 
 export type SubscriptionPlan = "FREE" | "LITE" | "PRO" | "SUPER";
@@ -160,4 +162,6 @@ export interface UserSummary {
   department: string;
   status: string;
   roles: string[];
+  // 지금 이메일 주소로 인증을 마쳤는지 (계정 관리의 아이디 옆 체크 표시)
+  emailVerified: boolean;
 }

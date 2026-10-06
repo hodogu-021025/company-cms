@@ -101,6 +101,7 @@ class AccountRecoveryTest {
 
     @Test
     void 비밀번호_재설정은_아이디와_이메일이_맞을_때만_코드를_보내고_토큰으로_한_번만_바꾼다() throws Exception {
+        org.junit.jupiter.api.Assertions.assertFalse(userRepository.findByUsername(USERNAME).orElseThrow().isEmailVerified());
         // 아이디·이메일이 안 맞으면 같은 답이지만 코드는 없다
         mockMvc.perform(post("/api/auth/password/send-code").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\": \"" + USERNAME + "\", \"email\": \"someone_else@example.com\"}"))
@@ -145,6 +146,8 @@ class AccountRecoveryTest {
                         .content("{\"email\": \"" + EMAIL + "\", \"token\": \"" + token + "\", \"newPassword\": \"newpass456!\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("비밀번호가 바뀌었습니다.\n새 비밀번호로 로그인해주세요."));
+        // 그 주소로 받은 코드를 맞혀 재설정했으니, 인증 기록이 없던 계정도 이메일 인증 계정이 된다
+        org.junit.jupiter.api.Assertions.assertTrue(userRepository.findByUsername(USERNAME).orElseThrow().isEmailVerified());
 
         // 새 비밀번호로만 로그인되고, 토큰은 다시 쓸 수 없다
         mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)

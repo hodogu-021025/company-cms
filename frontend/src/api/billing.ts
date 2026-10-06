@@ -1,0 +1,148 @@
+import { apiJson } from "./client";
+import type { BillingCycle, PageResponse, SubscriptionPlan } from "./types";
+
+// 모의 결제 (데모: 실제 돈은 오가지 않는다). 금액은 서버가 정하고, 카드는 테스트 카드 번호만 받는다
+export type PaymentKind = "PAYMENT" | "REFUND";
+export type PaymentReason = "NEW" | "CHANGE" | "RENEWAL" | "CANCEL" | "ADMIN";
+// 결제 수단: 테스트 카드 또는 간편결제(모의 승인)
+export type PaymentMethod = "CARD" | "KAKAOPAY" | "TOSSPAY";
+
+export const METHOD_LABELS: Record<PaymentMethod, string> = { CARD: "신용·체크카드", KAKAOPAY: "카카오페이", TOSSPAY: "토스페이" };
+
+export interface Payment {
+  id: number;
+  orderId: string;
+  kind: PaymentKind;
+  reason: PaymentReason;
+  plan: SubscriptionPlan;
+  billingCycle: BillingCycle;
+  amount: number;
+  method: PaymentMethod;
+  cardBrand: string | null;
+  cardLast4: string | null;
+  approvalNo: string;
+  // 결제가 덮는 이용 기간 (환불이면 null)
+  periodStart: string | null;
+  periodEnd: string | null;
+  originalPaymentId: number | null;
+  createdAt: string;
+  buyerName: string;
+  buyerEmail: string;
+  // 이 결제를 환불했는지 / (관리자 화면) 지금 이용 중인 기간의 결제라 환불할 수 있는지
+  refunded: boolean;
+  refundable: boolean;
+}
+
+export interface Quote {
+  plan: SubscriptionPlan;
+  billingCycle: BillingCycle;
+  amount: number;
+  // 지금 구독의 남은 기간 환불액 (변경·해지 때)
+  refund: number;
+  periodStart: string | null;
+  periodEnd: string | null;
+}
+
+// 카드 칸은 카드 결제일 때만 보낸다
+export interface CheckoutForm {
+  plan: SubscriptionPlan;
+  billingCycle: BillingCycle;
+  method: PaymentMethod;
+  cardNumber?: string;
+  expiry?: string;
+  cvc?: string;
+  holderName?: string;
+}
+
+export interface AdminPaymentSummary {
+  month: string;
+  paidAmount: number;
+  paidCount: number;
+  refundAmount: number;
+  refundCount: number;
+}
+
+// 결제 화면의 테스트 카드 안내 (서버 TestCards 와 같은 목록)
+export const TEST_CARDS: { number: string; label: string }[] = [
+  { number: "4242 4242 4242 4242", label: "VISA · 승인" },
+  { number: "5555 5555 5555 4444", label: "MASTER · 승인" },
+  { number: "4000 0000 0000 0002", label: "거절 (한도 초과)" },
+  { number: "4000 0000 0000 9995", label: "거절 (잔액 부족)" },
+];
+
+export const REASON_LABELS: Record<PaymentReason, string> = {
+  NEW: "신규 구독",
+  CHANGE: "플랜 변경",
+  RENEWAL: "자동 갱신",
+  CANCEL: "구독 해지",
+  ADMIN: "관리자 환불",
+};
+
+export function fetchQuote(plan: SubscriptionPlan, billingCycle: BillingCycle): Promise<Quote> {
+  return apiJson<Quote>(`/users/me/billing/quote?plan=${plan}&billingCycle=${billingCycle}`);
+}
+
+export function checkout(form: CheckoutForm): Promise<{ payment: Payment; refund: Payment | null }> {
+  return apiJson(`/users/me/billing/checkout`, { method: "POST", body: JSON.stringify(form) });
+}
+
+export function cancelSubscription(): Promise<{ refund: Payment | null }> {
+  return apiJson(`/users/me/billing/cancel`, { method: "POST" });
+}
+
+export function fetchMyPayments(page: number): Promise<PageResponse<Payment>> {
+  return apiJson<PageResponse<Payment>>(`/users/me/billing/payments?page=${page}`);
+}
+
+export function fetchMyPayment(id: number): Promise<Payment> {
+  return apiJson<Payment>(`/users/me/billing/payments/${id}`);
+}
+
+export function fetchAdminPayments(page: number, kind: PaymentKind | "", q: string): Promise<PageResponse<Payment>> {
+  const params = new URLSearchParams({ page: String(page) });
+  if (kind) params.set("kind", kind);
+  if (q) params.set("q", q);
+  return apiJson<PageResponse<Payment>>(`/admin/payments?${params}`);
+}
+
+export function fetchAdminPayment(id: number): Promise<Payment> {
+  return apiJson<Payment>(`/admin/payments/${id}`);
+}
+
+export function fetchAdminPaymentSummary(): Promise<AdminPaymentSummary> {
+  return apiJson<AdminPaymentSummary>(`/admin/payments/summary`);
+}
+
+export function adminRefund(id: number): Promise<{ refund: Payment | null }> {
+  return apiJson(`/admin/payments/${id}/refund`, { method: "POST" });
+}
+
+// 카드 번호 입력을 4자리씩 띄운다: "4242424242424242" → "4242 4242 4242 4242"
+export function formatCardNumber(input: string): string {
+  return input.replace(/\D/g, "").slice(0, 16).replace(/(\d{4})(?=\d)/g, "$1 ");
+}
+
+// 유효기간 입력을 MM/YY 로: "1230" → "12/30"
+export function formatExpiry(input: string): string {
+  const digits = input.replace(/\D/g, "").slice(0, 4);
+  return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+}
+
+// 영수증·목록의 결제 수단 표시: "VISA •••• 4242" / "카카오페이"
+export function cardLabel(p: Pick<Payment, "cardBrand" | "cardLast4"> & { method?: PaymentMethod }): string {
+  if (p.method === "KAKAOPAY" || p.method === "TOSSPAY") return METHOD_LABELS[p.method];
+  return p.cardBrand && p.cardLast4 ? `${p.cardBrand} •••• ${p.cardLast4}` : "기존 구독 (카드 정보 없음)";
+}
+
+// 입력 중인 카드 번호의 카드사 (미리보기용): 4 로 시작하면 VISA, 51~55 면 MASTER
+export function detectBrand(cardNumber: string): string | null {
+  const digits = cardNumber.replace(/\D/g, "");
+  if (digits.startsWith("4")) return "VISA";
+  if (/^5[1-5]/.test(digits)) return "MASTER";
+  return null;
+}
+
+// 금액 표시: 0원도 "0원" 으로 (요금표의 formatPrice 는 0 을 "무료" 로 쓴다)
+export function formatWon(amount: number): string {
+  return `${amount.toLocaleString("ko-KR")}원`;
+}

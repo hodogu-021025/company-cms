@@ -8,6 +8,7 @@ import com.company.cms.domain.stream.service.IntranetStreamRegistry;
 import com.company.cms.domain.user.dto.UserProfile;
 import com.company.cms.domain.user.dto.UserSummary;
 import com.company.cms.domain.user.entity.Role;
+import com.company.cms.domain.user.entity.RoleTier;
 import com.company.cms.domain.user.entity.BillingCycle;
 import com.company.cms.domain.user.entity.SubscriptionPlan;
 import com.company.cms.domain.user.entity.User;
@@ -30,10 +31,6 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class UserService {
 
-    // 인트라넷(/api/intranet/**)에 들어갈 수 있는 권한
-    private static final List<String> INTRANET_ROLES = List.of("ROLE_EMPLOYEE", "ROLE_ADMIN");
-    // 부서를 가질 수 있는 역할 (조직도에 오는 사람). DepartmentService 와 같다
-    private static final List<String> STAFF_ROLES = List.of("ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN");
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -56,7 +53,6 @@ public class UserService {
 
     public static final String BOT_MANAGED_MESSAGE = "알림 봇 계정은 관리할 수 없습니다.";
     public static final String SELF_ADMIN_REVOKE_MESSAGE = "자신의 관리자 권한은 회수할 수 없습니다. 다른 관리자에게 요청해주세요.";
-    public static final String MANAGER_NEEDS_EMPLOYEE_MESSAGE = "팀장 권한은 직원 권한이 있는 계정에만 줄 수 있습니다.";
     public static final String HAS_RECORDS_MESSAGE = "작성한 글·답변·댓글이나 근태·휴가 기록이 있는 계정은 삭제할 수 없습니다. 퇴사 처리는 잠금을 사용하세요.";
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
@@ -84,6 +80,8 @@ public class UserService {
                 .phoneNumber(PhoneNumberFormatter.normalize(phoneNumber))
                 .email(normalizedEmail)
                 .build();
+        // 가입은 이메일 인증을 통과해야만 하므로 가입 시각이 곧 인증 시각이다
+        user.markEmailVerified(java.time.LocalDateTime.now());
         try {
             // 같은 아이디·이메일로 동시에 가입하면 위 검사를 둘 다 통과할 수 있다. DB 고유 제약에 걸리면 500 대신 안내한다
             userRepository.saveAndFlush(user);
@@ -96,15 +94,6 @@ public class UserService {
         return user.getId();
     }
 
-    @Transactional
-    public void subscribe(Long userId, SubscriptionPlan plan, BillingCycle billingCycle) {
-        findUser(userId).subscribe(plan, billingCycle, java.time.LocalDateTime.now());
-    }
-
-    @Transactional
-    public void unsubscribe(Long userId) {
-        findUser(userId).unsubscribe();
-    }
 
     public boolean isSubscribed(Long userId) {
         return findUser(userId).isSubscribed();
@@ -113,7 +102,7 @@ public class UserService {
     public UserProfile getProfile(Long userId) {
         User user = findUser(userId);
         return new UserProfile(
-                user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.getPlan(), user.getBillingCycle(), user.getSubscribedAt());
+                user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.getPlan(), user.getBillingCycle(), user.getSubscribedAt(), user.getSubscriptionEndsAt());
     }
 
     // 본인 정보 수정. 이메일은 unique 컬럼이라, 다른 사람이 쓰는 주소로 바꾸려 하면 DB 제약 오류(500) 대신
@@ -140,6 +129,10 @@ public class UserService {
         }
         // 전화번호는 입력 방식과 상관없이 "010-1234-5678" 형태로 저장한다 (PhoneNumberFormatter 참고)
         user.updateProfile(fullName.trim(), normalizedEmail, PhoneNumberFormatter.normalize(phoneNumber));
+        // 새 주소로 받은 코드를 맞혀야 바뀌므로, 바뀐 주소는 인증된 주소다
+        if (emailChanged) {
+            user.markEmailVerified(java.time.LocalDateTime.now());
+        }
     }
 
     private void notifyEmailChangedAfterCommit(String oldEmail, String newEmail) {
@@ -165,72 +158,48 @@ public class UserService {
                 .map(UserSummary::from).toList();
     }
 
+    // 계정 관리의 권한 등급 변경 (회원 < 직원 < 팀장 < 관리자). 등급이 정한 직원 계열 권한만 남기고 나머지는 한 트랜잭션에서 맞춘다.
+    // requesterId: 요청한 관리자. 자기 관리자 권한은 내릴 수 없다 (관리자가 아무도 남지 않는 일을 막는다.
+    // 다른 관리자를 내리거나 잠그는 것은 요청한 관리자가 남으므로 괜찮다). 바꾸기 전 등급을 돌려준다 (관리 기록용)
     @Transactional
-    public void assignRole(Long userId, String roleName, boolean isAdmin) {
+    public RoleTier changeTier(Long userId, RoleTier tier, boolean isAdmin, Long requesterId) {
         assertAdmin(isAdmin);
-
         User user = findManagedUser(userId);
-        Role role = findRole(roleName);
-
-        if (userRoleRepository.existsById(new UserRoleId(userId, role.getId()))) {
-            throw new IllegalArgumentException("이미 부여된 권한입니다: " + roleName);
+        List<String> current = userRoleRepository.findRoleNamesByUserId(userId);
+        RoleTier before = RoleTier.of(current);
+        if (before == tier) {
+            throw new IllegalArgumentException("이미 " + tier.label() + " 권한입니다.");
         }
-        // 팀장은 직원 중에서만 (직원 권한이 없으면 화면이 인트라넷을 막아 팀장 일을 할 수 없다)
-        if ("ROLE_MANAGER".equals(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, List.of("ROLE_EMPLOYEE"))) {
-            throw new IllegalArgumentException(MANAGER_NEEDS_EMPLOYEE_MESSAGE);
-        }
-
-        userRoleRepository.save(new UserRole(user, role));
-        // 새 권한이 다음 요청부터 바로 반영되게 (필터는 캐시된 지금 권한을 쓴다)
-        userSecurityStateService.evict(userId);
-    }
-
-    @Transactional
-    public void revokeRole(Long userId, String roleName, boolean isAdmin) {
-        revokeRole(userId, roleName, isAdmin, null);
-    }
-
-    // requesterId: 요청한 관리자. 자기 관리자 권한은 뺄 수 없다 (관리자가 아무도 남지 않는 일을 막는다.
-    // 다른 관리자의 권한을 빼거나 잠그는 것은 요청한 관리자가 남으므로 괜찮다).
-    // 직원 권한을 빼면 팀장 권한도 함께 뺀다 (팀장만 남은 계정은 인트라넷 화면에 들어올 수 없다)
-    @Transactional
-    public void revokeRole(Long userId, String roleName, boolean isAdmin, Long requesterId) {
-        assertAdmin(isAdmin);
-        findManagedUser(userId);
-        if ("ROLE_ADMIN".equals(roleName) && userId.equals(requesterId)) {
+        if (before == RoleTier.ADMIN && userId.equals(requesterId)) {
             throw new IllegalArgumentException(SELF_ADMIN_REVOKE_MESSAGE);
         }
 
-        Role role = findRole(roleName);
-        UserRoleId userRoleId = new UserRoleId(userId, role.getId());
-
-        if (!userRoleRepository.existsById(userRoleId)) {
-            throw new IllegalArgumentException("부여되지 않은 권한입니다: " + roleName);
+        for (String roleName : RoleTier.STAFF_ROLES) {
+            boolean has = current.contains(roleName);
+            boolean wanted = tier.staffRoles().contains(roleName);
+            if (has && !wanted) {
+                userRoleRepository.deleteById(new UserRoleId(userId, findRole(roleName).getId()));
+            } else if (!has && wanted) {
+                userRoleRepository.save(new UserRole(user, findRole(roleName)));
+            }
         }
-
-        userRoleRepository.deleteById(userRoleId);
-        if ("ROLE_EMPLOYEE".equals(roleName)) {
-            roleRepository.findByRoleName("ROLE_MANAGER")
-                    .map(manager -> new UserRoleId(userId, manager.getId()))
-                    .filter(userRoleRepository::existsById)
-                    .ifPresent(userRoleRepository::deleteById);
+        // 회원으로 내릴 때 가입 권한(회원)이 없던 계정이면 붙여 둔다 (권한이 하나도 없는 계정이 되지 않게)
+        if (tier == RoleTier.MEMBER && !current.contains("ROLE_MEMBER")) {
+            userRoleRepository.save(new UserRole(user, findRole("ROLE_MEMBER")));
         }
-        // 뺀 권한이 토큰 만료(30분)를 기다리지 않고 다음 요청부터 바로 막히게
+        // 바뀐 권한이 토큰 만료(30분)를 기다리지 않고 다음 요청부터 바로 반영되게 (필터는 캐시된 지금 권한을 쓴다)
         userSecurityStateService.evict(userId);
 
-        // 직원·관리자 권한이 하나도 남지 않으면 인트라넷 실시간 연결도 닫는다
-        if (INTRANET_ROLES.contains(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, INTRANET_ROLES)) {
+        if (tier == RoleTier.MEMBER) {
+            // 인트라넷 권한이 없어졌으니 실시간 연결을 닫고, 부서도 비운다. 남겨 두면 조직도에는 안 보이면서
+            // 부서 인원으로 잡혀 그 부서를 지울 수 없었다
             closeStreamsAfterCommit(userId);
-        }
-        // 직원 역할(직원·팀장·관리자)이 모두 빠지면 부서도 비운다. 남겨 두면 조직도에는 안 보이면서
-        // 부서 인원으로 잡혀 그 부서를 지울 수 없었다
-        if (STAFF_ROLES.contains(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, STAFF_ROLES)) {
-            User user = findUser(userId);
             if (user.getDepartment() != null) {
                 user.changeDepartment(null);
                 departmentLookup.evictAfterCommit(userId);
             }
         }
+        return before;
     }
 
     // 관리자가 계정을 명시적으로 잠근다. 잠기면 로그인이 막히고, 이미 발급된 토큰도 보안 상태 캐시를 비워 즉시 거부된다.

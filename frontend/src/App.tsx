@@ -68,6 +68,9 @@ const HolidayAdminPage = lazyPage(() => import("./pages/admin/HolidayAdminPage")
 const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"), "NotFoundPage");
 const IntranetPlaceholderPage = lazy(() => import("./pages/intranet/IntranetPlaceholderPage").then((m) => ({ default: m.IntranetPlaceholderPage })));
 const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
+const CheckoutPage = lazyPage(() => import("./pages/CheckoutPage"), "CheckoutPage");
+const PaymentReceiptPage = lazyPage(() => import("./pages/PaymentReceiptPage"), "PaymentReceiptPage");
+const PaymentAdminPage = lazyPage(() => import("./pages/admin/PaymentAdminPage"), "PaymentAdminPage");
 
 // 예전 공개 공지 상세 주소(/notices/:id)는 인트라넷 글 상세로 보낸다 (직원이 아니면 거기서 로그인·권한 안내가 뜬다)
 function NoticeRedirect() {
@@ -109,6 +112,8 @@ function App() {
               <Route path="/board" element={intranet(<PostListPage />)} />
               <Route path="/board/my" element={intranet(<MyPostsPage />)} />
               <Route path="/mypage" element={authed(<MyPage />)} />
+              {/* 모의 결제 영수증 (본인 결제만) */}
+              <Route path="/mypage/payments/:id" element={authed(<PaymentReceiptPage />)} />
               <Route path="/board/new" element={intranet(<PostWritePage />)} />
               <Route path="/board/:id" element={intranet(<PostDetailPage />)} />
               <Route path="/board/:id/edit" element={intranet(<PostWritePage />)} />
@@ -120,6 +125,8 @@ function App() {
               <Route path="/about/location" element={<LocationPage />} />
               <Route path="/features" element={<FeaturesPage />} />
               <Route path="/pricing" element={<PricingPage />} />
+              {/* 모의 결제창: 요금제에서 고른 플랜·주기를 테스트 카드로 결제 */}
+              <Route path="/pricing/checkout" element={authed(<CheckoutPage />)} />
               <Route path="/notices" element={<Navigate to="/intranet/notices" replace />} />
               <Route path="/notices/:id" element={<NoticeRedirect />} />
               <Route path="/careers" element={<CareersPage />} />
@@ -180,6 +187,8 @@ function App() {
               {/* 인트라넷 안에서 연 관리 페이지: 같은 화면이지만 경로가 /intranet 아래라 헤더가 인트라넷 모드를 유지한다 */}
               <Route path="/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/admin/holidays" element={<RequireAdmin><HolidayAdminPage /></RequireAdmin>} />
+              <Route path="/admin/payments" element={<RequireAdmin><PaymentAdminPage /></RequireAdmin>} />
+              <Route path="/admin/payments/:id" element={<RequireAdmin><PaymentReceiptPage admin /></RequireAdmin>} />
               {/* 채용 관리·공고 관리·문제 관리: 인트라넷 "채용" 메뉴. 팀장은 자기 부서 직군, 관리자는 전부 (관리자 드롭다운에는 두지 않는다) */}
               <Route path="/intranet/careers" element={<RequireManager><CareerApplicationAdminPage /></RequireManager>} />
               <Route path="/intranet/careers/postings" element={<RequireManager><CareerPostingAdminPage /></RequireManager>} />
@@ -189,6 +198,8 @@ function App() {
               <Route path="/intranet/admin/holidays" element={<RequireAdmin><HolidayAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/inquiries" element={<RequireEmployee><InquiryAdminListPage /></RequireEmployee>} />
               <Route path="/intranet/admin/chat-questions" element={<RequireAdmin><ChatQuestionAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/payments" element={<RequireAdmin><PaymentAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/payments/:id" element={<RequireAdmin><PaymentReceiptPage admin /></RequireAdmin>} />
               {/* 위 어느 경로에도 안 맞으면 404 (인트라넷 경로면 인트라넷 헤더 유지) */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

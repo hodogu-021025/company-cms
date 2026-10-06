@@ -62,6 +62,14 @@ public class User extends BaseTimeEntity {
     @Column(name = "subscribed_at")
     private LocalDateTime subscribedAt;
 
+    // 이메일 인증을 마친 시각 (V57). 그 주소로 받은 인증코드를 맞힌 적이 없으면 null
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+
+    // 이번 이용 기간이 끝나는 시각 (V56). 이때 자동 갱신 결제가 일어난다. 미구독이면 null
+    @Column(name = "subscription_ends_at")
+    private LocalDateTime subscriptionEndsAt;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
@@ -131,6 +139,15 @@ public class User extends BaseTimeEntity {
         this.phoneNumber = phoneNumber;
     }
 
+    // 지금 이메일 주소로 받은 인증코드를 맞혔다 (가입·이메일 변경·비밀번호 재설정)
+    public void markEmailVerified(LocalDateTime at) {
+        this.emailVerifiedAt = at;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
     public void changePassword(String newPasswordHash) {
         this.passwordHash = newPasswordHash;
         this.passwordChangedAt = LocalDateTime.now();
@@ -141,22 +158,27 @@ public class User extends BaseTimeEntity {
         this.failedLoginAttempts = 0;
     }
 
-    public void subscribe(SubscriptionPlan plan, BillingCycle billingCycle, LocalDateTime at) {
+    // 결제가 승인된 뒤 (BillingService): 그 플랜·주기로 바꾸고 이번 이용 기간 [at, endsAt) 을 시작한다
+    public void subscribe(SubscriptionPlan plan, BillingCycle billingCycle, LocalDateTime at, LocalDateTime endsAt) {
         if (!plan.isPaid()) {
             throw new IllegalArgumentException("유료 플랜(LITE/PRO/SUPER)만 구독할 수 있습니다.");
         }
-        // 같은 플랜·주기로 다시 눌렀으면 시작일을 바꾸지 않는다
-        if (this.plan != plan || this.billingCycle != billingCycle || this.subscribedAt == null) {
-            this.subscribedAt = at;
-        }
         this.plan = plan;
         this.billingCycle = billingCycle;
+        this.subscribedAt = at;
+        this.subscriptionEndsAt = endsAt;
+    }
+
+    // 자동 갱신 결제 뒤: 같은 플랜·주기로 이용 기간만 늘린다 (구독 시작일은 그대로)
+    public void extendSubscription(LocalDateTime endsAt) {
+        this.subscriptionEndsAt = endsAt;
     }
 
     public void unsubscribe() {
         this.plan = SubscriptionPlan.FREE;
         this.billingCycle = BillingCycle.MONTHLY;
         this.subscribedAt = null;
+        this.subscriptionEndsAt = null;
     }
 
     public boolean isSubscribed() {

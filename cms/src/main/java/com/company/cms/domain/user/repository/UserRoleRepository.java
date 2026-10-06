@@ -32,6 +32,10 @@ public interface UserRoleRepository extends JpaRepository<UserRole, UserRoleId> 
     // 이 사용자에게 주어진 권한 중 하나라도 남아 있는지 (예: 권한 회수 뒤 인트라넷 권한이 남았는지)
     boolean existsByUser_IdAndRole_RoleNameIn(Long userId, Collection<String> roleNames);
 
+    // 이 사용자가 가진 권한 이름들 (계정 관리의 등급 변경)
+    @Query("SELECT ur.role.roleName FROM UserRole ur WHERE ur.user.id = :userId")
+    List<String> findRoleNamesByUserId(@Param("userId") Long userId);
+
     // 계정 삭제 시 권한 연결을 먼저 지운다 (user_roles.user_id FK)
     @Modifying
     @Query("DELETE FROM UserRole ur WHERE ur.user.id = :userId")

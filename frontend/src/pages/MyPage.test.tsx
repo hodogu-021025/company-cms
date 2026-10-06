@@ -9,6 +9,8 @@ const auth = vi.hoisted(() => ({ user: null as CurrentUser | null, logout: vi.fn
 vi.mock("../components/LogoLoader", () => ({ LogoLoader: ({ label }: { label: string }) => <span role="status" aria-label={label} /> }));
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false, login: vi.fn(), logout: auth.logout, refreshUser: auth.refreshUser }) }));
 vi.mock("../components/Header", () => ({ Header: () => null }));
+// 결제 내역 카드는 PaymentHistoryCard 를 따로 시험한다 (여기서는 서버를 부르지 않게)
+vi.mock("../components/PaymentHistoryCard", () => ({ PaymentHistoryCard: () => null }));
 const navigate = vi.hoisted(() => vi.fn());
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();

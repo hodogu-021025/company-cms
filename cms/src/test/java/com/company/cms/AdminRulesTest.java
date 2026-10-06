@@ -143,28 +143,43 @@ class AdminRulesTest {
     // 화면만 막던 자기 관리자 권한 회수를 서버도 막는다 (관리자가 아무도 남지 않는 일을 막는다)
     @Test
     void 자기_관리자_권한은_회수할_수_없다() throws Exception {
-        mockMvc.perform(delete("/api/admin/users/" + admin.getId() + "/roles/ROLE_ADMIN").header("Authorization", "Bearer " + login(admin.getUsername())))
+        changeTier(login(admin.getUsername()), admin.getId(), "EMPLOYEE")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(UserService.SELF_ADMIN_REVOKE_MESSAGE));
         assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(admin.getId(), List.of("ROLE_ADMIN")));
     }
 
-    // 팀장은 직원에게만 주고, 직원 권한을 빼면 팀장 권한도 함께 빠진다 (팀장만 남은 계정은 인트라넷 화면에 들어올 수 없다)
+    // 권한은 회원 < 직원 < 팀장 < 관리자 등급 하나로 고른다. 팀장은 직원 권한을 함께 갖고, 회원으로 내리면 직원 계열 권한이 모두 빠지고 부서도 비운다
     @Test
-    void 직원_권한을_빼면_팀장_권한도_빠지고_팀장은_직원에게만_준다() throws Exception {
+    void 등급을_고르면_그_등급의_권한만_남고_관리_기록에_바뀐_등급이_남는다() throws Exception {
         String adminToken = login(admin.getUsername());
+        role("ROLE_MANAGER", "팀장");
         User member = createUser("admin_rules_member", role("ROLE_MEMBER", "회원"));
-        mockMvc.perform(post("/api/admin/users/" + member.getId() + "/roles").header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roleName\": \"ROLE_MANAGER\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value(UserService.MANAGER_NEEDS_EMPLOYEE_MESSAGE));
 
-        mockMvc.perform(post("/api/admin/users/" + employee.getId() + "/roles").header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"roleName\": \"ROLE_MANAGER\"}"))
-                .andExpect(status().isNoContent());
-        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_EMPLOYEE").header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isNoContent());
-        assertFalse(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(employee.getId(), List.of("ROLE_EMPLOYEE", "ROLE_MANAGER")));
+        // 회원에서 바로 팀장으로 (예전에는 직원 부여 → 팀장 부여 두 번이었다)
+        changeTier(adminToken, member.getId(), "MANAGER").andExpect(status().isNoContent());
+        assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_EMPLOYEE")));
+        assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_MANAGER")));
+        assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_MEMBER")));
+        String detail = jdbcTemplate.queryForObject(
+                "SELECT detail FROM admin_audit_logs WHERE actor_id = ? AND action = '권한 변경' ORDER BY created_at DESC LIMIT 1", String.class, admin.getId());
+        org.junit.jupiter.api.Assertions.assertEquals("회원 → 팀장", detail);
+
+        // 팀장에서 직원으로: 팀장 권한만 빠진다
+        changeTier(adminToken, member.getId(), "EMPLOYEE").andExpect(status().isNoContent());
+        assertFalse(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_MANAGER")));
+        assertTrue(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_EMPLOYEE")));
+
+        // 회원으로: 직원 계열 권한이 모두 빠지고 부서도 비운다
+        sql("UPDATE users SET department = '테스트부서' WHERE user_id = ?", member.getId());
+        changeTier(adminToken, member.getId(), "MEMBER").andExpect(status().isNoContent());
+        assertFalse(userRoleRepository.existsByUser_IdAndRole_RoleNameIn(member.getId(), List.of("ROLE_EMPLOYEE", "ROLE_MANAGER", "ROLE_ADMIN")));
+        org.junit.jupiter.api.Assertions.assertNull(userRepository.findById(member.getId()).orElseThrow().getDepartment());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions changeTier(String token, Long userId, String tier) throws Exception {
+        return mockMvc.perform(put("/api/admin/users/" + userId + "/tier").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tier\": \"" + tier + "\"}"));
     }
 
     @Test

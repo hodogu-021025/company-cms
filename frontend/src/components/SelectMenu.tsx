@@ -17,6 +17,7 @@ export function SelectMenu<T extends string>({
   ariaLabel,
   minWidth = 160,
   disabled = false,
+  size = "default",
 }: {
   value: T;
   options: SelectMenuOption<T>[];
@@ -24,7 +25,10 @@ export function SelectMenu<T extends string>({
   ariaLabel: string;
   minWidth?: number;
   disabled?: boolean;
+  // small: 표의 한 줄 안에서 옆의 작은 버튼(잠금·삭제 등)과 같은 높이로 쓸 때
+  size?: "default" | "small";
 }) {
+  const small = size === "small";
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -76,8 +80,9 @@ export function SelectMenu<T extends string>({
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          gap: 8,
+          gap: small ? 6 : 8,
           minWidth,
+          ...(small ? { padding: "4px 8px", fontSize: 12, borderRadius: 6 } : {}),
           fontFamily: "inherit",
           textAlign: "left",
           cursor: disabled ? "default" : "pointer",
@@ -85,7 +90,7 @@ export function SelectMenu<T extends string>({
         }}
       >
         <span style={current?.color ? { color: current.color, fontWeight: 700 } : undefined}>{current?.label ?? ""}</span>
-        <span aria-hidden style={{ fontSize: 12, color: "var(--color-text-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
+        <span aria-hidden style={{ fontSize: small ? 10 : 12, color: "var(--color-text-muted)", transform: open ? "rotate(180deg)" : "none", transition: "transform 0.15s" }}>
           ▾
         </span>
       </button>
@@ -129,8 +134,8 @@ export function SelectMenu<T extends string>({
                     onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "transparent")}
                     style={{
                       width: "100%",
-                      padding: "9px 14px",
-                      fontSize: 13,
+                      padding: small ? "7px 12px" : "9px 14px",
+                      fontSize: small ? 12 : 13,
                       fontFamily: "inherit",
                       fontWeight: selected ? 700 : 500,
                       color: option.color ?? (selected ? "var(--color-primary)" : "var(--color-text)"),

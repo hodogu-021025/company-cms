@@ -177,7 +177,8 @@ class DepartmentControllerTest {
                 .andExpect(status().isBadRequest());
 
         assign(adm, employee.getId(), id);
-        mockMvc.perform(delete("/api/admin/users/" + employee.getId() + "/roles/ROLE_EMPLOYEE").header("Authorization", "Bearer " + adm))
+        mockMvc.perform(put("/api/admin/users/" + employee.getId() + "/tier").header("Authorization", "Bearer " + adm)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"tier\": \"MEMBER\"}"))
                 .andExpect(status().is2xxSuccessful());
         assertNull(userRepository.findById(employee.getId()).orElseThrow().getDepartment());
         mockMvc.perform(delete("/api/admin/departments/" + id).header("Authorization", "Bearer " + adm)).andExpect(status().isNoContent());

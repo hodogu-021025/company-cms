@@ -654,59 +654,6 @@ body {
   outline-offset: 2px;
 }
 
-/* 계정 관리 표의 세부사항 칸: 이름만 보이고, 커서를 올리거나 키보드 포커스하면 이름/이메일/전화번호 말풍선이 뜬다.
-   말풍선은 컴포넌트가 계산한 뷰포트 좌표(fixed)에 놓여 표의 가로 스크롤 영역에 잘리지 않는다. */
-.user-detail {
-  display: inline-block;
-  outline: none;
-}
-.user-detail-trigger {
-  font-weight: 600;
-  border-bottom: 1px dotted var(--color-text-muted);
-  cursor: help;
-}
-.user-detail:focus-visible .user-detail-trigger {
-  border-bottom-style: solid;
-  border-bottom-color: var(--color-primary);
-}
-.user-detail-card {
-  position: fixed;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 400;
-  white-space: nowrap;
-  color: var(--color-text);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
-  animation: user-detail-in 0.15s ease both;
-  pointer-events: none;
-}
-@keyframes user-detail-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.user-detail-row {
-  display: flex;
-  gap: 8px;
-}
-.user-detail-label {
-  min-width: 56px;
-  color: var(--color-text-muted);
-}
-
 /* 공통 푸터(components/Footer.tsx): 위 행은 브랜드 | 메뉴 링크 가로 나열, 아래 행은 연락처 한 줄. 좁으면 자연스럽게 줄바꿈 */
 .site-footer {
   margin-top: 64px;
@@ -2994,5 +2941,58 @@ body:has(.hx-page) .site-footer {
   }
   .hx-page .reveal {
     filter: none;
+  }
+}
+
+/* 영수증 인쇄 (PaymentReceiptPage): 영수증 카드만 찍고 헤더·푸터·떠 있는 버튼은 숨긴다 */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* 계정 관리 표 (UserAdminPage): 좁은 화면에서만 가로로 넘긴다. 넓은 화면에서는 넘김을 두지 않아
+   아래쪽 줄의 권한 드롭다운 목록이 표 카드에 잘리지 않고 밖으로 펼쳐진다 */
+.user-admin-table {
+  overflow-x: auto;
+}
+.user-admin-table thead th:first-child {
+  border-top-left-radius: 11px;
+}
+.user-admin-table thead th:last-child {
+  border-top-right-radius: 11px;
+}
+/* 표 최소 폭(900px)과 좌우 여백이 다 들어가는 화면부터 */
+@media (min-width: 960px) {
+  .user-admin-table {
+    overflow: visible;
+  }
+}
+
+/* 결제하기 (CheckoutPage): 넓은 화면은 결제 수단 | 주문 요약 두 칸, 요약은 스크롤해도 따라온다. 좁으면 한 줄로 쌓는다 */
+.checkout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (min-width: 860px) {
+  .checkout-grid {
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 1fr);
+  }
+  .checkout-summary {
+    position: sticky;
+    top: 88px;
   }
 }
