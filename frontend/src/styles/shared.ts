@@ -94,3 +94,32 @@ export const verifyButtonStyle = {
   display: "inline-flex",
   alignItems: "center",
 } as const;
+
+// 목록 머리(게시판·공지사항)의 검색창·검색·내 글·글 작성 버튼. 높이를 하나로 맞춰 한 줄에 나란히 놓인다
+export const LIST_HEADER_CONTROL_HEIGHT = 40;
+export const listHeaderButtonStyle: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  boxSizing: "border-box",
+  height: LIST_HEADER_CONTROL_HEIGHT,
+  padding: "0 16px",
+  fontSize: 14,
+  fontWeight: 600,
+  lineHeight: 1,
+  borderRadius: 8,
+  border: "1px solid var(--color-border)",
+  backgroundColor: "var(--color-surface)",
+  color: "var(--color-text)",
+  textDecoration: "none",
+  whiteSpace: "nowrap",
+  cursor: "pointer",
+  fontFamily: "inherit",
+};
+// 파란 테두리 쪽(글 작성·공지 작성)
+export const listHeaderPrimaryButtonStyle: CSSProperties = {
+  ...listHeaderButtonStyle,
+  color: "var(--color-primary)",
+  backgroundColor: "transparent",
+  border: "1px solid var(--color-primary)",
+};

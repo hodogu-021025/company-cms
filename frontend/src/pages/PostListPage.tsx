@@ -7,7 +7,7 @@ import { Header } from "../components/Header";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { formatDateTime } from "../lib/format";
-import { hoverLinkCardStyle } from "../styles/shared";
+import { hoverLinkCardStyle, listHeaderButtonStyle, listHeaderPrimaryButtonStyle } from "../styles/shared";
 import { CommentCount, PostTagBadge } from "../components/PostTagBadge";
 import { POST_TAGS, displayAuthor } from "../data/postTags";
 
@@ -91,35 +91,13 @@ export function PostListPage() {
             <ListSearchForm value={q} onSearch={search} label="게시판" />
             {user && (
               <>
-              <Link
-                to="/board/my"
-                style={{
-                  padding: "10px 16px",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "var(--color-text)",
-                  border: "1px solid var(--color-border)",
-                  borderRadius: 8,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
-              >
+              <Link to="/board/my" style={listHeaderButtonStyle}>
                 내 글
               </Link>
               <Link
                 to={`/board/new?tag=${tag}`}
                 className="outline-primary-button"
-                style={{
-                  padding: "10px 20px",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "var(--color-primary)",
-                  backgroundColor: "transparent",
-                  border: "1px solid var(--color-primary)",
-                  borderRadius: 8,
-                  textDecoration: "none",
-                  whiteSpace: "nowrap",
-                }}
+                style={listHeaderPrimaryButtonStyle}
               >
                 글 작성
               </Link>

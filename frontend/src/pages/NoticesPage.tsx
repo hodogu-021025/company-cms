@@ -6,6 +6,7 @@ import { POST_TAGS } from "../data/postTags";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { ChatIcon } from "../components/intranet/ChatIcon";
+import { listHeaderPrimaryButtonStyle } from "../styles/shared";
 import { Pagination } from "../components/Pagination";
 import { usePageParam } from "../lib/paging";
 import { formatDateTime } from "../lib/format";
@@ -125,17 +126,7 @@ export function NoticesPage() {
             <Link
               to={`/board/new?category=notice${tag ? `&tag=${tag}` : ""}`}
               className="outline-primary-button"
-              style={{
-                padding: "10px 20px",
-                fontSize: 14,
-                fontWeight: 600,
-                color: "var(--color-primary)",
-                backgroundColor: "transparent",
-                border: "1px solid var(--color-primary)",
-                borderRadius: 8,
-                textDecoration: "none",
-                whiteSpace: "nowrap",
-              }}
+              style={listHeaderPrimaryButtonStyle}
             >
               공지 작성
             </Link>

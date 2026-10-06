@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { LIST_HEADER_CONTROL_HEIGHT, listHeaderButtonStyle } from "../styles/shared";
 import { ChatIcon } from "./intranet/ChatIcon";
 
 // 게시판·공지사항 목록 위의 검색창. 검색어는 목록 주소(?q=)에 두므로, 값은 부모가 URL 에서 읽어 넘겨 준다.
@@ -33,8 +34,10 @@ export function ListSearchForm({ value, onSearch, label }: { value: string; onSe
           style={{
             width: 220,
             maxWidth: "52vw",
-            padding: "8px 10px 8px 30px",
-            fontSize: 13,
+            boxSizing: "border-box",
+            height: LIST_HEADER_CONTROL_HEIGHT,
+            padding: "0 10px 0 30px",
+            fontSize: 14,
             borderRadius: 8,
             border: "1px solid var(--color-border)",
             backgroundColor: "var(--color-bg)",
@@ -43,21 +46,7 @@ export function ListSearchForm({ value, onSearch, label }: { value: string; onSe
           }}
         />
       </span>
-      <button
-        type="submit"
-        style={{
-          padding: "8px 14px",
-          fontSize: 13,
-          fontWeight: 600,
-          borderRadius: 8,
-          border: "1px solid var(--color-border)",
-          backgroundColor: "var(--color-surface)",
-          color: "var(--color-text)",
-          cursor: "pointer",
-          fontFamily: "inherit",
-          whiteSpace: "nowrap",
-        }}
-      >
+      <button type="submit" style={{ ...listHeaderButtonStyle, padding: "0 14px" }}>
         검색
       </button>
     </form>
