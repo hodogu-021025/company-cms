@@ -50,7 +50,7 @@ export const NAV_MENUS: NavMenu[] = [
     panelAlt: "문의하기",
     subLinks: [
       { label: "문의하기", to: "/inquiries/new" },
-      { label: "문의목록", to: "/inquiries/list" },
+      { label: "My 문의", to: "/inquiries/history" },
     ],
   },
   {
@@ -134,15 +134,23 @@ export function isStaffWorkPath(pathname: string): boolean {
   return isIntranetPath(pathname) || pathname === "/admin" || pathname.startsWith("/admin/");
 }
 
-// 관리자 메뉴("관리 ▾" 드롭다운과 모바일 목록). 같은 페이지가 /admin/... 과 /intranet/admin/... 두 경로에
+// 관리 메뉴("관리 ▾" 드롭다운과 모바일 목록). 같은 페이지가 /admin/... 과 /intranet/admin/... 두 경로에
 // 걸려 있어서, 인트라넷에서 관리 메뉴를 열어도 인트라넷 헤더가 유지된다.
+// roles 가 없는 항목은 관리자 전용, 있으면 그 역할(과 관리자)에게도 보인다 (문의 관리는 직원도 답변한다)
 export const ADMIN_MENUS: NavSubLink[] = [
   { label: "계정 관리", to: "/admin/users" },
   { label: "부서 관리", to: "/admin/departments" },
   { label: "공휴일 관리", to: "/admin/holidays" },
-  { label: "문의 관리", to: "/admin/inquiries" },
+  { label: "문의 관리", to: "/admin/inquiries", roles: ["ROLE_EMPLOYEE"] },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
 ];
+
+// 이 사용자에게 보일 관리 메뉴 (관리자는 전부, 직원은 roles 로 열린 항목만, 그 밖에는 없음)
+export function adminMenusFor(roles: string[] | undefined): NavSubLink[] {
+  if (!roles) return [];
+  if (roles.includes("ROLE_ADMIN")) return ADMIN_MENUS;
+  return ADMIN_MENUS.filter((item) => item.roles?.some((role) => roles.includes(role)));
+}
 
 export function adminPath(to: string, intranet: boolean): string {
   return intranet ? `/intranet${to}` : to;

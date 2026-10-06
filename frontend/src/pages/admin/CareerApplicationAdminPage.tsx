@@ -129,6 +129,7 @@ export function CareerApplicationAdminPage() {
     setBusyId(row.id);
     setError(null);
     try {
+      if (!row.downloadUrl) return;
       await downloadFile(row.downloadUrl, row.originalFilename);
     } catch (err) {
       setError(errorMessage(err, "이력서를 받지 못했습니다."));
@@ -223,10 +224,15 @@ function RowGroup({ row, busy, open, onToggle, onDownload, onStatus, onNotify, o
         </td>
         <td style={tdStyle}>
           {/* 첨부 아이콘은 이모티콘 대신 채팅과 같은 클립 그림(image/attach_icon.png) */}
-          <button type="button" onClick={onDownload} disabled={busy} aria-label={`이력서 받기: ${row.originalFilename}`} style={{ ...linkButtonStyle, display: "inline-flex", alignItems: "center", gap: 5 }}>
-            <ChatIcon name="attach" size={13} />
-            {row.originalFilename}
-          </button>
+          {row.downloadUrl ? (
+            <button type="button" onClick={onDownload} disabled={busy} aria-label={`이력서 받기: ${row.originalFilename}`} style={{ ...linkButtonStyle, display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <ChatIcon name="attach" size={13} />
+              {row.originalFilename}
+            </button>
+          ) : (
+            // 결과가 정해진 지 보관 기간(180일)이 지나 이력서 파일을 지웠다. 지원 기록은 남는다
+            <span style={{ fontSize: 13, color: "var(--color-text-muted)" }}>{row.originalFilename} (보관 기간이 지나 삭제됨)</span>
+          )}
           <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{formatBytes(row.fileSize)}</span>
         </td>
         <td style={tdStyle}>

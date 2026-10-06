@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
 import { LogoLoader } from "./LogoLoader";
-import { ADMIN_MENUS, INTRANET_MENUS, NAV_MENUS, adminPath, isIntranetPath, type NavMenu, type NavSubLink } from "../data/navMenus";
+import { INTRANET_MENUS, NAV_MENUS, adminMenusFor, adminPath, isIntranetPath, type NavMenu, type NavSubLink } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
 import intranetTitle from "../image/intranet_title.webp";
 import darkModeIcon from "../image/darkmode_logo.webp";
@@ -501,8 +501,8 @@ export function Header() {
       <div className="responsive-hide-mobile" style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {user ? (
           <>
-            {/* 관리자: "관리 ▾" 드롭다운(문의 관리 / 계정 관리) */}
-            {isAdmin(user) && <AdminMenu />}
+            {/* "관리 ▾" 드롭다운: 관리자는 전부, 직원은 문의 관리만 */}
+            {adminMenusFor(user.roles).length > 0 && <AdminMenu />}
             <span style={{ fontSize: "14px", color: "var(--color-text)", fontWeight: 600, whiteSpace: "nowrap" }}>
               {`${user.fullName} ${roleLabel(user)}님`}
             </span>
@@ -712,8 +712,7 @@ export function Header() {
 
           {user ? (
             <>
-              {isAdmin(user) &&
-                ADMIN_MENUS.map((item) => (
+              {adminMenusFor(user.roles).map((item) => (
                   <Link key={item.to} to={adminPath(item.to, intranet)} onClick={closeMobileMenu} style={mobileLinkStyle}>
                     {item.label}
                   </Link>

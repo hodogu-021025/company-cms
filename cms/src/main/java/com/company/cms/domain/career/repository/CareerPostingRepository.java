@@ -26,6 +26,9 @@ public interface CareerPostingRepository extends JpaRepository<CareerPosting, Lo
 
     Page<CareerPosting> findAllByPostingGroupIn(Collection<String> postingGroups, Pageable pageable);
 
+    // 문제 관리 목록의 공고 제목을 한 번에 붙일 때
+    List<CareerPosting> findAllByPostingGroupIn(Collection<String> postingGroups);
+
     // 새 공고를 맨 뒤에 두기 위한 가장 큰 순서값
     @Query("SELECT COALESCE(MAX(p.sortOrder), 0) FROM CareerPosting p")
     int maxSortOrder();

@@ -40,7 +40,6 @@ const NoticesPage = lazyPage(() => import("./pages/NoticesPage"), "NoticesPage")
 const InquiryMainPage = lazyPage(() => import("./pages/InquiryMainPage"), "InquiryMainPage");
 const InquiryFormPage = lazyPage(() => import("./pages/InquiryFormPage"), "InquiryFormPage");
 const InquiryHistoryPage = lazyPage(() => import("./pages/InquiryHistoryPage"), "InquiryHistoryPage");
-const InquiryListPage = lazyPage(() => import("./pages/InquiryListPage"), "InquiryListPage");
 const InquiryEditPage = lazyPage(() => import("./pages/InquiryEditPage"), "InquiryEditPage");
 const InquiryDetailPage = lazyPage(() => import("./pages/InquiryDetailPage"), "InquiryDetailPage");
 const InquiryAdminListPage = lazyPage(() => import("./pages/admin/InquiryAdminListPage"), "InquiryAdminListPage");
@@ -149,9 +148,10 @@ function App() {
               <Route path="/inquiries" element={<InquiryMainPage />} />
               <Route path="/inquiries/new" element={authed(<InquiryFormPage />)} />
               <Route path="/inquiries/history" element={<InquiryHistoryPage />} />
-              <Route path="/inquiries/list" element={<InquiryListPage />} />
+              {/* 예전 공개 문의 목록 주소: 문의는 공개하지 않아 내 문의로 보낸다 */}
+              <Route path="/inquiries/list" element={<Navigate to="/inquiries/history" replace />} />
               <Route path="/inquiries/:id/edit" element={authed(<InquiryEditPage />)} />
-              <Route path="/inquiries/:id" element={<InquiryDetailPage />} />
+              <Route path="/inquiries/:id" element={authed(<InquiryDetailPage />)} />
               <Route
                 path="/admin/users"
                 element={
@@ -163,9 +163,10 @@ function App() {
               <Route
                 path="/admin/inquiries"
                 element={
-                  <RequireAdmin>
+                  // 문의 관리는 직원도 연다 (답변). 문의자 연락처는 서버가 관리자에게만 보여준다
+                  <RequireEmployee>
                     <InquiryAdminListPage />
-                  </RequireAdmin>
+                  </RequireEmployee>
                 }
               />
               <Route
@@ -186,7 +187,7 @@ function App() {
               <Route path="/intranet/admin/users" element={<RequireAdmin><UserAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/holidays" element={<RequireAdmin><HolidayAdminPage /></RequireAdmin>} />
-              <Route path="/intranet/admin/inquiries" element={<RequireAdmin><InquiryAdminListPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/inquiries" element={<RequireEmployee><InquiryAdminListPage /></RequireEmployee>} />
               <Route path="/intranet/admin/chat-questions" element={<RequireAdmin><ChatQuestionAdminPage /></RequireAdmin>} />
               {/* 위 어느 경로에도 안 맞으면 404 (인트라넷 경로면 인트라넷 헤더 유지) */}
               <Route path="*" element={<NotFoundPage />} />

@@ -33,6 +33,7 @@ public class BatchJobs {
     private final EmailVerificationService emailVerificationService;
     private final com.company.cms.domain.user.service.RefreshTokenService refreshTokenService;
     private final NotificationService notificationService;
+    private final com.company.cms.domain.career.service.CareerApplicationService careerApplicationService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
     @EventListener(ApplicationReadyEvent.class)
@@ -68,6 +69,12 @@ public class BatchJobs {
     @Scheduled(cron = "0 20 4 * * *", zone = "Asia/Seoul")
     public void purgeEmailVerifications() {
         emailVerificationService.purgeStale();
+    }
+
+    // 매일 04:35: 결과가 정해진 지 보관 기간(기본 180일)이 지난 불합격·적성검사 탈락 지원서의 이력서 파일 삭제
+    @Scheduled(cron = "${app.careers.resume-purge-cron:0 35 4 * * *}", zone = "Asia/Seoul")
+    public void purgeExpiredResumes() {
+        careerApplicationService.purgeExpiredResumes();
     }
 
     // 매일 04:25: 만료된 지 하루 지난 로그인 유지 토큰 기록 정리

@@ -40,4 +40,17 @@ public class MailConfig {
     public LoggingCareerMailer loggingCareerMailer() {
         return new LoggingCareerMailer();
     }
+
+    // 문의 답변 안내 메일도 같은 기준으로 고른다
+    @Bean
+    @ConditionalOnExpression("!'${spring.mail.password:}'.isBlank()")
+    public com.company.cms.domain.inquiry.mail.SmtpInquiryMailer smtpInquiryMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from) {
+        return new com.company.cms.domain.inquiry.mail.SmtpInquiryMailer(mailSender, from);
+    }
+
+    @Bean
+    @ConditionalOnExpression("'${spring.mail.password:}'.isBlank()")
+    public com.company.cms.domain.inquiry.mail.LoggingInquiryMailer loggingInquiryMailer() {
+        return new com.company.cms.domain.inquiry.mail.LoggingInquiryMailer();
+    }
 }

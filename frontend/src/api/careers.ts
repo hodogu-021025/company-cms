@@ -39,7 +39,9 @@ export interface CareerApplication {
   originalFilename: string;
   fileSize: number;
   contentType: string | null;
-  downloadUrl: string;
+  // 보관 기간이 지나 이력서를 지웠으면 null (resumePurgedAt 에 지운 시각)
+  downloadUrl: string | null;
+  resumePurgedAt: string | null;
   status: ApplicationStatus;
   // 결과 안내 메일을 보낸 시각 (안 보냈으면 null)
   notifiedAt: string | null;
@@ -226,6 +228,8 @@ export interface AptitudeQuestion {
   active: boolean;
   sortOrder: number;
   updatedAt: string;
+  // 한 번이라도 출제된 문항: 문항·보기·정답·구분·가산점을 고치거나 지울 수 없다 (출제 여부·순서·직군은 바꿀 수 있다)
+  served: boolean;
 }
 
 export interface AptitudeQuestionInput {

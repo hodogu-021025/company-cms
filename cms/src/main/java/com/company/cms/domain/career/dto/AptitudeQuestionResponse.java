@@ -19,10 +19,12 @@ public record AptitudeQuestionResponse(
         int points,
         boolean active,
         int sortOrder,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        // 한 번이라도 출제된 문항 (보기·정답을 고치거나 지울 수 없다)
+        boolean served
 ) {
     public static AptitudeQuestionResponse from(AptitudeQuestion q, String postingTitle) {
         return new AptitudeQuestionResponse(q.getId(), q.getPostingGroup(), q.getPostingId(), postingTitle, q.isRequired(), q.getQuestion(), q.choiceList(),
-                q.getAnswerIndex(), q.getPoints(), q.isActive(), q.getSortOrder(), q.getUpdatedAt());
+                q.getAnswerIndex(), q.getPoints(), q.isActive(), q.getSortOrder(), q.getUpdatedAt(), q.isServed());
     }
 }

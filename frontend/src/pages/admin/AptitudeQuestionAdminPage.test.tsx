@@ -37,6 +37,7 @@ const devQuestion: AptitudeQuestion = {
   active: true,
   sortOrder: 3,
   updatedAt: "2026-09-28T10:00:00",
+  served: false,
 };
 
 function renderPage() {
@@ -140,5 +141,22 @@ describe("AptitudeQuestionAdminPage", () => {
     expect(window.confirm).toHaveBeenCalled();
     await waitFor(() => expect(api.deleteQuestion).toHaveBeenCalledWith(5));
     await waitFor(() => expect(screen.queryByText("SQL 에서 중복을 없애는 키워드는?")).toBeNull());
+  });
+
+  it("출제된 문항은 지울 수 없고, 수정 폼에서 문항·보기·정답이 잠긴다", async () => {
+    api.fetchCareerScope.mockResolvedValue({ all: false, groups: ["develop"] });
+    api.fetchQuestions.mockResolvedValue({ content: [{ ...devQuestion, served: true }], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    renderPage();
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText(/보기 3개 · 출제됨/)).toBeInTheDocument();
+    expect(within(table).getByRole("button", { name: "문항 5 삭제" })).toBeDisabled();
+
+    await userEvent.click(within(table).getByRole("button", { name: "문항 5 수정" }));
+    const form = screen.getByRole("form", { name: "문항 수정" });
+    expect(within(form).getByText(/이미 출제된 문항이라/)).toBeInTheDocument();
+    expect(within(form).getByLabelText("문항")).toHaveAttribute("readonly");
+    expect(within(form).getByLabelText("보기 1")).toHaveAttribute("readonly");
+    expect(within(form).getByLabelText("보기 2 정답")).toBeDisabled();
+    expect(within(form).queryByRole("button", { name: "보기 추가" })).toBeNull();
   });
 });

@@ -1,6 +1,10 @@
 package com.company.cms.domain.inquiry.service;
 
+import com.company.cms.common.exception.TooManyRequestsException;
 import com.company.cms.common.storage.AttachmentPolicy;
+import com.company.cms.common.tx.AfterTransaction;
+import com.company.cms.domain.inquiry.mail.InquiryMailer;
+import com.company.cms.domain.user.service.SendRateLimiter;
 import com.company.cms.common.storage.FileStorageService;
 import com.company.cms.common.util.PhoneNumberFormatter;
 import com.company.cms.domain.inquiry.dto.InquiryAttachmentDownload;
@@ -34,10 +38,25 @@ public class InquiryService {
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[\\w.+-]+@[\\w-]+\\.[A-Za-z]{2,}$");
 
+    // 문의 하나에 붙일 수 있는 첨부 수 (화면의 첨부 칸도 같은 값)
+    public static final int MAX_ATTACHMENTS = 5;
+    public static final String TOO_MANY_MESSAGE = "문의 등록이 너무 잦습니다. 한 시간 뒤에 다시 시도해주세요.";
+
     private final InquiryRepository inquiryRepository;
     private final InquiryAttachmentRepository inquiryAttachmentRepository;
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
+    private final InquiryMailer mailer;
+
+    // 한 계정이 한 시간에 등록할 수 있는 문의 수 (파일을 계속 올려 저장소를 채우지 못하게)
+    @org.springframework.beans.factory.annotation.Value("${app.inquiries.max-per-user-per-hour:10}")
+    private int maxPerUserPerHour = 10;
+    private SendRateLimiter userLimiter;
+
+    @jakarta.annotation.PostConstruct
+    void initLimiter() {
+        userLimiter = new SendRateLimiter(maxPerUserPerHour, java.time.Duration.ofHours(1));
+    }
 
     @Transactional
     public Long createInquiry(
@@ -47,8 +66,19 @@ public class InquiryService {
             throw new IllegalArgumentException("이메일 형식이 올바르지 않습니다.");
         }
 
+        // 첨부는 저장소에 올리기 전에 모두 확인한다 (뒤 파일이 잘못돼 접수가 취소될 때 앞 파일만 남지 않게)
+        List<MultipartFile> attachments = files == null ? List.of() : files.stream().filter(f -> f != null && !f.isEmpty()).toList();
+        if (attachments.size() > MAX_ATTACHMENTS) {
+            throw new IllegalArgumentException("첨부파일은 " + MAX_ATTACHMENTS + "개까지 올릴 수 있습니다.");
+        }
+        attachments.forEach(AttachmentPolicy::validate);
+
         User submittedByUser = userRepository.findById(submittedByUserId)
                 .orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+        // 실제로 저장하는 요청만 센다 (형식 오류 안내를 몇 번 받았다고 막히지 않게)
+        if (!userLimiter.tryAcquire("user:" + submittedByUserId)) {
+            throw new TooManyRequestsException(TOO_MANY_MESSAGE);
+        }
 
         Inquiry inquiry = Inquiry.builder()
                 .inquirerName(inquirerName)
@@ -60,22 +90,17 @@ public class InquiryService {
                 .build();
         inquiryRepository.save(inquiry);
 
-        if (files != null) {
-            for (MultipartFile file : files) {
-                if (file == null || file.isEmpty()) {
-                    continue;
-                }
-                inquiryAttachmentRepository.save(buildAttachment(inquiry, file));
-            }
+        for (MultipartFile file : attachments) {
+            inquiryAttachmentRepository.save(buildAttachment(inquiry, file));
         }
 
         return inquiry.getId();
     }
 
     private InquiryAttachment buildAttachment(Inquiry inquiry, MultipartFile file) {
-        AttachmentPolicy.validate(file);
-
         String storedUrl = fileStorageService.store(file);
+        // 접수가 끝내 저장되지 않으면 방금 올린 파일을 지운다
+        AfterTransaction.afterRollback(() -> deleteFileQuietly(storedUrl));
 
         return InquiryAttachment.builder()
                 .inquiry(inquiry)
@@ -157,8 +182,10 @@ public class InquiryService {
             assertOwner(inquiry, requesterId);
         }
 
-        inquiry.getAttachments().forEach(attachment -> fileStorageService.delete(attachment.getStoredUrl()));
+        // 파일은 문의 삭제가 저장된 뒤에 지운다 (삭제가 되돌려졌는데 파일만 사라지지 않게)
+        List<String> storedUrls = inquiry.getAttachments().stream().map(InquiryAttachment::getStoredUrl).toList();
         inquiryRepository.delete(inquiry);
+        AfterTransaction.afterCommit(() -> storedUrls.forEach(this::deleteFileQuietly));
     }
 
     // 관리자는 이 검사를 거치지 않고 완료된 문의도 삭제할 수 있다(deleteInquiry에서 isAdmin이면
@@ -190,5 +217,21 @@ public class InquiryService {
                 .build();
 
         inquiry.addAnswer(answer);
+        // 고객에게 답변이 등록됐다고 알린다 (답변이 저장된 뒤에). 사이트의 문의 버튼 배지와 함께 쓴다
+        String to = inquiry.getEmail();
+        String name = inquiry.getInquirerName();
+        String subject = inquiry.getSubject();
+        Long id = inquiry.getId();
+        AfterTransaction.afterCommit(() -> mailer.sendAnswered(to, name, subject, id));
     }
+
+    private void deleteFileQuietly(String storedUrl) {
+        try {
+            fileStorageService.delete(storedUrl);
+        } catch (RuntimeException e) {
+            log.warn("문의 첨부 파일을 지우지 못했습니다: {}", storedUrl, e);
+        }
+    }
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(InquiryService.class);
 }

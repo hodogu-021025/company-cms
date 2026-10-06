@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath } from "../data/navMenus";
+import { useAuth } from "../auth/AuthContext";
+import { adminMenusFor, adminPath, isAdminPathActive, isIntranetPath } from "../data/navMenus";
 
-// 관리자 전용 헤더 드롭다운 "관리 ▾". 클릭이나 호버로 열리고, 바깥 클릭·Esc·항목 선택 시 닫힌다.
+// 헤더 드롭다운 "관리 ▾". 관리자는 모든 관리 화면, 직원은 열린 항목(문의 관리)만 보인다.
+// 클릭이나 호버로 열리고, 바깥 클릭·Esc·항목 선택 시 닫힌다.
 // 인트라넷 안에서는 /intranet/admin/... 으로 보내 인트라넷 모드를 유지한다.
 export function AdminMenu() {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   const intranet = isIntranetPath(pathname);
-  const active = ADMIN_MENUS.some((item) => isAdminPathActive(pathname, item.to));
+  const { user } = useAuth();
+  const items = adminMenusFor(user?.roles);
+  const active = items.some((item) => isAdminPathActive(pathname, item.to));
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +78,7 @@ export function AdminMenu() {
               overflow: "hidden",
             }}
           >
-            {ADMIN_MENUS.map((item) => {
+            {items.map((item) => {
               const current = isAdminPathActive(pathname, item.to);
               return (
                 <Link

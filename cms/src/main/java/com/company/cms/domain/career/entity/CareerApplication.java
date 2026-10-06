@@ -69,7 +69,8 @@ public class CareerApplication extends BaseTimeEntity {
     @Column(name = "original_filename", length = 255, nullable = false)
     private String originalFilename;
 
-    @Column(name = "stored_url", length = 500, nullable = false)
+    // 보관 기간이 지나 이력서 파일을 지우면 null (resumePurgedAt 에 지운 시각)
+    @Column(name = "stored_url", length = 500)
     private String storedUrl;
 
     @Column(name = "file_size", nullable = false)
@@ -85,6 +86,14 @@ public class CareerApplication extends BaseTimeEntity {
     // 결과 안내 메일을 보낸 시각 (관리자가 합격/불합격을 확정하며 보냈을 때). 안 보냈으면 null
     @Column(name = "notified_at")
     private LocalDateTime notifiedAt;
+
+    // 결과(합격·불합격·적성검사 탈락)가 정해진 시각. 이력서 보관 기간을 이때부터 센다 (V53). 결과가 다시 열리면 null
+    @Column(name = "decided_at")
+    private LocalDateTime decidedAt;
+
+    // 보관 기간이 지나 이력서 파일을 지운 시각 (지원 기록은 남는다)
+    @Column(name = "resume_purged_at")
+    private LocalDateTime resumePurgedAt;
 
     // 새 지원서는 적성검사 진행 중(TEST_IN_PROGRESS)으로 시작한다 (검사는 제출과 동시에 시작). 통과해야 접수(RECEIVED)가 된다
     public CareerApplication(String postingGroup, String postingId, String postingTitle, LocalDate postingPostedOn, LocalDate postingDeadline,
@@ -113,6 +122,17 @@ public class CareerApplication extends BaseTimeEntity {
 
     public void changeStatus(ApplicationStatus status) {
         this.status = status;
+        this.decidedAt = status.isDecided() ? LocalDateTime.now() : null;
+    }
+
+    public boolean hasResume() {
+        return storedUrl != null;
+    }
+
+    // 보관 기간이 지나 이력서 파일을 지웠다 (파일 자체는 서비스가 저장소에서 지운다)
+    public void purgeResume(LocalDateTime at) {
+        this.storedUrl = null;
+        this.resumePurgedAt = at;
     }
 
     public void markNotified() {

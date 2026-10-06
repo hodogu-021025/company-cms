@@ -54,6 +54,10 @@ public class AptitudeQuestion extends BaseTimeEntity {
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
+    // 한 번이라도 출제됐는지 (V53). 출제된 문항은 문항·보기·정답·필수 여부·가산점을 고치거나 지울 수 없다
+    @Column(name = "served", nullable = false)
+    private boolean served;
+
     public AptitudeQuestion(String postingGroup, String postingId, boolean required, String question, String choices, int answerIndex, int points, boolean active, int sortOrder) {
         this.postingGroup = postingGroup;
         this.postingId = postingId;

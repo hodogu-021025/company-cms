@@ -7,6 +7,9 @@ import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
 import { labelStyle as sharedLabelStyle, largeInputStyle } from "../styles/shared";
 
+// 문의 하나에 붙일 수 있는 첨부 수 (서버 InquiryService.MAX_ATTACHMENTS 와 같다)
+const MAX_INQUIRY_ATTACHMENTS = 5;
+
 interface InquiryFormFields {
   inquirerName: string;
   email: string;
@@ -120,6 +123,7 @@ export function InquiryFormPage() {
             </label>
             <input
               id="inquirerName"
+            maxLength={50}
               value={form.inquirerName}
               onChange={(e) => updateField("inquirerName", e.target.value)}
               required
@@ -134,6 +138,7 @@ export function InquiryFormPage() {
             </label>
             <input
               id="phone"
+            maxLength={30}
               value={form.phone}
               onChange={(e) => updateField("phone", e.target.value)}
               placeholder="010-1234-5678"
@@ -150,6 +155,7 @@ export function InquiryFormPage() {
           </label>
           <input
             id="email"
+            maxLength={100}
             type="email"
             value={form.email}
             onChange={(e) => updateField("email", e.target.value)}
@@ -165,6 +171,7 @@ export function InquiryFormPage() {
           </label>
           <input
             id="subject"
+            maxLength={200}
             value={form.subject}
             onChange={(e) => updateField("subject", e.target.value)}
             required
@@ -178,6 +185,7 @@ export function InquiryFormPage() {
           </label>
           <textarea
             id="message"
+            maxLength={5000}
             value={form.message}
             onChange={(e) => updateField("message", e.target.value)}
             required
@@ -189,8 +197,10 @@ export function InquiryFormPage() {
         <AttachmentDropzone
           items={files.map((file, index) => ({ key: `${file.name}-${index}`, name: file.name, size: file.size }))}
           onAdd={(added) => {
-            setError(null);
-            setFiles((prev) => [...prev, ...added]);
+            // 문의 하나에 5개까지 (서버도 같은 수로 거절한다). 넘치면 남은 자리만큼만 받는다
+            const room = Math.max(0, MAX_INQUIRY_ATTACHMENTS - files.length);
+            setError(added.length > room ? `첨부파일은 ${MAX_INQUIRY_ATTACHMENTS}개까지 올릴 수 있습니다.` : null);
+            setFiles((prev) => [...prev, ...added.slice(0, room)]);
           }}
           onRemove={(item) => setFiles((prev) => prev.filter((file, index) => `${file.name}-${index}` !== item.key))}
           onError={setError}

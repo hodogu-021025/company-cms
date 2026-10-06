@@ -232,7 +232,9 @@ export function AptitudeQuestionAdminPage() {
                       </td>
                       <td style={{ ...tdStyle, minWidth: 260 }}>
                         <span style={{ display: "block", wordBreak: "keep-all" }}>{q.question}</span>
-                        <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>보기 {q.choices.length}개</span>
+                        <span style={{ display: "block", marginTop: 4, fontSize: 12, color: "var(--color-text-muted)" }}>
+                          보기 {q.choices.length}개{q.served && " · 출제됨"}
+                        </span>
                       </td>
                       <td style={{ ...tdStyle, minWidth: 140 }}>{q.choices[q.answerIndex]}</td>
                       <td style={{ ...tdStyle, whiteSpace: "nowrap", color: q.active ? "var(--color-text)" : "var(--color-text-muted)" }}>{q.active ? "출제 중" : "출제 안 함"}</td>
@@ -240,7 +242,15 @@ export function AptitudeQuestionAdminPage() {
                         <button type="button" onClick={() => setForm({ mode: "edit", question: q })} disabled={busyId === q.id} aria-label={`문항 ${q.id} 수정`} style={linkButtonStyle}>
                           수정
                         </button>
-                        <button type="button" onClick={() => void remove(q)} disabled={busyId === q.id} aria-label={`문항 ${q.id} 삭제`} style={{ ...linkButtonStyle, marginLeft: 12, color: "var(--color-danger)" }}>
+                        {/* 출제된 문항은 지울 수 없다 (출제 안 함으로 돌린다) */}
+                        <button
+                          type="button"
+                          onClick={() => void remove(q)}
+                          disabled={busyId === q.id || q.served}
+                          title={q.served ? "이미 출제된 문항은 지울 수 없습니다. 수정에서 출제에 포함을 끄세요." : undefined}
+                          aria-label={`문항 ${q.id} 삭제`}
+                          style={{ ...linkButtonStyle, marginLeft: 12, color: q.served ? "var(--color-text-muted)" : "var(--color-danger)", cursor: q.served ? "not-allowed" : "pointer" }}
+                        >
                           삭제
                         </button>
                       </td>
@@ -267,6 +277,8 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [choiceRows, setChoiceRows] = useState<string[]>(initial ? [...initial.choices] : ["", ""]);
   const [answerIndex, setAnswerIndex] = useState(initial?.answerIndex ?? 0);
+  // 출제된 문항: 채점에 쓰이는 칸은 잠근다 (서버도 같은 기준으로 거절한다)
+  const locked = initial?.served ?? false;
   const [active, setActive] = useState(initial?.active ?? true);
   const [sortOrder, setSortOrder] = useState(String(initial?.sortOrder ?? 0));
   const [submitting, setSubmitting] = useState(false);
@@ -306,6 +318,11 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
   return (
     <form onSubmit={submit} aria-label={initial ? "문항 수정" : "문항 추가"} style={{ padding: 20, borderRadius: 12, border: "1px solid var(--color-primary)", backgroundColor: "var(--color-surface)", display: "flex", flexDirection: "column", gap: 14 }}>
       <strong style={{ fontSize: 15, color: "var(--color-text)" }}>{initial ? "문항 수정" : "문항 추가"}</strong>
+      {locked && (
+        <p role="note" style={{ margin: 0, fontSize: 13, color: "var(--color-warning)", fontWeight: 600 }}>
+          이미 출제된 문항이라 문항·보기·정답·구분·가산점은 고칠 수 없습니다. 바꾸려면 출제에 포함을 끄고 새 문항을 만들어 주세요.
+        </p>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
         <div>
@@ -336,10 +353,10 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
           <span style={labelStyle}>구분</span>
           <div role="radiogroup" aria-label="문항 구분" style={{ display: "flex", gap: 14, fontSize: 14, color: "var(--color-text)", paddingTop: 8 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-              <input type="radio" name="kind" checked={required} onChange={() => setRequired(true)} style={controlStyle} /> 필수
+              <input type="radio" name="kind" checked={required} onChange={() => setRequired(true)} disabled={locked} style={controlStyle} /> 필수
             </label>
             <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
-              <input type="radio" name="kind" checked={!required} onChange={() => setRequired(false)} style={controlStyle} /> 가산점
+              <input type="radio" name="kind" checked={!required} onChange={() => setRequired(false)} disabled={locked} style={controlStyle} /> 가산점
             </label>
           </div>
         </div>
@@ -355,9 +372,9 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
             max={100}
             value={required ? "" : points}
             onChange={(e) => setPoints(e.target.value)}
-            disabled={required}
+            disabled={required || locked}
             placeholder={required ? "-" : undefined}
-            style={{ ...inputStyle, ...(required ? { backgroundColor: "var(--color-button-bg)", color: "var(--color-text-muted)", cursor: "not-allowed" } : {}) }}
+            style={{ ...inputStyle, ...(required || locked ? { backgroundColor: "var(--color-button-bg)", color: "var(--color-text-muted)", cursor: "not-allowed" } : {}) }}
           />
         </div>
         <div>
@@ -369,22 +386,23 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
       </div>
 
       {/* 문항: 이름표 없이 칸 안의 안내 문구로 */}
-      <textarea id="q-question" aria-label="문항" value={question} onChange={(e) => setQuestion(e.target.value)} rows={3} maxLength={1000} required placeholder="문항을 적어주세요." style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit" }} />
+      <textarea id="q-question" aria-label="문항" value={question} onChange={(e) => setQuestion(e.target.value)} rows={3} maxLength={1000} required readOnly={locked} placeholder="문항을 적어주세요." style={{ ...inputStyle, resize: "vertical", fontFamily: "inherit", ...(locked ? { backgroundColor: "var(--color-button-bg)", color: "var(--color-text-muted)" } : {}) }} />
 
       {/* 보기: 한 줄에 하나. 줄 앞 동그라미가 정답 표시, 줄 끝 × 로 지우고(2개는 남긴다), 아래 + 로 8개까지 더한다 */}
       <div>
         <div role="radiogroup" aria-label="정답" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {choiceRows.map((text, i) => (
             <div key={i} className="choice-row" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <input type="radio" name="answer" aria-label={`보기 ${i + 1} 정답`} checked={answerIndex === i} onChange={() => setAnswerIndex(i)} style={controlStyle} />
+              <input type="radio" name="answer" aria-label={`보기 ${i + 1} 정답`} checked={answerIndex === i} onChange={() => setAnswerIndex(i)} disabled={locked} style={controlStyle} />
               <span style={{ width: 20, fontSize: 13, color: "var(--color-text-muted)", textAlign: "right", flexShrink: 0 }}>{i + 1}.</span>
               <input
                 aria-label={`보기 ${i + 1}`}
                 value={text}
                 onChange={(e) => setChoiceRows((rows) => rows.map((r, j) => (j === i ? e.target.value : r)))}
                 maxLength={300}
+                readOnly={locked}
                 placeholder={`${i + 1}번 보기`}
-                style={{ ...inputStyle, flex: 1, ...(answerIndex === i ? { borderColor: "var(--color-primary)" } : {}) }}
+                style={{ ...inputStyle, flex: 1, ...(answerIndex === i ? { borderColor: "var(--color-primary)" } : {}), ...(locked ? { backgroundColor: "var(--color-button-bg)", color: "var(--color-text-muted)" } : {}) }}
               />
               <button
                 type="button"
@@ -392,9 +410,9 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
                   setChoiceRows((rows) => rows.filter((_, j) => j !== i));
                   setAnswerIndex((a) => (a === i ? 0 : a > i ? a - 1 : a));
                 }}
-                disabled={choiceRows.length <= 2}
+                disabled={choiceRows.length <= 2 || locked}
                 aria-label={`보기 ${i + 1} 지우기`}
-                style={{ ...iconButtonStyle, visibility: choiceRows.length <= 2 ? "hidden" : "visible" }}
+                style={{ ...iconButtonStyle, visibility: choiceRows.length <= 2 || locked ? "hidden" : "visible" }}
               >
                 ×
               </button>
@@ -402,7 +420,7 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
           ))}
         </div>
         {/* 줄 추가: 가운데의 동그란 + 버튼 (8개가 되면 사라진다) */}
-        {choiceRows.length < 8 && (
+        {choiceRows.length < 8 && !locked && (
           <div style={{ display: "flex", justifyContent: "center", marginTop: 10 }}>
             <button type="button" onClick={() => setChoiceRows((rows) => [...rows, ""])} aria-label="보기 추가" title="보기 추가" className="choice-add-button" style={addButtonStyle}>
               +

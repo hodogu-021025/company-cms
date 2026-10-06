@@ -33,6 +33,7 @@ const row: CareerApplication = {
   fileSize: 2048,
   contentType: "application/pdf",
   downloadUrl: "/api/intranet/careers/applications/7/download",
+  resumePurgedAt: null,
   status: "RECEIVED",
   notifiedAt: null,
   createdAt: "2026-09-22T10:30:00",
@@ -170,5 +171,23 @@ describe("CareerApplicationAdminPage", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "상태별 보기" }));
     await userEvent.click(screen.getByRole("option", { name: "합격" }));
     await waitFor(() => expect(api.fetchApplications).toHaveBeenLastCalledWith("ACCEPTED", 0));
+  });
+});
+
+describe("CareerApplicationAdminPage 이력서 보관 기간", () => {
+  it("보관 기간이 지나 이력서를 지운 지원서는 받기 버튼 대신 삭제됨으로 보인다", async () => {
+    vi.clearAllMocks();
+    api.fetchApplications.mockResolvedValue({
+      content: [{ ...row, status: "REJECTED", downloadUrl: null, resumePurgedAt: "2026-09-30T04:35:00" }],
+      page: 0, size: 10, totalElements: 1, totalPages: 1,
+    });
+    render(
+      <MemoryRouter>
+        <CareerApplicationAdminPage />
+      </MemoryRouter>,
+    );
+    const table = await screen.findByRole("table");
+    expect(within(table).getByText("이력서.pdf (보관 기간이 지나 삭제됨)")).toBeInTheDocument();
+    expect(within(table).queryByRole("button", { name: /이력서 받기/ })).toBeNull();
   });
 });

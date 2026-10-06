@@ -1,5 +1,6 @@
 package com.company.cms.domain.career.service;
 
+import com.company.cms.common.tx.AfterTransaction;
 import com.company.cms.domain.career.dto.AptitudeReviewResponse;
 import com.company.cms.domain.career.dto.AptitudeTestView;
 import com.company.cms.domain.career.entity.ApplicationStatus;
@@ -43,6 +44,7 @@ public class AptitudeTestService {
     // 네트워크 지연으로 만료 직후 도착한 제출은 받아 준다
     static final Duration SUBMIT_GRACE = Duration.ofSeconds(30);
     public static final String NOT_TAKEN = "NOT_TAKEN";
+    public static final String NO_QUESTIONS_MESSAGE = "출제할 적성검사 문항이 없습니다. 채용 담당자에게 문의해주세요.";
 
     private final CareerApplicationRepository applicationRepository;
     private final AptitudeQuestionRepository questionRepository;
@@ -56,7 +58,8 @@ public class AptitudeTestService {
     public AptitudeTestView view(Long applicationId, Long userId) {
         CareerApplication application = ownApplication(applicationId, userId);
         LocalDateTime now = LocalDateTime.now(clock);
-        AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId).orElse(null);
+        // 시간이 지나 여기서 마무리할 수도 있어, 제출과 겹치지 않게 잠그고 읽는다
+        AptitudeAttempt attempt = attemptRepository.findForUpdate(applicationId).orElse(null);
         if (attempt == null) {
             if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) {
                 return notTaken(application, now);
@@ -73,6 +76,14 @@ public class AptitudeTestService {
         return attempt.isFinished() ? result(application, attempt, now) : inProgress(application, attempt, now);
     }
 
+    // 지원을 받기 전에: 이 공고 지원자에게 낼 활성 문항이 있는지 (없으면 이력서를 올리기 전에 거절한다)
+    @Transactional(readOnly = true)
+    public void assertQuestionsAvailable(String group, String postingId) {
+        if (questionRepository.findActiveForPosting(group, postingId).isEmpty()) {
+            throw new IllegalArgumentException(NO_QUESTIONS_MESSAGE);
+        }
+    }
+
     // 이력서를 낸 순간 검사를 시작한다 (CareerApplicationService.submit 이 같은 트랜잭션에서 부른다)
     @Transactional
     public void beginForNewApplication(CareerApplication application) {
@@ -83,7 +94,7 @@ public class AptitudeTestService {
     private AptitudeAttempt begin(CareerApplication application, LocalDateTime now) {
         List<AptitudeQuestion> questions = new ArrayList<>(questionRepository.findActiveForPosting(application.getPostingGroup(), application.getPostingId()));
         if (questions.isEmpty()) {
-            throw new IllegalArgumentException("출제할 적성검사 문항이 없습니다. 채용 담당자에게 문의해주세요.");
+            throw new IllegalArgumentException(NO_QUESTIONS_MESSAGE);
         }
         Collections.shuffle(questions);
         // 섞은 순서는 무리 안에서만 유지하고(안정 정렬), 필수를 위로 올린다
@@ -93,15 +104,19 @@ public class AptitudeTestService {
         if (deadlineEnd != null && deadlineEnd.isBefore(expiresAt)) {
             expiresAt = deadlineEnd;
         }
-        return attemptRepository.save(
-                new AptitudeAttempt(application, questions.stream().map(AptitudeQuestion::getId).toList(), now, expiresAt));
+        List<Long> questionIds = questions.stream().map(AptitudeQuestion::getId).toList();
+        AptitudeAttempt attempt = attemptRepository.save(new AptitudeAttempt(application, questionIds, now, expiresAt));
+        // 출제한 문항은 이제 보기·정답을 고칠 수 없다
+        questionRepository.markServed(questionIds);
+        return attempt;
     }
 
     // 답안 제출·채점. 통과하면 지원서가 접수(RECEIVED)되고 접수 확인 메일, 아니면 TEST_FAILED 와 결과 메일
     @Transactional
     public AptitudeTestView submit(Long applicationId, Long userId, Map<Long, Integer> answers) {
         CareerApplication application = ownApplication(applicationId, userId);
-        AptitudeAttempt attempt = attemptRepository.findByApplicationId(applicationId)
+        // 잠그고 읽어 같은 응시를 동시에 두 번 제출해도 한 번만 채점한다 (뒤의 요청은 "이미 제출" 안내를 받는다)
+        AptitudeAttempt attempt = attemptRepository.findForUpdate(applicationId)
                 .orElseThrow(() -> new IllegalArgumentException("적성검사를 먼저 시작해주세요."));
         LocalDateTime now = LocalDateTime.now(clock);
         if (attempt.isFinished()) {
@@ -160,19 +175,26 @@ public class AptitudeTestService {
         attempt.finish(kept, now, requiredTotal, requiredCorrect, bonusTotal, bonusScore, failReason);
 
         CareerApplication application = attempt.getApplication();
+        // 메일은 결과가 저장된 뒤에 보낸다 (저장이 되돌려졌는데 메일만 나가지 않게)
+        String email = application.getApplicantEmail();
+        String name = application.getApplicantName();
+        String title = application.getPostingTitle();
         if (failReason == null) {
             application.changeStatus(ApplicationStatus.RECEIVED);
-            mailer.sendReceived(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle());
+            AfterTransaction.afterCommit(() -> mailer.sendReceived(email, name, title));
         } else {
             application.changeStatus(ApplicationStatus.TEST_FAILED);
-            mailer.sendTestFailed(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), failReason);
+            AfterTransaction.afterCommit(() -> mailer.sendTestFailed(email, name, title, failReason));
         }
     }
 
     private void failUntaken(CareerApplication application) {
         if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) return;
         application.changeStatus(ApplicationStatus.TEST_FAILED);
-        mailer.sendTestFailed(application.getApplicantEmail(), application.getApplicantName(), application.getPostingTitle(), NOT_TAKEN);
+        String email = application.getApplicantEmail();
+        String name = application.getApplicantName();
+        String title = application.getPostingTitle();
+        AfterTransaction.afterCommit(() -> mailer.sendTestFailed(email, name, title, NOT_TAKEN));
     }
 
     private CareerApplication ownApplication(Long applicationId, Long userId) {

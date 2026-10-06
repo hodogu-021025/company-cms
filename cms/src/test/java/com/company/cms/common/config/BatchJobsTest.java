@@ -23,6 +23,8 @@ class BatchJobsTest {
             .withBean(EmailVerificationService.class, () -> mock(EmailVerificationService.class))
             .withBean(NotificationService.class, () -> mock(NotificationService.class))
             .withBean(RefreshTokenService.class, () -> mock(RefreshTokenService.class))
+            .withBean(com.company.cms.domain.career.service.CareerApplicationService.class,
+                    () -> mock(com.company.cms.domain.career.service.CareerApplicationService.class))
             .withUserConfiguration(BatchJobs.class);
 
     @Test
@@ -37,6 +39,7 @@ class BatchJobsTest {
             jobs.purgeEmailVerifications();
             jobs.purgeOldNotifications();
             jobs.purgeRefreshTokens();
+            jobs.purgeExpiredResumes();
             verify(context.getBean(AttendanceService.class)).autoClockOut();
             verify(context.getBean(AttendanceService.class)).autoEndOvertime();
             verify(context.getBean(AptitudeTestService.class)).expireOverdue();
@@ -44,6 +47,7 @@ class BatchJobsTest {
             verify(context.getBean(EmailVerificationService.class)).purgeStale();
             verify(context.getBean(NotificationService.class)).purgeOldRead();
             verify(context.getBean(RefreshTokenService.class)).purgeExpired();
+            verify(context.getBean(com.company.cms.domain.career.service.CareerApplicationService.class)).purgeExpiredResumes();
         });
     }
 

@@ -23,6 +23,16 @@ export interface CareerPosting {
   preferred: string[];
   // 공고 목록의 순서 (서버가 준다)
   sortOrder?: number;
+  // 공고 관리 목록에서만: 이 공고 지원자가 받을 활성 적성검사 문항 수 (0 이면 지원할 수 없다)
+  questionCount?: number | null;
+}
+
+// 게시일이 오늘보다 뒤면 게시 예정 (공개 화면에는 서버가 내려주지 않는다)
+export function isPostingScheduled(posting: CareerPosting, today: Date = new Date()): boolean {
+  const y = today.getFullYear();
+  const m = String(today.getMonth() + 1).padStart(2, "0");
+  const d = String(today.getDate()).padStart(2, "0");
+  return posting.postedOn > `${y}-${m}-${d}`;
 }
 
 // 마감일이 오늘보다 앞이면 마감. 상시 채용(null)은 마감되지 않는다

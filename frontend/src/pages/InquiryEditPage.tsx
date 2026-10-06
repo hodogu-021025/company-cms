@@ -93,6 +93,7 @@ export function InquiryEditPage() {
                 </label>
                 <input
                   id="inquirerName"
+            maxLength={50}
                   value={form.inquirerName}
                   onChange={(e) => updateField("inquirerName", e.target.value)}
                   required
@@ -106,6 +107,7 @@ export function InquiryEditPage() {
                 </label>
                 <input
                   id="phone"
+            maxLength={30}
                   value={form.phone}
                   onChange={(e) => updateField("phone", e.target.value)}
                   placeholder="010-1234-5678"
@@ -121,6 +123,7 @@ export function InquiryEditPage() {
               </label>
               <input
                 id="email"
+            maxLength={100}
                 type="email"
                 value={form.email}
                 onChange={(e) => updateField("email", e.target.value)}
@@ -135,6 +138,7 @@ export function InquiryEditPage() {
               </label>
               <input
                 id="subject"
+            maxLength={200}
                 value={form.subject}
                 onChange={(e) => updateField("subject", e.target.value)}
                 required
@@ -148,6 +152,7 @@ export function InquiryEditPage() {
               </label>
               <textarea
                 id="message"
+            maxLength={5000}
                 value={form.message}
                 onChange={(e) => updateField("message", e.target.value)}
                 required

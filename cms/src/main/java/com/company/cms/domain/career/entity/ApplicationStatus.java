@@ -10,4 +10,9 @@ public enum ApplicationStatus {
     public boolean isTestStage() {
         return this == TEST_IN_PROGRESS || this == TEST_FAILED;
     }
+
+    // 결과가 정해진 상태 (이력서 보관 기간을 이때부터 센다)
+    public boolean isDecided() {
+        return this == ACCEPTED || this == REJECTED || this == TEST_FAILED;
+    }
 }

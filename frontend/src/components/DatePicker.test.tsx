@@ -53,13 +53,20 @@ describe("DatePicker", () => {
   });
 
   it("시작일보다 앞선 날짜는 고를 수 없다", async () => {
-    render(<DatePicker value="" min="2026-09-20" onChange={vi.fn()} ariaLabel="종료일" />);
-    await userEvent.click(screen.getByLabelText("종료일 달력"));
-    await userEvent.click(screen.getByLabelText("이전 달"));
-    await userEvent.click(screen.getByLabelText("다음 달"));
+    // 값이 비면 달력은 이번 달로 열린다. 실행하는 날에 따라 달라지지 않게 오늘을 2026년 9월로 고정한다 (타이머는 그대로)
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-09-15T10:00:00"));
+    try {
+      render(<DatePicker value="" min="2026-09-20" onChange={vi.fn()} ariaLabel="종료일" />);
+      await userEvent.click(screen.getByLabelText("종료일 달력"));
+      await userEvent.click(screen.getByLabelText("이전 달"));
+      await userEvent.click(screen.getByLabelText("다음 달"));
 
-    expect(screen.getByLabelText("2026년 9월 19일")).toBeDisabled();
-    expect(screen.getByLabelText("2026년 9월 20일")).toBeEnabled();
+      expect(screen.getByLabelText("2026년 9월 19일")).toBeDisabled();
+      expect(screen.getByLabelText("2026년 9월 20일")).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("지우기와 오늘 버튼이 있다", async () => {

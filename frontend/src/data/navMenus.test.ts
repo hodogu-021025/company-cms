@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath, isStaffWorkPath } from "./navMenus";
+import { adminMenusFor, ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPath, isStaffWorkPath } from "./navMenus";
+
+describe("관리 메뉴 항목", () => {
+  it("관리자는 전부, 직원은 문의 관리만, 회원·비로그인은 없다", () => {
+    expect(adminMenusFor(["ROLE_ADMIN"]).map((m) => m.label)).toEqual(["계정 관리", "부서 관리", "공휴일 관리", "문의 관리", "챗봇 관리"]);
+    expect(adminMenusFor(["ROLE_EMPLOYEE"]).map((m) => m.label)).toEqual(["문의 관리"]);
+    expect(adminMenusFor(["ROLE_MEMBER"])).toEqual([]);
+    expect(adminMenusFor(undefined)).toEqual([]);
+  });
+});
 
 describe("관리 메뉴 경로", () => {
   it("인트라넷 안에서는 /intranet 아래 경로로, 밖에서는 원래 경로로 간다", () => {

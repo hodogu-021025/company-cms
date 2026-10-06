@@ -43,6 +43,11 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
             + "AND NOT EXISTS (SELECT 1 FROM AptitudeAttempt t WHERE t.application = a)")
     List<CareerApplication> findUntakenPastDeadline(@Param("today") java.time.LocalDate today);
 
+    // 이력서 보관 기간이 지난 지원서 (결과가 정해진 지 오래됐고 아직 파일이 남은 것)
+    @Query("SELECT a FROM CareerApplication a WHERE a.status IN :statuses AND a.decidedAt < :before AND a.storedUrl IS NOT NULL")
+    List<CareerApplication> findResumesToPurge(@Param("statuses") java.util.Collection<com.company.cms.domain.career.entity.ApplicationStatus> statuses,
+                                               @Param("before") java.time.LocalDateTime before);
+
     // 내 지원서: 계정으로 연결된 것 + (연결이 없는 옛 지원서는) 이메일이 같은 것
     @Query("""
         SELECT a FROM CareerApplication a

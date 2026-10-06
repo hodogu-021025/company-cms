@@ -21,6 +21,11 @@ public class CareerPostingCatalog {
         public boolean closedOn(LocalDate today) {
             return deadline != null && deadline.isBefore(today);
         }
+
+        // 게시일 전 (예약해 둔 공고). 공개 목록에 보이지 않고 지원도 받지 않는다
+        public boolean notYetPostedOn(LocalDate today) {
+            return postedOn != null && postedOn.isAfter(today);
+        }
     }
 
     @Transactional(readOnly = true)

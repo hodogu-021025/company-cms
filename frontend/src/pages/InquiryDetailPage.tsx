@@ -59,13 +59,16 @@ export function InquiryDetailPage() {
     }
   }
 
+  // 돌아갈 목록: 고객은 내 문의, 직원·관리자는 문의 관리 (전체 공개 목록은 없다)
+  const backPath = inquiry?.isOwner ? "/inquiries/history" : isEmployee(user) ? "/admin/inquiries" : "/inquiries";
+
   async function handleDelete() {
     if (!id || !inquiry) return;
     if (!window.confirm("이 문의를 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.")) return;
     setDeleting(true);
     try {
       await apiJson<void>(`/inquiries/${id}`, { method: "DELETE" });
-      navigate(inquiry.isOwner ? "/inquiries/history" : "/inquiries/list");
+      navigate(backPath);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "문의를 삭제하지 못했습니다.");
       setDeleting(false);
@@ -78,7 +81,7 @@ export function InquiryDetailPage() {
       {/* 푸터와 같은 가로 폭(1080px + 좌우 24px 여백) */}
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
         <Link
-          to="/inquiries/list"
+          to={backPath}
           style={{ display: "inline-block", marginBottom: 16, fontSize: 13, color: "var(--color-text-muted)", textDecoration: "none" }}
         >
           ← 목록으로
@@ -192,6 +195,7 @@ export function InquiryDetailPage() {
                       value={answerContent}
                       onChange={(e) => setAnswerContent(e.target.value)}
                       required
+                      maxLength={5000}
                       rows={4}
                       placeholder="답변을 입력하세요."
                       style={{

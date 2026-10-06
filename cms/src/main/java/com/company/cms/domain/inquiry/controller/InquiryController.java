@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import org.springframework.security.access.AccessDeniedException;
+
 import java.util.List;
 import java.util.Map;
 
@@ -47,14 +49,17 @@ public class InquiryController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("inquiryId", inquiryId));
     }
 
-    // 문의 목록/상세는 누구나(비회원 포함) 조회할 수 있지만, 문의자의 이름/이메일/연락처는
-    // 관리자이거나 본인이 등록한 문의일 때만 보여준다(그 외에는 "비공개"로 가림).
+    // 문의 상세는 작성자 본인과 직원·관리자만 본다 (본문에 고객이 적은 내용이 공개되지 않게).
+    // 문의자의 이름/이메일/연락처는 관리자이거나 본인일 때만 보여준다(직원에게는 "비공개"로 가림).
     // 직원은 문의를 읽고 답변할 수 있지만 개인정보는 보지 못한다.
     @GetMapping("/{id}")
     public ResponseEntity<InquiryDetailResponse> get(
             @PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         var inquiry = inquiryService.getInquiry(id);
         boolean isOwner = inquiry.isSubmittedBy(currentUser == null ? null : currentUser.userId());
+        if (!isOwner && (currentUser == null || !currentUser.isEmployee())) {
+            throw new AccessDeniedException("본인이 등록한 문의만 볼 수 있습니다.");
+        }
         boolean isAdmin = currentUser != null && currentUser.isAdmin();
         // 작성자 본인은 처리 완료된 문의를 수정·삭제할 수 없다(관리자는 완료 여부와 상관없이 삭제 가능).
         boolean canDelete = isAdmin || (isOwner && inquiry.getStatus() == InquiryStatus.PENDING);
@@ -79,6 +84,7 @@ public class InquiryController {
         return ResponseEntity.noContent().build();
     }
 
+    // 전체 문의 목록은 직원·관리자만 (고객은 /mine 으로 자기 문의만 본다).
     // 문의가 쌓여도 한 번에 다 내려주지 않도록 page(0부터)/size 로 잘라 준다. 기본 10건.
     @GetMapping
     public ResponseEntity<PageResponse<InquirySummary>> list(
@@ -86,6 +92,9 @@ public class InquiryController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + InquiryService.DEFAULT_PAGE_SIZE) int size,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        if (currentUser == null || !currentUser.isEmployee()) {
+            throw new AccessDeniedException("문의 목록은 직원만 볼 수 있습니다.");
+        }
         Long currentUserId = currentUser == null ? null : currentUser.userId();
         PageResponse<InquirySummary> response = PageResponse.from(
                 inquiryService.listInquiries(status, page, size),

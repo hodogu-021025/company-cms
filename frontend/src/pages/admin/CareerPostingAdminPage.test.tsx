@@ -51,6 +51,18 @@ describe("CareerPostingAdminPage", () => {
     api.deletePosting.mockResolvedValue(undefined);
   });
 
+  it("문항이 없는 공고에는 지원을 받을 수 없다는 경고, 게시일 전 공고에는 게시 예정이 붙는다", async () => {
+    const [first, second] = develop;
+    api.fetchAdminPostings.mockResolvedValue(page([
+      { ...first, questionCount: 0 },
+      { ...second, postedOn: "2999-01-01", deadline: null, questionCount: 3 },
+    ]));
+    renderPage();
+    const table = await screen.findByRole("table");
+    expect(within(table).getAllByText("적성검사 문항이 없어 지원을 받을 수 없습니다")).toHaveLength(1);
+    expect(within(table).getByText("게시 예정")).toBeInTheDocument();
+  });
+
   it("팀장은 자기 직군 공고를 표로 보고, 공고는 채용 페이지로 이어진다", async () => {
     renderPage();
     const table = await screen.findByRole("table");

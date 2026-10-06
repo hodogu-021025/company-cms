@@ -51,7 +51,8 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void 경로변수_타입이_틀리면_400이다() throws Exception {
-        mockMvc.perform(get("/api/inquiries/not-a-number"))
+        // 로그인 없이 부를 수 있는 경로로 확인한다 (문의 상세는 로그인이 필요해졌다)
+        mockMvc.perform(get("/api/posts/not-a-number"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").isNotEmpty())
                 .andExpect(content().string(not(containsString("Exception"))));

@@ -22,9 +22,12 @@ import java.util.List;
 public class AptitudeQuestionService {
 
     public static final String OUT_OF_SCOPE_MESSAGE = "우리 팀 직군의 문항만 다룰 수 있습니다.";
+    public static final String SERVED_EDIT_MESSAGE = "이미 출제된 문항은 문항·보기·정답·필수 여부·가산점을 고칠 수 없습니다. 비활성으로 돌리고 새 문항을 만들어 주세요.";
+    public static final String SERVED_DELETE_MESSAGE = "이미 출제된 문항은 지울 수 없습니다. 비활성으로 돌려 주세요.";
 
     private final AptitudeQuestionRepository repository;
     private final CareerPostingCatalog catalog;
+    private final com.company.cms.domain.career.repository.CareerPostingRepository postingRepository;
 
     // group 이 null 이면 범위 안의 전부 (관리자는 공통 문항까지). "common" 은 모든 직군 공통 문항만.
     // posting 은 직군을 골랐을 때의 세부: null 이면 그 직군 전부, "common" 은 직군 공통만, 아니면 그 공고 것만.
@@ -48,7 +51,15 @@ public class AptitudeQuestionService {
         } else {
             rows = repository.findAllByPostingGroupIn(scope.groups(), pageable);
         }
-        return PageResponse.from(rows, this::toResponse);
+        // 공고 제목은 이 페이지에 나온 직군의 공고를 한 번에 읽어 붙인다 (문항마다 따로 읽지 않는다)
+        java.util.Set<String> groups = rows.getContent().stream()
+                .filter(q -> q.getPostingId() != null).map(AptitudeQuestion::getPostingGroup).collect(java.util.stream.Collectors.toSet());
+        java.util.Map<String, String> titles = groups.isEmpty() ? java.util.Map.of()
+                : postingRepository.findAllByPostingGroupIn(groups).stream()
+                        .collect(java.util.stream.Collectors.toMap(p -> p.getPostingGroup() + "/" + p.getSlug(),
+                                com.company.cms.domain.career.entity.CareerPosting::getTitle, (a, b) -> a));
+        return PageResponse.from(rows, q -> AptitudeQuestionResponse.from(q,
+                q.getPostingId() == null ? null : titles.getOrDefault(q.getPostingGroup() + "/" + q.getPostingId(), q.getPostingId())));
     }
 
     private AptitudeQuestionResponse toResponse(AptitudeQuestion q) {
@@ -71,6 +82,15 @@ public class AptitudeQuestionService {
     public AptitudeQuestionResponse update(CareerScope scope, Long id, AptitudeQuestionRequest request) {
         AptitudeQuestion question = find(scope, id);
         validate(scope, request);
+        // 출제된 문항은 채점에 쓰이는 내용을 바꾸지 않는다 (진행 중인 응시의 채점과 지난 답안 보기가 달라지지 않게).
+        // 직군·공고·활성·순서는 앞으로의 출제에만 쓰이므로 바꿀 수 있다
+        if (question.isServed() && (!question.getQuestion().equals(request.question().strip())
+                || !question.getChoices().equals(joinChoices(request.choices()))
+                || question.getAnswerIndex() != request.answerIndex()
+                || question.isRequired() != request.required()
+                || question.getPoints() != pointsOf(request))) {
+            throw new IllegalArgumentException(SERVED_EDIT_MESSAGE);
+        }
         question.update(request.postingGroup(), request.postingId(), request.required(), request.question().strip(), joinChoices(request.choices()),
                 request.answerIndex(), pointsOf(request), request.active() == null || request.active(),
                 request.sortOrder() == null ? question.getSortOrder() : request.sortOrder());
@@ -80,7 +100,9 @@ public class AptitudeQuestionService {
     // 지난 응시 기록은 문항 id 만 갖고 있어, 지운 문항은 답안 보기에서 빠진다 (채점 결과는 이미 저장돼 있어 그대로)
     @Transactional
     public void delete(CareerScope scope, Long id) {
-        repository.delete(find(scope, id));
+        AptitudeQuestion question = find(scope, id);
+        if (question.isServed()) throw new IllegalArgumentException(SERVED_DELETE_MESSAGE);
+        repository.delete(question);
     }
 
     private AptitudeQuestion find(CareerScope scope, Long id) {

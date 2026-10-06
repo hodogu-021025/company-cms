@@ -11,7 +11,7 @@ import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
 import { SelectMenu } from "../../components/SelectMenu";
 import { careerGroupBySlug } from "../../data/careerGroups";
-import { formatPeriod, isPostingClosed, type CareerPosting } from "../../data/careerPostings";
+import { formatPeriod, isPostingClosed, isPostingScheduled, type CareerPosting } from "../../data/careerPostings";
 import { slugify } from "../../lib/slugify";
 import { inputStyle, labelStyle, panelCardStyle } from "../../styles/shared";
 
@@ -209,6 +209,18 @@ export function CareerPostingAdminPage() {
                           {closed && (
                             <span style={{ display: "block", marginTop: 4 }}>
                               <CareerBadge tone="muted">마감</CareerBadge>
+                            </span>
+                          )}
+                          {/* 게시일 전 공고는 공개 화면에 아직 나오지 않는다 */}
+                          {!closed && isPostingScheduled(p) && (
+                            <span style={{ display: "block", marginTop: 4 }}>
+                              <CareerBadge tone="muted">게시 예정</CareerBadge>
+                            </span>
+                          )}
+                          {/* 낼 문항이 없으면 지원을 받을 수 없다 (서버가 이력서를 받기 전에 거절한다) */}
+                          {p.questionCount === 0 && !closed && (
+                            <span role="note" style={{ display: "block", marginTop: 4, fontSize: 12, fontWeight: 600, color: "var(--color-warning)", whiteSpace: "normal" }}>
+                              적성검사 문항이 없어 지원을 받을 수 없습니다
                             </span>
                           )}
                         </td>

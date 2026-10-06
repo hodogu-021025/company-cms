@@ -30,19 +30,24 @@ public class CareerPostingService {
 
     private final CareerPostingRepository repository;
     private final AptitudeQuestionRepository questionRepository;
+    private final java.time.Clock clock;
 
     // ── 공개 조회 ─────────────────────────────────────────────
 
-    // group 이 null 이면 전 직군. 순서대로
+    // group 이 null 이면 전 직군. 순서대로. 게시일 전(예약해 둔) 공고는 빼고 보여준다
     @Transactional(readOnly = true)
     public List<CareerPostingResponse> publicList(String group) {
         List<CareerPosting> rows = group == null ? repository.findAllByOrderBySortOrderAscPkAsc() : repository.findAllByPostingGroupOrderBySortOrderAscPkAsc(group);
-        return rows.stream().map(CareerPostingResponse::from).toList();
+        java.time.LocalDate today = java.time.LocalDate.now(clock);
+        return rows.stream().filter(p -> !p.getPostedOn().isAfter(today)).map(CareerPostingResponse::from).toList();
     }
 
+    // 게시일 전 공고는 공개 화면에 없는 공고다
     @Transactional(readOnly = true)
     public CareerPostingResponse publicGet(String group, String id) {
-        return CareerPostingResponse.from(find(group, id));
+        CareerPosting posting = find(group, id);
+        if (posting.getPostedOn().isAfter(java.time.LocalDate.now(clock))) throw new EntityNotFoundException("없는 공고입니다.");
+        return CareerPostingResponse.from(posting);
     }
 
     // ── 공고 관리 ─────────────────────────────────────────────
@@ -62,7 +67,25 @@ public class CareerPostingService {
         } else {
             rows = repository.findAllByPostingGroupIn(scope.groups(), pageable);
         }
-        return PageResponse.from(rows, CareerPostingResponse::from);
+        java.util.Map<String, Long> counts = questionCounts(rows.getContent());
+        return PageResponse.from(rows, p -> CareerPostingResponse.from(p, counts.getOrDefault(p.getPostingGroup() + "/" + p.getSlug(), 0L).intValue()));
+    }
+
+    // 공고마다 지원자가 받을 활성 문항 수 (모든 직군 공통 + 직군 공통 + 공고 전용). 쿼리 세 번으로 한 페이지 전부
+    private java.util.Map<String, Long> questionCounts(List<CareerPosting> postings) {
+        if (postings.isEmpty()) return java.util.Map.of();
+        java.util.Set<String> groups = postings.stream().map(CareerPosting::getPostingGroup).collect(java.util.stream.Collectors.toSet());
+        long common = questionRepository.countByPostingGroupIsNullAndActiveTrue();
+        java.util.Map<String, Long> groupCommon = new java.util.HashMap<>();
+        for (Object[] row : questionRepository.countGroupCommon(groups)) groupCommon.put((String) row[0], ((Number) row[1]).longValue());
+        java.util.Map<String, Long> perPosting = new java.util.HashMap<>();
+        for (Object[] row : questionRepository.countPerPosting(groups)) perPosting.put(row[0] + "/" + row[1], ((Number) row[2]).longValue());
+        java.util.Map<String, Long> counts = new java.util.HashMap<>();
+        for (CareerPosting p : postings) {
+            String key = p.getPostingGroup() + "/" + p.getSlug();
+            counts.put(key, common + groupCommon.getOrDefault(p.getPostingGroup(), 0L) + perPosting.getOrDefault(key, 0L));
+        }
+        return counts;
     }
 
     @Transactional

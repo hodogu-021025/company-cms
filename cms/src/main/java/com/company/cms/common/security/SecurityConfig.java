@@ -45,10 +45,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/posts", "/api/posts/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/attachments/*/download").permitAll()
-                        // "/api/inquiries/*" permitAll보다 먼저 와야 함: /my, /mine처럼 로그인이 필요한
-                        // 구체적인 경로가 더 일반적인 permitAll 규칙에 먼저 걸려버리지 않도록 순서가 중요하다.
-                        .requestMatchers(HttpMethod.GET, "/api/inquiries/my", "/api/inquiries/mine").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/inquiries", "/api/inquiries/*").permitAll()
+                        // 문의는 공개하지 않는다: 목록은 직원, 상세는 작성자 본인과 직원만 (InquiryController). 로그인이 필요하다
                         // 챗봇 미응답 질문 보고: 비회원도 챗봇을 쓰므로 로그인 없이 허용
                         .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/chat/rules").permitAll()

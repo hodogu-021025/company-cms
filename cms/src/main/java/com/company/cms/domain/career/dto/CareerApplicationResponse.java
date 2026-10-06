@@ -23,7 +23,9 @@ public record CareerApplicationResponse(
         String originalFilename,
         long fileSize,
         String contentType,
+        // 보관 기간이 지나 이력서를 지웠으면 null (resumePurgedAt 에 지운 시각)
         String downloadUrl,
+        LocalDateTime resumePurgedAt,
         ApplicationStatus status,
         // 결과 안내 메일을 보낸 시각 (없으면 null)
         LocalDateTime notifiedAt,
@@ -44,7 +46,8 @@ public record CareerApplicationResponse(
                 a.getId(), a.getPostingGroup(), a.getPostingId(), a.getPostingTitle(), a.getPostingDeadline(),
                 a.getApplicantName(), a.getApplicantEmail(), a.getApplicantPhone(), a.getMessage(),
                 a.getOriginalFilename(), a.getFileSize(), com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(a.getOriginalFilename()),
-                "/api/intranet/careers/applications/" + a.getId() + "/download",
+                a.hasResume() ? "/api/intranet/careers/applications/" + a.getId() + "/download" : null,
+                a.getResumePurgedAt(),
                 a.getStatus(), a.getNotifiedAt(), a.getCreatedAt(),
                 attempt == null || !attempt.isFinished() ? null : TestResult.from(attempt));
     }
