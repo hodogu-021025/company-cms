@@ -48,6 +48,11 @@ public class RefreshToken {
     @Column(name = "revoked_at")
     private LocalDateTime revokedAt;
 
+    // 갱신에 쓴 것으로 표시한다 (잠근 행에서 부른다: RefreshTokenService.rotate)
+    public void markUsed(LocalDateTime at) {
+        this.usedAt = at;
+    }
+
     public RefreshToken(Long userId, String familyId, String tokenHash, boolean persistent, LocalDateTime issuedAt, LocalDateTime expiresAt) {
         this.userId = userId;
         this.familyId = familyId;

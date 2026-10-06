@@ -29,6 +29,18 @@ async function fetchCurrentUser(): Promise<CurrentUser> {
   return apiJson<CurrentUser>("/users/me");
 }
 
+// 진행 중인 세션 복원 요청. 같은 때 또 부르면 새로 보내지 않고 이 응답을 같이 쓴다
+let inFlightRestore: Promise<SessionResponse> | null = null;
+
+function restoreSession(): Promise<SessionResponse> {
+  if (!inFlightRestore) {
+    inFlightRestore = apiJson<SessionResponse>("/auth/refresh", { method: "POST" }).finally(() => {
+      inFlightRestore = null;
+    });
+  }
+  return inFlightRestore;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   // 복원을 시도하지 않을 거면 처음부터 loading=false로 시작해, effect 안에서 동기적으로
@@ -43,8 +55,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       try {
-        // 응답에 프로필(/users/me 와 같은 모양)이 함께 오므로 한 번 더 묻지 않는다
-        const { accessToken, user: me } = await apiJson<SessionResponse>("/auth/refresh", { method: "POST" });
+        // 응답에 프로필(/users/me 와 같은 모양)이 함께 오므로 한 번 더 묻지 않는다.
+        // 복원 요청은 한 번만 나간다: 개발 모드(StrictMode)는 이 effect 를 두 번 돌리는데, 두 번 나가면 서버가 두 번째를
+        // 같은 리프레시 토큰의 재사용으로 볼 수 있다 (진행 중인 요청을 공유한다)
+        const { accessToken, user: me } = await restoreSession();
         setAccessToken(accessToken);
         if (!cancelled) setUser(me);
       } catch {

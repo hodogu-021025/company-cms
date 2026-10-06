@@ -52,7 +52,8 @@ public class RefreshTokenService {
             return issueNew(userId, persistent);
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        RefreshToken token = repository.findByTokenHash(hash(tokenId))
+        // 행을 잠그고 읽는다: 같은 토큰으로 동시에 온 요청은 여기서 줄을 서고, 뒤의 요청은 앞의 요청이 남긴 usedAt 을 그대로 본다
+        RefreshToken token = repository.findByTokenHashForUpdate(hash(tokenId))
                 .orElseThrow(() -> new BadCredentialsException(INVALID_MESSAGE));
         if (!token.getUserId().equals(userId) || !token.getFamilyId().equals(familyId)) {
             throw new BadCredentialsException(INVALID_MESSAGE);
@@ -60,15 +61,12 @@ public class RefreshTokenService {
         if (token.getRevokedAt() != null || !now.isBefore(token.getExpiresAt())) {
             throw new BadCredentialsException(INVALID_MESSAGE);
         }
-        if (repository.markUsed(token.getId(), now) == 0) {
-            // 이미 쓴 토큰: 방금(여러 탭의 동시 갱신)이면 봐주고, 아니면 재사용이라 계열 전체를 폐기한다
-            RefreshToken current = repository.findById(token.getId()).orElseThrow(() -> new BadCredentialsException(INVALID_MESSAGE));
-            boolean justUsed = current.getRevokedAt() == null && current.getUsedAt() != null
-                    && !now.isAfter(current.getUsedAt().plus(REUSE_GRACE));
-            if (!justUsed) {
-                repository.revokeFamily(familyId, now);
-                throw new BadCredentialsException(REUSED_MESSAGE);
-            }
+        if (token.getUsedAt() == null) {
+            token.markUsed(now);
+        } else if (now.isAfter(token.getUsedAt().plus(REUSE_GRACE))) {
+            // 한참 전에 쓴 토큰이 다시 왔다: 재사용(탈취)이라 계열 전체를 폐기한다. 방금(여러 탭의 동시 갱신) 쓴 것이면 봐준다
+            repository.revokeFamily(familyId, now);
+            throw new BadCredentialsException(REUSED_MESSAGE);
         }
         return issue(userId, persistent, familyId);
     }
