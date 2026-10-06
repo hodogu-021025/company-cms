@@ -69,6 +69,11 @@ public interface ApprovalDocumentRepository extends JpaRepository<ApprovalDocume
 
     boolean existsByDrafterId(Long drafterId);
 
+    // 부서 이름이 바뀌면 아직 결재하지 않은 팀장 단계의 부서도 따라간다 (DepartmentService.rename). 결재가 끝난 단계는 그때 이름을 남긴다
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE ApprovalStep s SET s.department = :to WHERE s.department = :from AND s.decision IS NULL")
+    int renameStepDepartment(@Param("from") String from, @Param("to") String to);
+
     // 해마다 1번부터 매기는 문서번호. 한 문장으로 올리고 LAST_INSERT_ID 로 받아 동시에 상신해도 겹치지 않는다
     @Modifying
     @Query(value = """

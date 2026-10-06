@@ -56,6 +56,8 @@ public class ApprovalService {
 
     public static final int PAGE_SIZE = 10;
     public static final long MAX_AMOUNT = 100_000_000_000L;
+    // 알림 본문(500자)에 넣는 제목·사유는 이 길이에서 자른다
+    private static final int NOTIFICATION_EXCERPT = 120;
 
     public enum Box { PENDING, DRAFTED, CC, DONE }
 
@@ -146,7 +148,7 @@ public class ApprovalService {
         notifyApprovers(doc, notified);
         String title = "참조 문서 · " + doc.getForm().label();
         for (ApprovalCc cc : doc.getCcs()) {
-            notificationService.notify(cc.getUserId(), NotificationType.APPROVAL_CC, title, doc.getDrafterName() + ": " + doc.getTitle(), link(doc));
+            notificationService.notify(cc.getUserId(), NotificationType.APPROVAL_CC, title, doc.getDrafterName() + ": " + excerpt(doc.getTitle()), link(doc));
             notified.add(cc.getUserId());
         }
         refreshCards(notified);
@@ -172,7 +174,7 @@ public class ApprovalService {
         Set<Long> notified = new LinkedHashSet<>();
         if (finished) {
             notificationService.notify(doc.getDrafterId(), NotificationType.APPROVAL_APPROVED, "결재 완료 · " + doc.getForm().label(),
-                    doc.getTitle() + " 문서가 최종 승인됐습니다.", link(doc));
+                    excerpt(doc.getTitle()) + " 문서가 최종 승인됐습니다.", link(doc));
             notified.add(doc.getDrafterId());
         } else {
             notifyApprovers(doc, notified);
@@ -193,17 +195,21 @@ public class ApprovalService {
         doc.rejectCurrent(decider.getId(), decider.getFullName(), note, now);
         record(doc, ApprovalAction.REJECT, decider, note, now);
         notificationService.notify(doc.getDrafterId(), NotificationType.APPROVAL_REJECTED, "결재 반려 · " + doc.getForm().label(),
-                decider.getFullName() + ": " + note, link(doc));
+                decider.getFullName() + ": " + excerpt(note), link(doc));
         refreshCards(Set.of(doc.getDrafterId()));
         return toDetail(doc, me);
     }
 
-    // 이 문서 내용으로 새 임시저장 문서를 만든다 (반려된 문서를 고쳐 다시 올릴 때). 첨부는 옮기지 않는다
+    // 결재가 끝난(승인·반려) 내 문서의 내용으로 새 임시저장 문서를 만든다 (반려된 문서를 고쳐 다시 올릴 때). 첨부는 옮기지 않는다.
+    // 진행 중인 문서는 회수해서 고치면 되므로 복사하지 않는다 (같은 내용이 두 번 올라가지 않게)
     @Transactional
     public ApprovalDetail copy(Long id, AuthenticatedUser me) {
         ApprovalDocument source = find(id);
         if (!source.getDrafterId().equals(me.userId())) {
             throw new AccessDeniedException("내가 기안한 문서만 다시 기안할 수 있습니다.");
+        }
+        if (!canCopy(source)) {
+            throw new IllegalArgumentException("결재가 끝난 문서만 다시 기안할 수 있습니다.");
         }
         User drafter = findUser(me.userId());
         ApprovalDocument doc = new ApprovalDocument(source.getForm(), source.getTitle(), source.getContent(), source.getAmount(),
@@ -288,7 +294,7 @@ public class ApprovalService {
                 ? documentRepository.findActiveManagerIds(step.getDepartment(), doc.getDrafterId())
                 : documentRepository.findActiveAdminIds();
         String title = "결재 요청 · " + doc.getForm().label();
-        String body = doc.getDrafterName() + ": " + doc.getTitle();
+        String body = doc.getDrafterName() + ": " + excerpt(doc.getTitle());
         for (Long approverId : approvers) {
             if (approverId.equals(doc.getDrafterId()) || doc.decidedBy(approverId)) continue;
             notificationService.notify(approverId, NotificationType.APPROVAL_REQUESTED, title, body, link(doc));
@@ -364,7 +370,7 @@ public class ApprovalService {
                 editable,
                 mine && doc.canWithdraw(),
                 doc.getStatus() == ApprovalStatus.IN_PROGRESS && canDecide(doc, me),
-                mine && !doc.getStatus().editable());
+                mine && canCopy(doc));
         return new ApprovalDetail(doc.getId(), doc.getDocNo(), doc.getForm(), doc.getTitle(), doc.getContent(), doc.getAmount(),
                 doc.getExpenseDate(), doc.getPayee(), doc.getDrafterId(), doc.getDrafterName(), doc.getDrafterDepartment(), doc.getStatus(),
                 doc.getCurrentStep(), doc.getSubmittedAt(), doc.getCompletedAt(), doc.getCreatedAt(), steps, ccs, history, attachments, permissions);
@@ -383,6 +389,16 @@ public class ApprovalService {
 
     private User findUser(Long id) {
         return userRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("사용자를 찾을 수 없습니다."));
+    }
+
+    private static boolean canCopy(ApprovalDocument doc) {
+        return doc.getStatus() == ApprovalStatus.APPROVED || doc.getStatus() == ApprovalStatus.REJECTED;
+    }
+
+    // 알림 본문에 넣을 제목·사유 (길면 자른다)
+    private static String excerpt(String text) {
+        String oneLine = text.replaceAll("\\s+", " ").strip();
+        return oneLine.length() <= NOTIFICATION_EXCERPT ? oneLine : oneLine.substring(0, NOTIFICATION_EXCERPT - 1) + "…";
     }
 
     private static String link(ApprovalDocument doc) {

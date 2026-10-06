@@ -48,6 +48,7 @@ public class DepartmentService {
     private final UserRoleRepository userRoleRepository;
     private final PostRepository postRepository;
     private final UserDepartmentLookup departmentLookup;
+    private final com.company.cms.domain.approval.repository.ApprovalDocumentRepository approvalDocumentRepository;
 
     public List<DepartmentResponse> list() {
         return departmentRepository.findAllByOrderByNameAsc().stream().map(DepartmentResponse::from).toList();
@@ -138,6 +139,7 @@ public class DepartmentService {
         departmentRepository.flush();
         userRepository.renameDepartment(old, cleaned);
         postRepository.renameTeam(old, cleaned);
+        approvalDocumentRepository.renameStepDepartment(old, cleaned);
         departmentLookup.evictAllAfterCommit();
         return DepartmentResponse.from(department);
     }

@@ -66,6 +66,10 @@ class ApprovalTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private TransactionTemplate transactionTemplate;
+    @Autowired
+    private com.company.cms.domain.department.repository.DepartmentRepository departmentRepository;
+    @Autowired
+    private com.company.cms.domain.department.service.DepartmentService departmentService;
 
     private final List<User> users = new ArrayList<>();
     private User drafter;
@@ -272,6 +276,27 @@ class ApprovalTest {
         mockMvc.perform(delete(API + "/attachments/" + attachmentId).header("Authorization", bearer(drafterToken))).andExpect(status().isBadRequest());
         mockMvc.perform(get(API + "/attachments/" + attachmentId + "/download").header("Authorization", bearer(leadToken))).andExpect(status().isOk());
         mockMvc.perform(get(API + "/attachments/" + attachmentId + "/download").header("Authorization", bearer(otherToken))).andExpect(status().isForbidden());
+    }
+
+    // 상신 뒤 부서 이름이 바뀌어도 그 부서 팀장의 결재 차례가 유지된다 (아직 결재하지 않은 팀장 단계의 부서가 따라간다)
+    @Test
+    void 부서_이름이_바뀌어도_팀장_결재_차례가_유지된다() throws Exception {
+        com.company.cms.domain.department.entity.Department department = departmentRepository.findByName(DEPARTMENT)
+                .orElseGet(() -> departmentRepository.save(new com.company.cms.domain.department.entity.Department(DEPARTMENT)));
+        long id = submitNew(general("부서 변경 전 기안", List.of()));
+        String renamed = DEPARTMENT + "2";
+        try {
+            departmentService.rename(department.getId(), renamed, true);
+            assertTrue(boxIds(leadToken, "PENDING").contains(id));
+            mockMvc.perform(get(API + "/" + id).header("Authorization", bearer(leadToken)))
+                    .andExpect(jsonPath("$.steps[0].department").value(renamed))
+                    .andExpect(jsonPath("$.permissions.decide").value(true));
+            // 진행 중인 문서는 다시 기안(복사)하지 않는다 (회수해서 고친다)
+            mockMvc.perform(post(API + "/" + id + "/copy").header("Authorization", bearer(drafterToken))).andExpect(status().isBadRequest());
+        } finally {
+            departmentService.rename(department.getId(), DEPARTMENT, true);
+            departmentRepository.delete(departmentRepository.findByName(DEPARTMENT).orElseThrow());
+        }
     }
 
     // ── 도우미 ──

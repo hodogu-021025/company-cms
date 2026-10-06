@@ -116,7 +116,7 @@ export function ApprovalDetailPage() {
               <dt style={termStyle}>지출 금액</dt>
               <dd style={{ margin: 0, fontWeight: 700 }}>{formatAmount(doc.amount)}</dd>
               <dt style={termStyle}>지출일</dt>
-              <dd style={{ margin: 0 }}>{doc.expenseDate ? formatDate(doc.expenseDate) : "-"}</dd>
+              <dd style={{ margin: 0 }}>{doc.expenseDate ?? "-"}</dd>
               <dt style={termStyle}>거래처·사용처</dt>
               <dd style={{ margin: 0 }}>{doc.payee}</dd>
             </dl>
