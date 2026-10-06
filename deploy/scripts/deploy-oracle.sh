@@ -245,7 +245,9 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   _scp "$DEPLOY_DIR/docker-compose.prod.yml" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/docker-compose.yml"
   _scp "$DEPLOY_DIR/Caddyfile" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/Caddyfile"
   # up -d 는 이미지/compose 변경만 반영하므로, Caddyfile(볼륨 마운트) 변경은 reload 로 따로 적용한다.
-  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker compose ps"
+  # 새 이미지를 받으면 이전 버전은 이름 없는 이미지로 남아 배포마다 디스크가 는다. 컨테이너가 안 쓰는 그런 이미지만 지운다
+  # (되돌리기 --redeploy sha-xxxxxxx 는 GHCR 에서 다시 받으므로 지워도 된다)
+  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps"
   echo "✓ https://$DOMAIN"
   exit 0
 fi
@@ -486,7 +488,7 @@ if [[ -n "$GHCR_TOKEN" ]]; then
   fi
 fi
 say "이미지를 받고 컨테이너를 띄웁니다 (첫 pull 은 1~2분)..."
-_ssh "cd $REMOTE_DIR && docker compose pull -q && docker compose up -d"
+_ssh "cd $REMOTE_DIR && docker compose pull -q && docker compose up -d && docker image prune -f >/dev/null"
 say "백엔드가 DB 에 붙어 뜨기를 기다리는 중 (최대 2분)..."
 health=""
 for _ in $(seq 1 30); do
