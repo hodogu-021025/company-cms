@@ -22,9 +22,21 @@ import java.util.Map;
 public class HolidayAdminController {
 
     private final HolidayService service;
+    private final com.company.cms.domain.audit.AdminAuditService audit;
 
-    public HolidayAdminController(HolidayService service) {
+    public HolidayAdminController(HolidayService service, com.company.cms.domain.audit.AdminAuditService audit) {
         this.service = service;
+        this.audit = audit;
+    }
+
+    // 다룰 수 있는 연도 (이상한 연도로 날짜를 만들다 500 이 나지 않게)
+    static final int MIN_YEAR = 2000;
+    static final int MAX_YEAR = 2100;
+
+    private static void checkYear(int year) {
+        if (year < MIN_YEAR || year > MAX_YEAR) {
+            throw new IllegalArgumentException("연도는 " + MIN_YEAR + "년부터 " + MAX_YEAR + "년까지입니다.");
+        }
     }
 
     public record HolidayRow(LocalDate date, String name, String source) {
@@ -42,29 +54,40 @@ public class HolidayAdminController {
 
     @GetMapping
     public ResponseEntity<YearResponse> list(@RequestParam int year) {
+        checkYear(year);
         return ResponseEntity.ok(new YearResponse(year, service.apiConfigured(), service.list(year).stream().map(HolidayRow::from).toList()));
     }
 
     // 한 날을 넣거나 이름을 바꾼다
     @PutMapping("/{date}")
-    public ResponseEntity<HolidayRow> save(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, @RequestBody SaveRequest request) {
-        return ResponseEntity.ok(HolidayRow.from(service.save(date, request.name())));
+    public ResponseEntity<HolidayRow> save(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date, @RequestBody SaveRequest request,
+                                           @org.springframework.security.core.annotation.AuthenticationPrincipal com.company.cms.common.security.AuthenticatedUser me) {
+        checkYear(date.getYear());
+        HolidayRow saved = HolidayRow.from(service.save(date, request.name()));
+        audit.record(me, "공휴일 저장", date.toString(), saved.name());
+        return ResponseEntity.ok(saved);
     }
 
     @DeleteMapping("/{date}")
-    public ResponseEntity<Void> delete(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+    public ResponseEntity<Void> delete(@PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                       @org.springframework.security.core.annotation.AuthenticationPrincipal com.company.cms.common.security.AuthenticatedUser me) {
         service.delete(date);
+        audit.record(me, "공휴일 삭제", date.toString(), null);
         return ResponseEntity.noContent().build();
     }
 
     // 공공데이터포털에서 그 해를 가져온다. 인증키가 없으면 400
     @PostMapping("/import")
-    public ResponseEntity<Map<String, Integer>> importYear(@RequestParam int year) {
+    public ResponseEntity<Map<String, Integer>> importYear(@RequestParam int year,
+                                                           @org.springframework.security.core.annotation.AuthenticationPrincipal com.company.cms.common.security.AuthenticatedUser me) {
+        checkYear(year);
         if (!service.apiConfigured()) {
             throw new IllegalArgumentException("공휴일 API 인증키가 설정되지 않아 가져올 수 없습니다. 직접 추가해주세요.");
         }
         try {
-            return ResponseEntity.ok(Map.of("changed", service.importYear(year)));
+            int changed = service.importYear(year);
+            audit.record(me, "공휴일 가져오기", year + "년", "바뀐 날 " + changed + "개");
+            return ResponseEntity.ok(Map.of("changed", changed));
         } catch (IllegalStateException e) {
             throw new IllegalArgumentException(e.getMessage());
         }

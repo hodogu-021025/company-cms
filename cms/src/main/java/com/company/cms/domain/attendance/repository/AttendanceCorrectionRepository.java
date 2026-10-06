@@ -12,6 +12,9 @@ import java.util.List;
 
 public interface AttendanceCorrectionRepository extends JpaRepository<AttendanceCorrection, Long> {
 
+    // 계정을 지울 수 있는지: 근태 정정 기록이 있으면 지우지 않고 잠근다
+    boolean existsByUserId(Long userId);
+
     // 내 요청 (최근 순). 결정한 사람 이름을 보여 주므로 함께 읽는다
     @Query(value = "SELECT c FROM AttendanceCorrection c LEFT JOIN FETCH c.decider WHERE c.user.id = :userId ORDER BY c.id DESC",
             countQuery = "SELECT COUNT(c) FROM AttendanceCorrection c WHERE c.user.id = :userId")

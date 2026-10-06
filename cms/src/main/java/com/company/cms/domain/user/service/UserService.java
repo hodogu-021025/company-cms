@@ -48,6 +48,16 @@ public class UserService {
     private final UserDepartmentLookup departmentLookup;
     private final RefreshTokenService refreshTokenService;
     private final com.company.cms.domain.user.mail.VerificationMailer verificationMailer;
+    // 계정을 지우면 DB 가 함께 지우는 기록들 (있으면 지우지 않고 잠근다)
+    private final com.company.cms.domain.attendance.repository.AttendanceRecordRepository attendanceRecordRepository;
+    private final com.company.cms.domain.attendance.repository.AttendanceCorrectionRepository attendanceCorrectionRepository;
+    private final com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRequestRepository;
+    private final com.company.cms.domain.post.repository.PostCommentRepository postCommentRepository;
+
+    public static final String BOT_MANAGED_MESSAGE = "알림 봇 계정은 관리할 수 없습니다.";
+    public static final String SELF_ADMIN_REVOKE_MESSAGE = "자신의 관리자 권한은 회수할 수 없습니다. 다른 관리자에게 요청해주세요.";
+    public static final String MANAGER_NEEDS_EMPLOYEE_MESSAGE = "팀장 권한은 직원 권한이 있는 계정에만 줄 수 있습니다.";
+    public static final String HAS_RECORDS_MESSAGE = "작성한 글·답변·댓글이나 근태·휴가 기록이 있는 계정은 삭제할 수 없습니다. 퇴사 처리는 잠금을 사용하세요.";
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 직원·팀장·관리자도 먼저 이렇게 가입하고, 관리자가 계정 관리에서 권한을 부여한다.
@@ -159,11 +169,15 @@ public class UserService {
     public void assignRole(Long userId, String roleName, boolean isAdmin) {
         assertAdmin(isAdmin);
 
-        User user = findUser(userId);
+        User user = findManagedUser(userId);
         Role role = findRole(roleName);
 
         if (userRoleRepository.existsById(new UserRoleId(userId, role.getId()))) {
             throw new IllegalArgumentException("이미 부여된 권한입니다: " + roleName);
+        }
+        // 팀장은 직원 중에서만 (직원 권한이 없으면 화면이 인트라넷을 막아 팀장 일을 할 수 없다)
+        if ("ROLE_MANAGER".equals(roleName) && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, List.of("ROLE_EMPLOYEE"))) {
+            throw new IllegalArgumentException(MANAGER_NEEDS_EMPLOYEE_MESSAGE);
         }
 
         userRoleRepository.save(new UserRole(user, role));
@@ -173,7 +187,19 @@ public class UserService {
 
     @Transactional
     public void revokeRole(Long userId, String roleName, boolean isAdmin) {
+        revokeRole(userId, roleName, isAdmin, null);
+    }
+
+    // requesterId: 요청한 관리자. 자기 관리자 권한은 뺄 수 없다 (관리자가 아무도 남지 않는 일을 막는다.
+    // 다른 관리자의 권한을 빼거나 잠그는 것은 요청한 관리자가 남으므로 괜찮다).
+    // 직원 권한을 빼면 팀장 권한도 함께 뺀다 (팀장만 남은 계정은 인트라넷 화면에 들어올 수 없다)
+    @Transactional
+    public void revokeRole(Long userId, String roleName, boolean isAdmin, Long requesterId) {
         assertAdmin(isAdmin);
+        findManagedUser(userId);
+        if ("ROLE_ADMIN".equals(roleName) && userId.equals(requesterId)) {
+            throw new IllegalArgumentException(SELF_ADMIN_REVOKE_MESSAGE);
+        }
 
         Role role = findRole(roleName);
         UserRoleId userRoleId = new UserRoleId(userId, role.getId());
@@ -183,6 +209,12 @@ public class UserService {
         }
 
         userRoleRepository.deleteById(userRoleId);
+        if ("ROLE_EMPLOYEE".equals(roleName)) {
+            roleRepository.findByRoleName("ROLE_MANAGER")
+                    .map(manager -> new UserRoleId(userId, manager.getId()))
+                    .filter(userRoleRepository::existsById)
+                    .ifPresent(userRoleRepository::deleteById);
+        }
         // 뺀 권한이 토큰 만료(30분)를 기다리지 않고 다음 요청부터 바로 막히게
         userSecurityStateService.evict(userId);
 
@@ -209,7 +241,7 @@ public class UserService {
         if (userId.equals(requesterId)) {
             throw new IllegalArgumentException("자신의 계정은 잠글 수 없습니다.");
         }
-        findUser(userId).lock();
+        findManagedUser(userId).lock();
         userSecurityStateService.evict(userId);
         refreshTokenService.revokeAllForUser(userId);
         closeStreamsAfterCommit(userId);
@@ -223,11 +255,27 @@ public class UserService {
         if (userId.equals(requesterId)) {
             throw new IllegalArgumentException("자신의 계정은 삭제할 수 없습니다.");
         }
-        User user = findUser(userId);
-        if (postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)) {
-            throw new IllegalArgumentException("작성한 게시글이나 문의 답변이 있는 계정은 삭제할 수 없습니다. 대신 잠금을 사용하세요.");
+        User user = findManagedUser(userId);
+        // 계정을 지우면 DB 가 근태·휴가·정정·댓글 기록을 함께 지운다. 그런 기록이 있으면 지우지 않고 잠근다 (퇴사 처리 = 잠금)
+        if (hasRecords(userId)) {
+            throw new IllegalArgumentException(HAS_RECORDS_MESSAGE);
         }
         removeUser(user);
+    }
+
+    private boolean hasRecords(Long userId) {
+        return postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)
+                || postCommentRepository.existsByAuthorId(userId) || attendanceRecordRepository.existsByUserId(userId)
+                || leaveRequestRepository.existsByUserId(userId) || attendanceCorrectionRepository.existsByUserId(userId);
+    }
+
+    // 관리 대상 계정. 알림 봇은 관리하지 않는다 (지우거나 잠그면 휴가·정정 알림이 끊긴다)
+    private User findManagedUser(Long userId) {
+        User user = findUser(userId);
+        if (com.company.cms.domain.messenger.service.MessengerService.BOT_USERNAME.equals(user.getUsername())) {
+            throw new IllegalArgumentException(BOT_MANAGED_MESSAGE);
+        }
+        return user;
     }
 
     // 마이페이지의 계정 탈퇴. 회원(고객) 계정만 스스로 지울 수 있다 — 직원·관리자 계정은 회사가 관리하므로 관리자가 지운다.
@@ -241,7 +289,7 @@ public class UserService {
         if (rawPassword == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
-        if (postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)) {
+        if (hasRecords(userId)) {
             throw new IllegalArgumentException("작성한 게시글이나 답변이 있어 바로 탈퇴할 수 없습니다. 관리자에게 문의해주세요.");
         }
         removeUser(user);
@@ -261,7 +309,7 @@ public class UserService {
     @Transactional
     public void unlockUser(Long userId, boolean isAdmin) {
         assertAdmin(isAdmin);
-        findUser(userId).unlock();
+        findManagedUser(userId).unlock();
         userSecurityStateService.evict(userId);
     }
 

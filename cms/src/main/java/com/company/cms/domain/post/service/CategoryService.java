@@ -46,6 +46,9 @@ public class CategoryService {
         assertAdmin(isAdmin);
 
         Category category = findCategory(categoryId);
+        if (PROTECTED_SLUGS.contains(category.getSlug()) && !category.getSlug().equals(slug)) {
+            throw new IllegalArgumentException(PROTECTED_MESSAGE);
+        }
 
         // 슬러그가 기존과 다르게 변경되었을 때만 중복 검사 수행
         if (!category.getSlug().equals(slug) && categoryRepository.existsBySlug(slug)) {
@@ -78,7 +81,20 @@ public class CategoryService {
     @CacheEvict(cacheNames = {"categories", "categoryIds"}, allEntries = true)
     public void deactivate(Long categoryId, boolean isAdmin) {
         assertAdmin(isAdmin);
-        findCategory(categoryId).deactivate();
+        Category category = findCategory(categoryId);
+        if (PROTECTED_SLUGS.contains(category.getSlug())) {
+            throw new IllegalArgumentException(PROTECTED_MESSAGE);
+        }
+        category.deactivate();
+    }
+
+    // 화면과 서버가 주소(slug)로 찾는 핵심 게시판: 공지사항, 사내게시판. 주소를 바꾸거나 끄면 그 화면이 통째로 비어 막는다
+    public static final java.util.Set<String> PROTECTED_SLUGS = java.util.Set.of(PostService.NOTICE_CATEGORY_SLUG, "employee-board");
+    public static final String PROTECTED_MESSAGE = "공지사항·사내게시판은 주소를 바꾸거나 비활성화할 수 없습니다.";
+
+    // 관리 기록에 남길 카테고리 이름
+    public String nameOf(Long categoryId) {
+        return categoryRepository.findById(categoryId).map(Category::getName).orElse("#" + categoryId);
     }
 
     private Category findCategory(Long categoryId) {

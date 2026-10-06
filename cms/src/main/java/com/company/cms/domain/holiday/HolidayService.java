@@ -75,7 +75,8 @@ public class HolidayService {
         if (entry == null) entry = repository.save(new HolidayEntry(date, cleaned, HolidayEntry.MANUAL, now));
         else entry.rename(cleaned, HolidayEntry.MANUAL, now);
         repository.flush();
-        reload();
+        // 서버 안의 공휴일 표는 저장이 확정된 뒤에 바꾼다 (되돌려진 변경이 표에만 남지 않게)
+        com.company.cms.common.tx.AfterTransaction.afterCommit(this::reload);
         return entry;
     }
 
@@ -84,7 +85,8 @@ public class HolidayService {
         HolidayEntry entry = repository.findById(date).orElseThrow(() -> new EntityNotFoundException("그 날은 공휴일로 등록돼 있지 않습니다."));
         repository.delete(entry);
         repository.flush();
-        reload();
+        // 서버 안의 공휴일 표는 저장이 확정된 뒤에 바꾼다 (되돌려진 변경이 표에만 남지 않게)
+        com.company.cms.common.tx.AfterTransaction.afterCommit(this::reload);
     }
 
     // 공공데이터포털에서 그 해를 가져와 넣는다. 이미 있는 날은 이름만 맞추고, 관리자가 넣은 날은 건드리지 않는다.
@@ -106,7 +108,8 @@ public class HolidayService {
             }
         }
         repository.flush();
-        reload();
+        // 서버 안의 공휴일 표는 저장이 확정된 뒤에 바꾼다 (되돌려진 변경이 표에만 남지 않게)
+        com.company.cms.common.tx.AfterTransaction.afterCommit(this::reload);
         log.info("{}년 공휴일 {}건을 공공데이터포털에서 가져왔습니다 (새로 넣거나 바꾼 것 {}건).", year, fetched.size(), changed);
         return changed;
     }

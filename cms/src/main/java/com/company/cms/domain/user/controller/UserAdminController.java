@@ -25,6 +25,17 @@ import java.util.Map;
 public class UserAdminController {
 
     private final UserService userService;
+    private final com.company.cms.domain.audit.AdminAuditService audit;
+
+    private static String roleLabel(String roleName) {
+        return switch (roleName) {
+            case "ROLE_ADMIN" -> "관리자";
+            case "ROLE_MANAGER" -> "팀장";
+            case "ROLE_EMPLOYEE" -> "직원";
+            case "ROLE_MEMBER" -> "회원";
+            default -> roleName;
+        };
+    }
 
     @GetMapping
     public ResponseEntity<List<UserSummary>> list(@AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -37,6 +48,7 @@ public class UserAdminController {
             @Valid @RequestBody RoleAssignRequest request,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         userService.assignRole(id, request.roleName(), currentUser.isAdmin());
+        audit.record(currentUser, roleLabel(request.roleName()) + " 권한 부여", audit.userLabel(id), null);
         return ResponseEntity.noContent().build();
     }
 
@@ -45,25 +57,32 @@ public class UserAdminController {
             @PathVariable Long id,
             @PathVariable String roleName,
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
-        userService.revokeRole(id, roleName, currentUser.isAdmin());
+        userService.revokeRole(id, roleName, currentUser.isAdmin(), currentUser.userId());
+        audit.record(currentUser, roleLabel(roleName) + " 권한 회수", audit.userLabel(id),
+                "ROLE_EMPLOYEE".equals(roleName) ? "팀장 권한이 있었다면 함께 회수" : null);
         return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        // 지우기 전에 이름을 읽어 둔다
+        String label = audit.userLabel(id);
         userService.deleteUser(id, currentUser.userId(), currentUser.isAdmin());
+        audit.record(currentUser, "계정 삭제", label, null);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/lock")
     public ResponseEntity<Void> lock(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         userService.lockUser(id, currentUser.userId(), currentUser.isAdmin());
+        audit.record(currentUser, "계정 잠금", audit.userLabel(id), null);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/unlock")
     public ResponseEntity<Void> unlock(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         userService.unlockUser(id, currentUser.isAdmin());
+        audit.record(currentUser, "계정 잠금 해제", audit.userLabel(id), null);
         return ResponseEntity.noContent().build();
     }
 }

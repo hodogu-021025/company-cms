@@ -6,6 +6,9 @@ import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { TIER_LABEL, TIER_ORDER, arrangeUsers, type RoleTier } from "../../lib/userTiers";
 import { SelectMenu } from "../../components/SelectMenu";
+import { Pagination } from "../../components/Pagination";
+import type { PageResponse } from "../../api/types";
+import { formatDateTime } from "../../lib/format";
 
 const ROLE_LABEL: Record<string, string> = { ROLE_MEMBER: "회원", ROLE_EMPLOYEE: "직원", ROLE_MANAGER: "팀장", ROLE_ADMIN: "관리자" };
 const STATUS_LABEL: Record<string, string> = { ACTIVE: "정상", LOCKED: "잠김", INACTIVE: "비활성" };
@@ -36,6 +39,8 @@ export function UserAdminPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [tierFilter, setTierFilter] = useState<RoleTier | "all">("all");
+  // 관리 기록: 계정·부서·공휴일·게시판을 누가 언제 바꿨는지 (최신이 먼저, 10건씩)
+  const [auditKey, setAuditKey] = useState(0);
   // 값을 올리면 목록을 다시 불러온다 (권한 변경·잠금 해제·삭제 후)
   const [reloadKey, setReloadKey] = useState(0);
   const reload = () => setReloadKey((k) => k + 1);
@@ -64,13 +69,17 @@ export function UserAdminPage() {
       setError(errorMessage(err, fallback));
     } finally {
       setBusyId(null);
+      // 성공·실패와 상관없이 관리 기록을 다시 읽는다 (방금 한 일이 맨 위에 보이게)
+      setAuditKey((k) => k + 1);
     }
   }
 
   function toggleRole(target: UserSummary, roleName: string) {
     const has = target.roles.includes(roleName);
     const label = ROLE_LABEL[roleName];
-    if (!window.confirm(`${target.fullName}(${target.username}) 계정의 ${label} 권한을 ${has ? "회수" : "부여"}할까요?`)) return;
+    // 직원 권한을 빼면 팀장 권한도 함께 빠진다 (서버가 같이 뺀다)
+    const alsoManager = has && roleName === "ROLE_EMPLOYEE" && target.roles.includes("ROLE_MANAGER") ? "\n팀장 권한도 함께 회수됩니다." : "";
+    if (!window.confirm(`${target.fullName}(${target.username}) 계정의 ${label} 권한을 ${has ? "회수" : "부여"}할까요?${alsoManager}`)) return;
     void run(
       target.id,
       () =>
@@ -92,7 +101,8 @@ export function UserAdminPage() {
 
   function remove(target: UserSummary) {
     if (!window.confirm(`${target.fullName}(${target.username}) 계정을 삭제할까요?
-되돌릴 수 없습니다. 이 계정이 남긴 문의는 남고, 작성자 연결만 끊깁니다.`)) return;
+되돌릴 수 없습니다. 이 계정이 남긴 문의는 남고, 작성자 연결만 끊깁니다.
+근태·휴가 기록이나 글·댓글이 있는 계정은 삭제할 수 없습니다. 퇴사 처리는 잠금을 사용하세요.`)) return;
     void run(target.id, () => apiJson<void>(`/admin/users/${target.id}`, { method: "DELETE" }), "계정을 삭제하지 못했습니다.");
   }
 
@@ -234,8 +244,75 @@ export function UserAdminPage() {
             </table>
           </div>
         )}
+
+        <AuditLog reloadKey={auditKey} />
       </div>
     </div>
+  );
+}
+
+interface AuditEntry {
+  id: number;
+  actorName: string;
+  action: string;
+  target: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+// 관리 기록 표. 권한 부여·회수, 잠금, 삭제, 부서·공휴일·게시판 변경이 최신 순으로 쌓인다
+function AuditLog({ reloadKey }: { reloadKey: number }) {
+  const [page, setPage] = useState(0);
+  const [result, setResult] = useState<PageResponse<AuditEntry> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    apiJson<PageResponse<AuditEntry>>(`/admin/audit-logs?page=${page}`)
+      .then((res) => {
+        if (cancelled) return;
+        setResult(res);
+        setError(null);
+      })
+      .catch((err) => !cancelled && setError(errorMessage(err, "관리 기록을 불러오지 못했습니다.")));
+    return () => {
+      cancelled = true;
+    };
+  }, [page, reloadKey]);
+
+  return (
+    <section aria-label="관리 기록" style={{ marginTop: 32 }}>
+      <h2 style={{ margin: "0 0 4px", fontSize: 17, color: "var(--color-text)" }}>관리 기록</h2>
+      <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--color-text-muted)" }}>계정 권한·잠금·삭제와 부서·공휴일·게시판 변경을 누가 언제 했는지 남습니다.</p>
+      {error && <p style={{ color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+      {result && result.content.length === 0 && <p style={{ fontSize: 14, color: "var(--color-text-muted)" }}>아직 기록이 없습니다.</p>}
+      {result && result.content.length > 0 && (
+        <div style={{ overflowX: "auto", border: "1px solid var(--color-border)", borderRadius: 12 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}>
+            <thead>
+              <tr style={{ backgroundColor: "var(--color-button-bg)" }}>
+                <th style={thStyle}>시각</th>
+                <th style={thStyle}>한 사람</th>
+                <th style={thStyle}>한 일</th>
+                <th style={thStyle}>대상</th>
+                <th style={thStyle}>내용</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.content.map((entry) => (
+                <tr key={entry.id} style={{ borderTop: "1px solid var(--color-border)" }}>
+                  <td style={{ ...tdStyle, color: "var(--color-text-muted)" }}>{formatDateTime(entry.createdAt)}</td>
+                  <td style={tdStyle}>{entry.actorName}</td>
+                  <td style={{ ...tdStyle, fontWeight: 600 }}>{entry.action}</td>
+                  <td style={tdStyle}>{entry.target}</td>
+                  <td style={{ ...tdStyle, whiteSpace: "normal", color: "var(--color-text-muted)" }}>{entry.detail ?? "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {result && result.totalPages > 1 && <Pagination page={result.page} totalPages={result.totalPages} onChange={setPage} />}
+    </section>
   );
 }
 

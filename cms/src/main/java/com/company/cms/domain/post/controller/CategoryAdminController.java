@@ -26,6 +26,7 @@ import java.util.Map;
 public class CategoryAdminController {
 
     private final CategoryService categoryService;
+    private final com.company.cms.domain.audit.AdminAuditService audit;
 
     @GetMapping
     public ResponseEntity<List<CategoryResponse>> listAll(@AuthenticationPrincipal AuthenticatedUser currentUser) {
@@ -41,6 +42,7 @@ public class CategoryAdminController {
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         Long categoryId = categoryService.createCategory(
                 request.name(), request.slug(), request.accessLevel(), request.sortOrder(), currentUser.isAdmin());
+        audit.record(currentUser, "게시판 추가", request.name(), request.slug());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("categoryId", categoryId));
     }
 
@@ -51,18 +53,21 @@ public class CategoryAdminController {
             @AuthenticationPrincipal AuthenticatedUser currentUser) {
         categoryService.updateCategory(
                 id, request.name(), request.slug(), request.accessLevel(), request.sortOrder(), currentUser.isAdmin());
+        audit.record(currentUser, "게시판 수정", request.name(), request.slug() + " · " + request.accessLevel());
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/activate")
     public ResponseEntity<Void> activate(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         categoryService.activate(id, currentUser.isAdmin());
+        audit.record(currentUser, "게시판 활성화", categoryService.nameOf(id), null);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/{id}/deactivate")
     public ResponseEntity<Void> deactivate(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser currentUser) {
         categoryService.deactivate(id, currentUser.isAdmin());
+        audit.record(currentUser, "게시판 비활성화", categoryService.nameOf(id), null);
         return ResponseEntity.noContent().build();
     }
 }

@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class DepartmentAdminController {
 
     private final DepartmentService departmentService;
+    private final com.company.cms.domain.audit.AdminAuditService audit;
 
     // 부서 관리 화면의 조직도: 잠긴·비활성 계정과 미배정 직원까지
     @GetMapping("/organization")
@@ -36,17 +37,24 @@ public class DepartmentAdminController {
 
     @PostMapping
     public ResponseEntity<DepartmentResponse> create(@Valid @RequestBody DepartmentInput input, @AuthenticationPrincipal AuthenticatedUser me) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(departmentService.create(input.name(), me.isAdmin()));
+        DepartmentResponse created = departmentService.create(input.name(), me.isAdmin());
+        audit.record(me, "부서 추가", created.name(), null);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<DepartmentResponse> rename(@PathVariable Long id, @Valid @RequestBody DepartmentInput input, @AuthenticationPrincipal AuthenticatedUser me) {
-        return ResponseEntity.ok(departmentService.rename(id, input.name(), me.isAdmin()));
+        String before = departmentService.nameOf(id);
+        DepartmentResponse renamed = departmentService.rename(id, input.name(), me.isAdmin());
+        if (!before.equals(renamed.name())) audit.record(me, "부서 이름 변경", before, "→ " + renamed.name());
+        return ResponseEntity.ok(renamed);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser me) {
+        String name = departmentService.nameOf(id);
         departmentService.delete(id, me.isAdmin());
+        audit.record(me, "부서 삭제", name, null);
         return ResponseEntity.noContent().build();
     }
 
@@ -54,6 +62,7 @@ public class DepartmentAdminController {
     @PutMapping("/users/{userId}")
     public ResponseEntity<Void> assign(@PathVariable Long userId, @RequestBody AssignDepartmentInput input, @AuthenticationPrincipal AuthenticatedUser me) {
         departmentService.assign(userId, input.departmentId(), me.isAdmin());
+        audit.record(me, "부서 배정", audit.userLabel(userId), "→ " + departmentService.nameOf(input.departmentId()));
         return ResponseEntity.noContent().build();
     }
 }

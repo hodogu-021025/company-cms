@@ -13,6 +13,9 @@ import java.util.Optional;
 
 public interface AttendanceRecordRepository extends JpaRepository<AttendanceRecord, Long> {
 
+    // 계정을 지울 수 있는지: 근태 기록이 있으면 지우지 않고 잠근다
+    boolean existsByUserId(Long userId);
+
     Optional<AttendanceRecord> findByUserIdAndWorkDate(Long userId, LocalDate workDate);
 
     List<AttendanceRecord> findAllByUserIdAndWorkDateBetweenOrderByWorkDateAsc(Long userId, LocalDate from, LocalDate to);

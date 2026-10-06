@@ -167,6 +167,12 @@ public class DepartmentService {
         departmentLookup.evictAfterCommit(userId);
     }
 
+    // 관리 기록에 남길 부서 이름 (없으면 "#번호")
+    @Transactional(readOnly = true)
+    public String nameOf(Long id) {
+        return id == null ? "미배정" : departmentRepository.findById(id).map(Department::getName).orElse("#" + id);
+    }
+
     private Department find(Long id) {
         return departmentRepository.findById(id).orElseThrow(() -> new EntityNotFoundException("부서를 찾을 수 없습니다."));
     }

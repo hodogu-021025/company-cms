@@ -20,10 +20,33 @@ const users = [
   { id: 3, username: "guest", fullName: "회원님", email: "g@example.com", phoneNumber: null, department: "", status: "ACTIVE", roles: ["ROLE_MEMBER"] },
 ];
 
+const auditPage = {
+  content: [{ id: 9, actorName: "관리자(admin)", action: "계정 잠금", target: "개발직원(dev)", detail: null, createdAt: "2026-10-06T10:00:00" }],
+  page: 0,
+  size: 10,
+  totalElements: 1,
+  totalPages: 1,
+};
+
 describe("UserAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    client.apiJson.mockResolvedValue(users);
+    client.apiJson.mockImplementation((url: string) =>
+      Promise.resolve(url.startsWith("/admin/audit-logs") ? auditPage : users),
+    );
+  });
+
+  it("관리 기록에 누가·무엇을·누구에게 했는지 최신 순으로 보인다", async () => {
+    render(
+      <MemoryRouter>
+        <UserAdminPage />
+      </MemoryRouter>,
+    );
+    const section = await screen.findByRole("region", { name: "관리 기록" });
+    expect(await within(section).findByText("계정 잠금")).toBeInTheDocument();
+    expect(within(section).getByText("관리자(admin)")).toBeInTheDocument();
+    expect(within(section).getByText("개발직원(dev)")).toBeInTheDocument();
+    expect(client.apiJson).toHaveBeenCalledWith("/admin/audit-logs?page=0");
   });
 
   it("권한별 보기는 다른 관리 화면과 같은 드롭다운이고, 고른 등급의 계정만 보인다", async () => {
