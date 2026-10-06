@@ -11,7 +11,9 @@ import com.company.cms.domain.career.mail.CareerMailer;
 import com.company.cms.domain.career.repository.AptitudeAttemptRepository;
 import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -51,6 +53,8 @@ public class AptitudeTestService {
     private final AptitudeAttemptRepository attemptRepository;
     private final CareerMailer mailer;
     private final Clock clock;
+    // 마감 지난 미응시 지원서를 정리하기 직전에 그 행을 잠그고 다시 읽는다 (failUntaken)
+    private final EntityManager entityManager;
 
     // 화면 상태. 시간이 지났는데 제출되지 않은 응시는 여기서도 불합격으로 마무리한다 (정리 작업을 기다리지 않게).
     // 응시 기록이 없는 검사 중 지원서(검사가 제출과 함께 시작되기 전에 낸 옛 지원서)는 여기서 시작한다
@@ -188,7 +192,11 @@ public class AptitudeTestService {
         }
     }
 
+    // 마감이 지나도록 시작하지 않은 지원서를 불합격 처리하고 메일을 보낸다. 운영 서버와 (예약 작업을 켠) 다른 서버, 또는 지원자의
+    // 검사 화면이 같은 지원서를 동시에 정리하면 메일이 두 번 갈 수 있어, 행을 잠그고 최신 상태를 다시 읽은 뒤 확인한다
+    // (먼저 정리한 쪽이 커밋할 때까지 기다렸다가 TEST_FAILED 를 보고 건너뛴다)
     private void failUntaken(CareerApplication application) {
+        entityManager.refresh(application, LockModeType.PESSIMISTIC_WRITE);
         if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) return;
         application.changeStatus(ApplicationStatus.TEST_FAILED);
         String email = application.getApplicantEmail();

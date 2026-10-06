@@ -3,6 +3,7 @@ package com.company.cms;
 import com.company.cms.domain.career.entity.AptitudeQuestion;
 import com.company.cms.domain.career.repository.AptitudeQuestionRepository;
 import com.company.cms.domain.career.repository.CareerApplicationRepository;
+import com.company.cms.domain.career.service.AptitudeTestService;
 import com.company.cms.domain.career.service.CareerApplicationService;
 import com.company.cms.domain.career.mail.LoggingCareerMailer;
 import com.company.cms.domain.career.entity.ApplicationStatus;
@@ -67,6 +68,8 @@ class CareerApplicationTest {
     private CareerApplicationService service;
     @Autowired
     private LoggingCareerMailer mailer;
+    @Autowired
+    private AptitudeTestService aptitudeTestService;
     @Autowired
     private AptitudeQuestionRepository questionRepository;
     @Autowired
@@ -308,6 +311,41 @@ class CareerApplicationTest {
                         .file(new MockMultipartFile("file", "resume.pdf", "application/pdf", new byte[] {1})))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(CareerApplicationService.POSTING_NOT_FOUND_MESSAGE));
+    }
+
+    // 마감이 지나도록 검사를 시작하지 않은 지원서를 두 서버(또는 예약 작업과 지원자 화면)가 동시에 정리해도 불합격 메일은 한 번만 간다
+    @Test
+    void 마감_지난_미응시_지원서를_동시에_정리해도_불합격_메일은_한_번만_간다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        long id = submit(employeeToken, "{\"postingGroup\": \"develop\", \"postingId\": \"backend-engineer\", \"postingTitle\": \"x\"}");
+        // 제출과 함께 시작된 응시를 지우고 마감을 어제로 당겨 "시작하지 않은 채 마감이 지난" 지원서로 만든다
+        new TransactionTemplate(transactionManager).executeWithoutResult(s -> {
+            jdbcTemplate.update("DELETE FROM aptitude_attempts WHERE application_id = ?", id);
+            jdbcTemplate.update("UPDATE career_applications SET posting_deadline = ? WHERE application_id = ?",
+                    java.sql.Date.valueOf(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).minusDays(1)), id);
+        });
+        long before = notTakenMails();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<Object>> runs = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            runs.add(pool.submit(() -> {
+                go.await();
+                aptitudeTestService.expireOverdue();
+                return null;
+            }));
+        }
+        go.countDown();
+        for (java.util.concurrent.Future<Object> run : runs) run.get(30, java.util.concurrent.TimeUnit.SECONDS);
+        pool.shutdown();
+
+        assertTrue(repository.findById(id).orElseThrow().getStatus() == ApplicationStatus.TEST_FAILED);
+        org.junit.jupiter.api.Assertions.assertEquals(1, notTakenMails() - before);
+    }
+
+    private long notTakenMails() {
+        return mailer.testFailureMails().stream().filter(m -> EMAIL.equals(m.to()) && AptitudeTestService.NOT_TAKEN.equals(m.failReason())).count();
     }
 
     // 문항 id → 정답 (이 공고 지원자가 받는 문항 전부. 테스트의 지원서는 모두 백엔드 개발자 공고)
