@@ -27,4 +27,9 @@ public interface ChatUnansweredQuestionRepository extends JpaRepository<ChatUnan
     @Modifying
     @Query("DELETE FROM ChatUnansweredQuestion q WHERE q.normalizedQuestion = :normalizedQuestion")
     int deleteByNormalizedQuestion(@Param("normalizedQuestion") String normalizedQuestion);
+
+    // 보관 기간이 지난 미응답 질문 정리 (ChatQuestionService.purgeOld)
+    @Modifying
+    @Query("DELETE FROM ChatUnansweredQuestion q WHERE q.createdAt < :before")
+    int deleteCreatedBefore(@Param("before") java.time.LocalDateTime before);
 }

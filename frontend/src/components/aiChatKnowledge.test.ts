@@ -277,16 +277,30 @@ describe("findReply", () => {
     expect(matchTopic("환불 돼요?", anonymous)).toBe("cancel");
   });
 
-  it("관리자 규칙은 코드 규칙의 가중치·후속 질문 가산점보다도 먼저다", () => {
+  // 관리자 규칙과 기본 규칙 중 더 잘 맞는 쪽을 쓰고, 동점이면 관리자 규칙을 쓴다.
+  // 흔한 낱말 하나로 걸린 관리자 규칙이 더 잘 맞는 기본 답을 가로채지 않게 한다
+  it("관리자 규칙은 기본 규칙과 동점이면 이기고, 기본 규칙이 더 잘 맞으면 진다", () => {
     setCustomRules([
       { id: 8, keywords: ["환불"], answer: "관리자 환불 안내", linkLabel: null, linkTo: null, active: true, updatedAt: "" },
       { id: 9, keywords: ["결제"], answer: "관리자 결제 안내", linkLabel: null, linkTo: null, active: true, updatedAt: "" },
     ]);
     try {
-      // 직전 주제가 요금제라 cancel 에 후속 가산점이 붙어도
-      expect(matchTopic("환불 되나요?", { user: null, previousTopic: "pricing" })).toBe("faq-8");
-      // yearly 의 "연간"·"할인" 두 낱말에 걸려도
-      expect(matchTopic("연간 결제 할인 있어요?", anonymous)).toBe("faq-9");
+      // 같은 낱말 하나로 동점: 관리자 규칙
+      expect(matchTopic("환불 되나요?", anonymous)).toBe("faq-8");
+      // 직전 주제가 요금제라 cancel 에 후속 가산점이 붙으면 기본 규칙이 더 잘 맞는다
+      expect(matchTopic("환불 되나요?", { user: null, previousTopic: "pricing" })).toBe("cancel");
+      // 기본 규칙의 더 구체적인 낱말("세금계산서", 3점)이 "결제"(2점) 하나뿐인 관리자 규칙보다 잘 맞는다
+      expect(matchTopic("세금계산서 결제 문의", anonymous)).toBe("payment");
+    } finally {
+      setCustomRules([]);
+    }
+  });
+
+  it("한 글자 키워드는 쓰지 않는다 (거의 모든 질문에 걸려 다른 답을 가로챈다)", () => {
+    setCustomRules([{ id: 10, keywords: ["요"], answer: "아무 질문에나 걸리는 답", linkLabel: null, linkTo: null, active: true, updatedAt: "" }]);
+    try {
+      expect(matchTopic("요금제 알려줘요", anonymous)).toBe("pricing");
+      expect(matchTopic("고양이 키워요", anonymous)).toBeNull();
     } finally {
       setCustomRules([]);
     }

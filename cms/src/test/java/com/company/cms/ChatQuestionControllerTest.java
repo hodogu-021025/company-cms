@@ -46,6 +46,12 @@ class ChatQuestionControllerTest {
     private ChatUnansweredQuestionRepository questionRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+    @Autowired
+    private com.company.cms.domain.chat.service.ChatQuestionService chatQuestionService;
 
     private User member;
     private User admin;
@@ -85,6 +91,36 @@ class ChatQuestionControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '%s')].count".formatted(normalized)).value(3))
                 .andExpect(jsonPath("$.content[?(@.normalizedQuestion == '결제수단 바꿀 수 있어요 %s')].count".formatted(marker)).value(1));
+    }
+
+    // 관리자는 어떤 질문이 들어오는지만 알면 된다. 방문자가 적은 전화번호·이메일은 저장 전에 가린다
+    @Test
+    void 질문에_적은_연락처는_가려서_저장한다() throws Exception {
+        report(null, "환불 문의 010-1234-5678 me@example.com " + marker);
+        var saved = questionRepository.findAll().stream().filter(q -> q.getQuestion().contains(marker)).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals("환불 문의 010-****-**** ***@*** " + marker, saved.getQuestion());
+    }
+
+    // 보관 기간(180일)이 지난 미응답 질문은 매일 새벽 정리된다
+    @Test
+    void 보관_기간이_지난_미응답_질문은_정리된다() throws Exception {
+        report(null, "오래된 질문 " + marker);
+        report(null, "최근 질문 " + marker);
+        transactionTemplate.executeWithoutResult(s -> jdbcTemplate.update(
+                "UPDATE chat_unanswered_questions SET created_at = ? WHERE question LIKE ?",
+                java.time.LocalDateTime.now().minusDays(200), "오래된 질문 " + marker + "%"));
+        chatQuestionService.purgeOld();
+        var left = questionRepository.findAll().stream().filter(q -> q.getQuestion().contains(marker)).map(q -> q.getQuestion()).toList();
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("최근 질문 " + marker), left);
+    }
+
+    // 한 글자 키워드는 거의 모든 질문에 걸려 다른 답을 가로챈다
+    @Test
+    void 한_글자_키워드로는_답변_규칙을_만들_수_없다() throws Exception {
+        mockMvc.perform(post("/api/admin/chat/rules").header("Authorization", "Bearer " + login(admin.getUsername()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keywords\": [\"요\"], \"answer\": \"답\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

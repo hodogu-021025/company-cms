@@ -949,10 +949,14 @@ let customRules: Rule[] = [];
 
 export function setCustomRules(rules: ChatFaqRule[]) {
   customRules = rules
-    .filter((rule) => rule.active && rule.keywords.length > 0)
+    .filter((rule) => rule.active)
+    // 한 글자 키워드는 거의 모든 질문에 걸리므로 쓰지 않는다 (예전에 저장된 규칙 대비. 지금은 서버가 2자 이상만 받는다)
+    .map((rule) => ({ ...rule, keywords: rule.keywords.filter((keyword) => canonicalize(keyword).length >= 2) }))
+    .filter((rule) => rule.keywords.length > 0)
     .map((rule) => ({
       topic: `faq-${rule.id}` as const,
-      keywords: rule.keywords,
+      // 기본 규칙과 같은 점수 체계로 센다 (기본 규칙의 구체적인 낱말은 2~3점). 같은 낱말이면 동점이 되어 관리자 답이 이긴다
+      keywords: rule.keywords.map((keyword) => ({ text: keyword, weight: canonicalize(keyword).length >= 4 ? 3 : 2 })),
       reply: {
         text: rule.answer,
         links: rule.linkLabel && rule.linkTo ? [{ label: rule.linkLabel, to: rule.linkTo }] : undefined,
@@ -986,22 +990,25 @@ function score(rule: Rule, question: string, previousTopic: Topic | null): numbe
   return total;
 }
 
-function bestOf(rules: Rule[], q: string, previousTopic: Topic | null): Topic | null {
+function bestOf(rules: Rule[], q: string, previousTopic: Topic | null): { topic: Topic; score: number } | null {
   let best: { topic: Topic; score: number } | null = null;
   for (const rule of rules) {
     const s = score(rule, q, previousTopic);
     if (s > 0 && (best === null || s > best.score)) best = { topic: rule.topic, score: s };
   }
-  return best?.topic ?? null;
+  return best;
 }
 
 // 질문에 가장 잘 맞는 규칙의 주제를 고른다. 점수가 같으면 먼저 정의된 규칙.
 // 아무 규칙에도 걸리지 않아도 "더 자세히"처럼 이어지는 표현이면 직전 주제를 다시 쓴다.
 export function matchTopic(question: string, ctx: ChatContext): Topic | null {
   const q = canonicalize(question);
-  // 관리자가 등록한 규칙에 걸리면 그 답을 쓴다 (코드 규칙의 가중치·후속 질문 가산점에 밀리지 않게 먼저, 따로 고른다)
-  const best = bestOf(customRules, q, ctx.previousTopic) ?? bestOf(RULES, q, ctx.previousTopic);
-  if (best) return best;
+  // 관리자 규칙과 기본 규칙을 각각 고른 뒤 더 잘 맞는 쪽을 쓴다. 동점이면 관리자가 일부러 만든 답을 쓴다
+  // (흔한 낱말 하나로 걸린 관리자 규칙이 요금제·문의처럼 더 잘 맞는 기본 답을 가로채지 않게)
+  const custom = bestOf(customRules, q, ctx.previousTopic);
+  const builtIn = bestOf(RULES, q, ctx.previousTopic);
+  if (custom && (!builtIn || custom.score >= builtIn.score)) return custom.topic;
+  if (builtIn) return builtIn.topic;
   if (ctx.previousTopic && FOLLOW_UP_CUES.some((cue) => q.includes(canonicalize(cue)))) return ctx.previousTopic;
   return null;
 }

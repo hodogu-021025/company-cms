@@ -20,6 +20,8 @@ import type { PageResponse } from "../../api/types";
 
 // 키워드는 질문에 "들어 있는지"로 본다. 너무 길면 거의 걸리지 않으므로 이보다 길면 줄이라고 알린다
 const LONG_KEYWORD = 15;
+// 한 글자 키워드는 거의 모든 질문에 걸려 다른 답을 가로챈다 (서버도 같은 기준으로 거절한다)
+const MIN_KEYWORD = 2;
 
 const thStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, fontWeight: 600, color: "var(--color-text-muted)", textAlign: "left", whiteSpace: "nowrap" };
 const tdStyle: CSSProperties = { padding: "10px 12px", fontSize: 13, color: "var(--color-text)", verticalAlign: "middle" };
@@ -333,6 +335,11 @@ function RuleForm({ state, onSaved, onCancel, onDirty }: { state: FormState; onS
     const keywordList = splitKeywords(keywords);
     if (keywordList.length === 0) {
       setError("키워드를 하나 이상 입력하세요.");
+      return;
+    }
+    const tooShort = keywordList.filter((k) => k.length < MIN_KEYWORD);
+    if (tooShort.length > 0) {
+      setError(`키워드는 ${MIN_KEYWORD}자 이상이어야 합니다 (${tooShort.join(", ")}). 한 글자 키워드는 거의 모든 질문에 걸립니다.`);
       return;
     }
     if (!answer.trim()) {

@@ -20,6 +20,7 @@ import java.util.Map;
 public class ChatAdminController {
 
     private final ChatQuestionService chatQuestionService;
+    private final com.company.cms.domain.audit.AdminAuditService audit;
 
     // 10개씩 (공용 페이지 모양)
     @GetMapping
@@ -30,7 +31,10 @@ public class ChatAdminController {
 
     // 규칙을 추가해 처리한 질문 묶음을 지운다.
     @DeleteMapping
-    public ResponseEntity<Map<String, Integer>> deleteGroup(@RequestParam("question") String normalizedQuestion) {
-        return ResponseEntity.ok(Map.of("deleted", chatQuestionService.deleteGroup(normalizedQuestion)));
+    public ResponseEntity<Map<String, Integer>> deleteGroup(@RequestParam("question") String normalizedQuestion,
+                                                            @org.springframework.security.core.annotation.AuthenticationPrincipal com.company.cms.common.security.AuthenticatedUser me) {
+        int deleted = chatQuestionService.deleteGroup(normalizedQuestion);
+        audit.record(me, "챗봇 미응답 질문 삭제", normalizedQuestion, deleted + "건");
+        return ResponseEntity.ok(Map.of("deleted", deleted));
     }
 }

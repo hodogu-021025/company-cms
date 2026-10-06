@@ -73,6 +73,16 @@ describe("ChatQuestionAdminPage", () => {
     expect(screen.getByLabelText(/키워드/)).toHaveValue("배송");
   });
 
+  it("한 글자 키워드는 저장하지 않고 알려 준다", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "+ 규칙 추가" }));
+    await userEvent.type(screen.getByLabelText(/키워드/), "요, 배송");
+    await userEvent.type(screen.getByLabelText("답변"), "배송 안내");
+    await userEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText(/키워드는 2자 이상이어야 합니다 \(요\)/)).toBeInTheDocument();
+    expect(api.createChatRule).not.toHaveBeenCalled();
+  });
+
   it("목록이 10개를 넘으면 페이지로 나눠 읽는다", async () => {
     api.fetchAdminChatRules.mockImplementation((pageNo: number) => Promise.resolve(page([{ ...rule, id: 100 + pageNo }], pageNo, 2)));
     renderPage();
