@@ -34,8 +34,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// 사내 채팅 API 가 요청 한 번에 SQL 을 몇 번 보내는지 센다. DB(Aiven)가 원격이라 쿼리 한 번이 100ms 를 넘으므로
-// 쿼리 수가 곧 화면 로딩 시간이다. 상한을 넘으면 누군가 N+1 을 다시 넣은 것이다.
+// 사내 채팅 API 가 요청 한 번에 SQL 을 몇 번 보내는지 센다. 채팅은 몇 초마다 읽는 화면이라 쿼리 수가 곧 서버 부담이고,
+// DB 가 멀리 있을 때(예전 Aiven, 지금도 개발 PC 의 SSH 터널)는 곧 화면 로딩 시간이다. 상한을 넘으면 누군가 N+1 을 다시 넣은 것이다.
 @SpringBootTest
 @AutoConfigureMockMvc
 // 통계 수집은 이 클래스에서만 켠다. 그래서 컨텍스트가 하나 더 뜨지만, test 프로필 전체에 켜면 모든 테스트가

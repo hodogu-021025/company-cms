@@ -76,7 +76,7 @@ export const BACKEND_FEATURES: Record<string, TechStory> = {
     features: [
       { title: "userSecurityState 캐시", desc: "잠금 여부와 비밀번호 변경 시각만 담은 작은 객체를 Caffeine 에 캐시(최대 10,000개, 30초 만료)." },
       { title: "즉시 무효화", desc: "비밀번호 변경·관리자 잠금해제처럼 상태가 바뀌는 지점에서 @CacheEvict 로 바로 제거. 30초 만료는 evict 를 빠뜨렸을 때의 안전망." },
-      { title: "체감 효과", desc: "DB(Aiven)가 원격이라 왕복 130ms 인 환경에서 요청당 쿼리 하나를 줄인 것이 응답 속도에 직접 반영." },
+      { title: "체감 효과", desc: "DB 가 원격(당시 Aiven, 왕복 130ms)이던 환경에서 요청당 쿼리 하나를 줄인 것이 응답 속도에 직접 반영." },
     ],
   },
   Flyway: {

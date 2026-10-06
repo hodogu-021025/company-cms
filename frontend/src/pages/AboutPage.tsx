@@ -507,7 +507,7 @@ function DatabaseSection() {
     <Section id="about-database">
       <Reveal>
         <Eyebrow index="03">DATABASE</Eyebrow>
-        <SectionTitle sub="Aiven 관리형 MySQL 8.4 를 두 작업 PC 와 서버가 함께 씁니다. 스키마 변경은 Flyway 마이그레이션으로만 하고, 엔티티와 어긋나면 기동 자체를 막습니다.">
+        <SectionTitle sub="Oracle Cloud 사설망의 DB 전용 VM 에 둔 MySQL 8.4 를 두 작업 PC 와 서버가 함께 씁니다. 스키마 변경은 Flyway 마이그레이션으로만 하고, 엔티티와 어긋나면 기동 자체를 막습니다.">
           하나의 진실, MySQL.
         </SectionTitle>
       </Reveal>
@@ -539,7 +539,7 @@ function DatabaseSection() {
           <div style={{ ...mono, fontSize: 11, letterSpacing: 2, color: "var(--color-text-muted)", marginBottom: 14 }}>OPERATIONS</div>
           <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 8, fontSize: 13.5, lineHeight: 1.6, color: "var(--color-text-muted)" }}>
             <li>
-              <b style={{ color: "var(--color-text)" }}>Aiven</b> 관리형 MySQL 8.4 · SSL 필수 · 자동 백업
+              <b style={{ color: "var(--color-text)" }}>DB 전용 VM</b> MySQL 8.4 · 공인 IP 없이 사설망 · 매일 백업(Object Storage 30일)
             </li>
             <li>
               <b style={{ color: "var(--color-text)" }}>HikariCP</b> 튜닝으로 원격 DB 왕복을 요청당 5회 → 2회로 줄여 응답 0.7s → 0.25s
@@ -548,7 +548,7 @@ function DatabaseSection() {
               <b style={{ color: "var(--color-text)" }}>ddl-auto: validate</b> — Hibernate 는 검증만, DDL 은 Flyway 만 실행
             </li>
             <li>
-              첨부파일은 DB 밖 <b style={{ color: "var(--color-text)" }}>볼륨</b>에 두고 경로만 저장, 다운로드는 권한 검사를 거치는 API 로만
+              첨부파일은 DB 밖 <b style={{ color: "var(--color-text)" }}>Object Storage</b>(S3 호환)에 두고 경로만 저장, 다운로드는 권한 검사를 거치는 API 로만
             </li>
           </ul>
         </div>

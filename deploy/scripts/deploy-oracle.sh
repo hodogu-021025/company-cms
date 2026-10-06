@@ -432,11 +432,11 @@ ADMIN_BOOTSTRAP_PASSWORD=$(local_env ADMIN_BOOTSTRAP_PASSWORD)
 MAIL_PASSWORD=$(local_env MAIL_PASSWORD)
 MAIL_FROM=$(local_env MAIL_FROM)
 if [[ -n "$DB_URL" && -n "$DB_PASSWORD" ]]; then
-  note "DB_URL / DB_USERNAME / DB_PASSWORD / ADMIN_BOOTSTRAP_PASSWORD: 로컬 .env 값을 그대로 씁니다 (같은 Aiven DB)."
+  note "DB_URL / DB_USERNAME / DB_PASSWORD / ADMIN_BOOTSTRAP_PASSWORD: 로컬 .env 값을 그대로 씁니다 (같은 DB)."
 else
   warn "로컬 .env 가 없거나 비어 있어 직접 입력받습니다 (cms/src/main/resources/application-local.yml 의 값과 같습니다)."
-  printf '  %sDB_URL (jdbc:mysql://…aivencloud.com:PORT/company_cms?sslMode=REQUIRED&…):%s ' "$BOLD" "$RESET"; read -r DB_URL
-  printf '  %sDB_USERNAME [avnadmin]:%s ' "$BOLD" "$RESET"; read -r DB_USERNAME; DB_USERNAME="${DB_USERNAME:-avnadmin}"
+  printf '  %sDB_URL (jdbc:mysql://<DB VM 사설 IP>:3306/company_cms?characterEncoding=UTF-8&serverTimezone=Asia/Seoul):%s ' "$BOLD" "$RESET"; read -r DB_URL
+  printf '  %sDB_USERNAME [cms_app]:%s ' "$BOLD" "$RESET"; read -r DB_USERNAME; DB_USERNAME="${DB_USERNAME:-cms_app}"
   printf '  %sDB_PASSWORD (안 보임):%s ' "$BOLD" "$RESET"; read -rs DB_PASSWORD; printf '\n'
   printf '  %sADMIN_BOOTSTRAP_PASSWORD (안 보임):%s ' "$BOLD" "$RESET"; read -rs ADMIN_BOOTSTRAP_PASSWORD; printf '\n'
 fi
@@ -487,7 +487,7 @@ if [[ -n "$GHCR_TOKEN" ]]; then
 fi
 say "이미지를 받고 컨테이너를 띄웁니다 (첫 pull 은 1~2분)..."
 _ssh "cd $REMOTE_DIR && docker compose pull -q && docker compose up -d"
-say "백엔드가 Aiven 에 붙어 뜨기를 기다리는 중 (최대 2분)..."
+say "백엔드가 DB 에 붙어 뜨기를 기다리는 중 (최대 2분)..."
 health=""
 for _ in $(seq 1 30); do
   health=$(_ssh "docker inspect --format '{{.State.Health.Status}}' company-cms-backend-1" 2>/dev/null || true)

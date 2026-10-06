@@ -31,7 +31,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 // 첨부파일을 S3 호환 오브젝트 스토리지(Oracle Cloud Object Storage)에 저장한다. file.storage=s3 일 때만 켜진다.
-// DB(Aiven)는 여러 PC·서버가 공유하는데 파일만 각자의 로컬 디스크에 두면 다른 곳에서 올린 첨부파일을 못 받으므로,
+// DB 는 여러 PC·서버가 공유하는데 파일만 각자의 로컬 디스크에 두면 다른 곳에서 올린 첨부파일을 못 받으므로,
 // 파일도 한 곳(버킷)에 모은다. stored_url 형식은 로컬 저장소와 같은 "/files/<uuid>.<ext>" 를 유지해
 // 기존 DB 행과 컨트롤러 코드를 바꾸지 않는다 (마지막 경로 조각이 오브젝트 키).
 @Service
