@@ -53,15 +53,24 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 
+    // 구독은 고객(회원) 계정의 일이다. 직원·팀장·관리자는 화면에서도 "모든 기능 이용 가능"으로 버튼을 숨긴다
+    private static void assertCustomer(AuthenticatedUser user) {
+        if (user.isEmployee() || user.isManager()) {
+            throw new org.springframework.security.access.AccessDeniedException("직원·관리자 계정은 구독을 바꿀 수 없습니다.");
+        }
+    }
+
     @PostMapping("/me/subscribe")
     public ResponseEntity<Void> subscribe(
             @Valid @RequestBody SubscribeRequest request, @AuthenticationPrincipal AuthenticatedUser currentUser) {
+        assertCustomer(currentUser);
         userService.subscribe(currentUser.userId(), request.plan(), request.billingCycleOrDefault());
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/me/unsubscribe")
     public ResponseEntity<Void> unsubscribe(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        assertCustomer(currentUser);
         userService.unsubscribe(currentUser.userId());
         return ResponseEntity.noContent().build();
     }

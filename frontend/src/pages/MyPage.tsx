@@ -8,6 +8,8 @@ import { Header } from "../components/Header";
 import { inputStyle as sharedInputStyle, panelCardStyle, verifyButtonStyle } from "../styles/shared";
 import { formatCountdown, useEmailVerification } from "../auth/useEmailVerification";
 import { LogoLoader } from "../components/LogoLoader";
+import { formatDate, formatDay } from "../lib/format";
+import { nextBillingDate } from "../data/plans";
 import { PasswordInput } from "../components/PasswordInput";
 
 const PLAN_LABELS: Record<CurrentUser["plan"], string> = { FREE: "Free", LITE: "Lite", PRO: "Pro", SUPER: "Super" };
@@ -159,6 +161,13 @@ function ProfileCard({ user, onSaved, onWithdrawn, showPlan = true }: { user: Cu
     ["구분", roleLabel(user)],
     ...(showPlan
       ? [["요금제", `${PLAN_LABELS[user.plan]}${user.subscribed ? ` (${user.billingCycle === "YEARLY" ? "연간" : "월간"} 구독 중)` : ""}`] as [string, string]]
+      : []),
+    // 구독 중이면 시작(변경)일과 다음 결제 예정일 (데모라 실제 결제는 없다)
+    ...(showPlan && user.subscribed && user.subscribedAt
+      ? ([
+          ["구독 시작일", formatDate(user.subscribedAt)],
+          ["다음 결제 예정일", `${formatDay(nextBillingDate(user.subscribedAt, user.billingCycle === "YEARLY" ? "yearly" : "monthly"))} (데모)`],
+        ] as [string, string][])
       : []),
   ];
 

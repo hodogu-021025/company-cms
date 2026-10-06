@@ -8,6 +8,8 @@ export interface CurrentUser {
   plan: SubscriptionPlan;
   billingCycle: BillingCycle;
   subscribed: boolean;
+  // 구독을 시작하거나 플랜·결제 주기를 바꾼 시각 (미구독이면 null). 마이페이지의 구독 시작일·다음 결제 예정일
+  subscribedAt?: string | null;
 }
 
 export type SubscriptionPlan = "FREE" | "LITE" | "PRO" | "SUPER";

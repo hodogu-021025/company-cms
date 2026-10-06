@@ -18,16 +18,18 @@ public record CurrentUserResponse(
         List<String> roles,
         SubscriptionPlan plan,
         BillingCycle billingCycle,
-        boolean subscribed
+        boolean subscribed,
+        // 구독을 시작하거나 플랜·결제 주기를 바꾼 시각 (미구독이면 null). 마이페이지의 구독 시작일·다음 결제 예정일
+        java.time.LocalDateTime subscribedAt
 ) {
 
     public static CurrentUserResponse of(Long userId, String username, Collection<String> roles, UserProfile profile) {
         return new CurrentUserResponse(userId, username, profile.fullName(), profile.email(), profile.phoneNumber(),
-                List.copyOf(roles), profile.plan(), profile.billingCycle(), profile.subscribed());
+                List.copyOf(roles), profile.plan(), profile.billingCycle(), profile.subscribed(), profile.subscribedAt());
     }
 
     public static CurrentUserResponse from(User user, List<String> roles) {
         return new CurrentUserResponse(user.getId(), user.getUsername(), user.getFullName(), user.getEmail(), user.getPhoneNumber(),
-                roles, user.getPlan(), user.getBillingCycle(), user.isSubscribed());
+                roles, user.getPlan(), user.getBillingCycle(), user.isSubscribed(), user.getSubscribedAt());
     }
 }

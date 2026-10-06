@@ -98,7 +98,7 @@ public class UserService {
 
     @Transactional
     public void subscribe(Long userId, SubscriptionPlan plan, BillingCycle billingCycle) {
-        findUser(userId).subscribe(plan, billingCycle);
+        findUser(userId).subscribe(plan, billingCycle, java.time.LocalDateTime.now());
     }
 
     @Transactional
@@ -113,7 +113,7 @@ public class UserService {
     public UserProfile getProfile(Long userId) {
         User user = findUser(userId);
         return new UserProfile(
-                user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.getPlan(), user.getBillingCycle());
+                user.getFullName(), user.getEmail(), user.getPhoneNumber(), user.getPlan(), user.getBillingCycle(), user.getSubscribedAt());
     }
 
     // 본인 정보 수정. 이메일은 unique 컬럼이라, 다른 사람이 쓰는 주소로 바꾸려 하면 DB 제약 오류(500) 대신

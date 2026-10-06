@@ -58,6 +58,10 @@ public class User extends BaseTimeEntity {
     @Column(name = "billing_cycle", length = 20, nullable = false)
     private BillingCycle billingCycle;
 
+    // 구독을 시작하거나 플랜·결제 주기를 바꾼 시각 (V55). 미구독이면 null
+    @Column(name = "subscribed_at")
+    private LocalDateTime subscribedAt;
+
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
@@ -137,9 +141,13 @@ public class User extends BaseTimeEntity {
         this.failedLoginAttempts = 0;
     }
 
-    public void subscribe(SubscriptionPlan plan, BillingCycle billingCycle) {
+    public void subscribe(SubscriptionPlan plan, BillingCycle billingCycle, LocalDateTime at) {
         if (!plan.isPaid()) {
             throw new IllegalArgumentException("유료 플랜(LITE/PRO/SUPER)만 구독할 수 있습니다.");
+        }
+        // 같은 플랜·주기로 다시 눌렀으면 시작일을 바꾸지 않는다
+        if (this.plan != plan || this.billingCycle != billingCycle || this.subscribedAt == null) {
+            this.subscribedAt = at;
         }
         this.plan = plan;
         this.billingCycle = billingCycle;
@@ -148,6 +156,7 @@ public class User extends BaseTimeEntity {
     public void unsubscribe() {
         this.plan = SubscriptionPlan.FREE;
         this.billingCycle = BillingCycle.MONTHLY;
+        this.subscribedAt = null;
     }
 
     public boolean isSubscribed() {

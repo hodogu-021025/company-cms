@@ -39,6 +39,10 @@ class SubscriptionTest {
     private LoggingVerificationMailer mailer;
 
     private String token;
+    @Autowired
+    private com.company.cms.domain.user.repository.RoleRepository roleRepository;
+    @Autowired
+    private com.company.cms.domain.user.service.UserSecurityStateService userSecurityStateService;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -141,6 +145,40 @@ class SubscriptionTest {
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.plan").value("FREE"))
                 .andExpect(jsonPath("$.subscribed").value(false));
+    }
+
+    // 마이페이지가 구독 시작일·다음 결제 예정일을 보여주도록 시작(또는 플랜·주기 변경) 시각을 남긴다
+    @Test
+    void 구독_시작일은_구독할_때_남고_같은_플랜을_다시_눌러도_그대로이며_해지하면_비워진다() throws Exception {
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.subscribedAt").isEmpty());
+        subscribe("LITE").andExpect(status().isNoContent());
+        String first = objectMapper.readTree(mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andReturn().getResponse().getContentAsString()).get("subscribedAt").asText();
+        org.junit.jupiter.api.Assertions.assertFalse(first.isBlank() || first.equals("null"));
+
+        subscribe("LITE").andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.subscribedAt").value(first));
+
+        mockMvc.perform(post("/api/users/me/unsubscribe").header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.subscribedAt").isEmpty());
+    }
+
+    // 구독은 고객 계정의 일이다. 직원 권한이 있으면 구독·해지를 받지 않는다
+    @Test
+    void 직원_계정은_구독을_바꿀_수_없다() throws Exception {
+        var user = userRepository.findByUsername(USERNAME).orElseThrow();
+        var employeeRole = roleRepository.findByRoleName("ROLE_EMPLOYEE")
+                .orElseGet(() -> roleRepository.save(com.company.cms.domain.user.entity.Role.builder().roleName("ROLE_EMPLOYEE").description("사원").build()));
+        userRoleRepository.save(new com.company.cms.domain.user.entity.UserRole(user, employeeRole));
+        userSecurityStateService.evict(user.getId());
+
+        subscribe("PRO").andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/users/me/unsubscribe").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -87,6 +87,26 @@ export function monthlyPriceFor(plan: Plan, billing: Billing): number {
   return Math.round((plan.price * (1 - YEARLY_DISCOUNT)) / 100) * 100;
 }
 
+// 확인 창·안내에 쓰는 결제 금액 한 줄: "월 29,900원" / "월 25,400원 (연 304,800원)"
+export function priceSummary(plan: Plan, billing: Billing): string {
+  const monthly = monthlyPriceFor(plan, billing);
+  if (billing === "monthly" || plan.price === 0) return `월 ${formatPrice(monthly)}`;
+  return `월 ${formatPrice(monthly)} (연 ${formatPrice(monthly * 12)})`;
+}
+
+// 다음 결제 예정일: 구독 시작(변경)일에서 결제 주기(1개월·12개월)만큼씩 더해 오늘 뒤의 첫 날. 데모라 실제 결제는 없다
+export function nextBillingDate(subscribedAt: string, billing: Billing, today: Date = new Date()): Date {
+  const start = new Date(subscribedAt);
+  const step = billing === "yearly" ? 12 : 1;
+  for (let months = step; ; months += step) {
+    const next = new Date(start.getFullYear(), start.getMonth() + months, 1);
+    // 31일에 시작했는데 다음 달이 30일까지면 그 달 마지막 날로 맞춘다
+    const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    next.setDate(Math.min(start.getDate(), lastDay));
+    if (next > today) return next;
+  }
+}
+
 export function queriesText(plan: Plan): string {
   return plan.limits.queriesPerMonth === null ? "무제한" : `월 ${plan.limits.queriesPerMonth}회`;
 }

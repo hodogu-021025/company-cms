@@ -1,11 +1,11 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
-import { apiJson } from "../api/client";
+import { ApiError, apiJson } from "../api/client";
 import { isMember } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
-import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, type Billing, type Plan, type PlanId } from "../data/plans";
+import { PLANS, YEARLY_DISCOUNT_PERCENT, formatPrice, monthlyPriceFor, planById, priceSummary, type Billing, type Plan, type PlanId } from "../data/plans";
 
 const buttonBase: CSSProperties = {
   display: "block",
@@ -98,8 +98,20 @@ export function PricingPage() {
   const currentPlan: PlanId = user ? (user.plan.toLowerCase() as PlanId) : "free";
   const currentBilling: Billing = user?.billingCycle === "YEARLY" ? "yearly" : "monthly";
 
+  // 한 번 눌러 바로 바뀌지 않게 무엇으로 바뀌는지와 금액을 보여 주고 묻는다 (데모라 실제 결제는 없다)
+  function confirmText(plan: PlanId): string {
+    if (plan === "free") {
+      return `구독을 해지할까요?\n${planById(currentPlan).name}에서 Free 플랜으로 바뀝니다.`;
+    }
+    const target = planById(plan);
+    const cycle = billing === "yearly" ? "연간 결제" : "월간 결제";
+    const verb = plan === currentPlan ? `${cycle}로 바꿀까요?` : subscribed ? "이 플랜으로 바꿀까요?" : "구독할까요?";
+    return `${target.name} · ${cycle} · ${priceSummary(target, billing)}\n${verb}\n\n데모 서비스라 실제 결제는 이루어지지 않습니다.`;
+  }
+
   async function changeSubscription(plan: PlanId) {
     if (!user) return;
+    if (!window.confirm(confirmText(plan))) return;
     setError(null);
     setSubmitting(true);
     try {
@@ -112,8 +124,8 @@ export function PricingPage() {
         });
       }
       await refreshUser();
-    } catch {
-      setError("처리에 실패했습니다. 잠시 후 다시 시도해주세요.");
+    } catch (err) {
+      setError(err instanceof ApiError && err.message ? err.message : "처리에 실패했습니다. 잠시 후 다시 시도해주세요.");
     } finally {
       setSubmitting(false);
     }
@@ -166,6 +178,10 @@ export function PricingPage() {
         <h1 className="page-fade-up" style={{ margin: "0 0 8px", fontSize: 32 }}>요금제</h1>
         <p className="page-fade-up" style={{ margin: "0 0 28px", fontSize: 15, color: "var(--color-text-muted)", textAlign: "center", animationDelay: "0.1s" }}>
           사용 규모에 맞는 플랜을 선택하세요. 언제든 변경할 수 있습니다.
+        </p>
+        {/* 결제 화면 없이 바로 바뀌므로 실제 돈이 나간 줄 오해하지 않게 위쪽에 알린다 */}
+        <p role="note" className="page-fade-up" style={{ margin: "-16px 0 28px", fontSize: 13, fontWeight: 600, color: "var(--color-warning)", textAlign: "center", animationDelay: "0.15s" }}>
+          데모 서비스로 실제 결제는 이루어지지 않습니다.
         </p>
 
         <div
