@@ -18,7 +18,9 @@ public enum NotificationType {
     // 근태 정정 요청이 승인됨 / 반려됨 (AttendanceCorrectionService)
     CORRECTION_APPROVED, CORRECTION_REJECTED,
     // 끝내지 않은 초과 근무를 자정(24:00)에 자동 종료함. 누르면 그 날짜의 정정 요청 양식으로 간다
-    OVERTIME_AUTO_ENDED;
+    OVERTIME_AUTO_ENDED,
+    // 전자결재 (ApprovalService): 내 차례인 결재 요청 / 내 문서 최종 승인 / 내 문서 반려 / 참조자로 받은 문서
+    APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CC;
 
     // 같은 내용이 STAR Bot 방에도 가는 알림 (휴가 결과, 근태 정정 결과). 읽음 상태를 봇 방과 맞춘다
     public static final Set<NotificationType> BOT_ROOM = EnumSet.of(LEAVE_TEAM_APPROVED, LEAVE_APPROVED, LEAVE_REJECTED,

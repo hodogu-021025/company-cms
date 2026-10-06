@@ -52,10 +52,11 @@ public class UserService {
     private final com.company.cms.domain.attendance.repository.AttendanceCorrectionRepository attendanceCorrectionRepository;
     private final com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRequestRepository;
     private final com.company.cms.domain.post.repository.PostCommentRepository postCommentRepository;
+    private final com.company.cms.domain.approval.repository.ApprovalDocumentRepository approvalDocumentRepository;
 
     public static final String BOT_MANAGED_MESSAGE = "알림 봇 계정은 관리할 수 없습니다.";
     public static final String SELF_ADMIN_REVOKE_MESSAGE = "자신의 관리자 권한은 회수할 수 없습니다. 다른 관리자에게 요청해주세요.";
-    public static final String HAS_RECORDS_MESSAGE = "작성한 글·답변·댓글이나 근태·휴가 기록이 있는 계정은 삭제할 수 없습니다. 퇴사 처리는 잠금을 사용하세요.";
+    public static final String HAS_RECORDS_MESSAGE = "작성한 글·답변·댓글, 근태·휴가 기록이나 결재 문서가 있는 계정은 삭제할 수 없습니다. 퇴사 처리는 잠금을 사용하세요.";
 
     // 관리자가 아니어도(비회원 신분에서) 스스로 가입하는 경로. 항상 MEMBER 권한만 부여한다 -
     // 직원·팀장·관리자도 먼저 이렇게 가입하고, 관리자가 계정 관리에서 권한을 부여한다.
@@ -242,7 +243,8 @@ public class UserService {
     private boolean hasRecords(Long userId) {
         return postRepository.existsByAuthorId(userId) || inquiryAnswerRepository.existsByAuthorId(userId)
                 || postCommentRepository.existsByAuthorId(userId) || attendanceRecordRepository.existsByUserId(userId)
-                || leaveRequestRepository.existsByUserId(userId) || attendanceCorrectionRepository.existsByUserId(userId);
+                || leaveRequestRepository.existsByUserId(userId) || attendanceCorrectionRepository.existsByUserId(userId)
+                || approvalDocumentRepository.existsByDrafterId(userId);
     }
 
     // 관리 대상 계정. 알림 봇은 관리하지 않는다 (지우거나 잠그면 휴가·정정 알림이 끊긴다)

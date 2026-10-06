@@ -108,7 +108,7 @@ export const INTRANET_MENUS: NavMenu[] = [
       { label: "휴가 승인", to: "/intranet/attendance/approvals", roles: ["ROLE_MANAGER", "ROLE_ADMIN"] },
     ],
   },
-  { key: "in-approval", label: "결재", to: "/intranet/approval", subLinks: [{ label: "결재함", to: "/intranet/approval" }] },
+  { key: "in-approval", label: "결재", to: "/intranet/approval", subLinks: [{ label: "결재함", to: "/intranet/approval" }, { label: "기안하기", to: "/intranet/approval/new" }] },
   // 채용: 팀장은 자기 부서 직군의 지원서·적성검사 문항을, 관리자는 전부 다룬다
   {
     key: "in-careers",

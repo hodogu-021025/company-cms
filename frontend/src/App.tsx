@@ -60,13 +60,15 @@ const SchedulePage = lazyPage(() => import("./pages/intranet/SchedulePage"), "Sc
 const AttendancePage = lazyPage(() => import("./pages/intranet/AttendancePage"), "AttendancePage");
 const LeavePage = lazyPage(() => import("./pages/intranet/LeavePage"), "LeavePage");
 const LeaveApprovalPage = lazyPage(() => import("./pages/intranet/LeaveApprovalPage"), "LeaveApprovalPage");
+const ApprovalBoxPage = lazyPage(() => import("./pages/intranet/ApprovalBoxPage"), "ApprovalBoxPage");
+const ApprovalWritePage = lazyPage(() => import("./pages/intranet/ApprovalWritePage"), "ApprovalWritePage");
+const ApprovalDetailPage = lazyPage(() => import("./pages/intranet/ApprovalDetailPage"), "ApprovalDetailPage");
 const TeamAttendancePage = lazyPage(() => import("./pages/intranet/TeamAttendancePage"), "TeamAttendancePage");
 const MyDepartmentPage = lazyPage(() => import("./pages/intranet/MyDepartmentPage"), "MyDepartmentPage");
 const OrgChartPage = lazyPage(() => import("./pages/intranet/OrgChartPage"), "OrgChartPage");
 const DepartmentAdminPage = lazyPage(() => import("./pages/admin/DepartmentAdminPage"), "DepartmentAdminPage");
 const HolidayAdminPage = lazyPage(() => import("./pages/admin/HolidayAdminPage"), "HolidayAdminPage");
 const NotFoundPage = lazyPage(() => import("./pages/NotFoundPage"), "NotFoundPage");
-const IntranetPlaceholderPage = lazy(() => import("./pages/intranet/IntranetPlaceholderPage").then((m) => ({ default: m.IntranetPlaceholderPage })));
 const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionAdminPage"), "ChatQuestionAdminPage");
 const CheckoutPage = lazyPage(() => import("./pages/CheckoutPage"), "CheckoutPage");
 const PaymentReceiptPage = lazyPage(() => import("./pages/PaymentReceiptPage"), "PaymentReceiptPage");
@@ -151,7 +153,10 @@ function App() {
               <Route path="/intranet/attendance/team" element={<RequireManager><TeamAttendancePage /></RequireManager>} />
               <Route path="/intranet/department" element={intranet(<MyDepartmentPage />)} />
               <Route path="/intranet/department/chart" element={intranet(<OrgChartPage />)} />
-              <Route path="/intranet/approval" element={intranet(<IntranetPlaceholderPage title="결재" description="기안 작성과 결재 진행 상황을 확인하는 전자 결재 화면입니다." />)} />
+              <Route path="/intranet/approval" element={intranet(<ApprovalBoxPage />)} />
+              <Route path="/intranet/approval/new" element={intranet(<ApprovalWritePage />)} />
+              <Route path="/intranet/approval/:id" element={intranet(<ApprovalDetailPage />)} />
+              <Route path="/intranet/approval/:id/edit" element={intranet(<ApprovalWritePage />)} />
               <Route path="/inquiries" element={<InquiryMainPage />} />
               <Route path="/inquiries/new" element={authed(<InquiryFormPage />)} />
               <Route path="/inquiries/history" element={<InquiryHistoryPage />} />
