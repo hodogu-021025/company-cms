@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import {
   METHOD_LABELS,
   TEST_CARDS,
+  isTestCardNumber,
   checkout,
   detectBrand,
   fetchQuote,
@@ -73,7 +74,10 @@ export function CheckoutPage() {
 
   const plan = planById(planId);
   const cycleLabel = cycle === "YEARLY" ? "연간 결제" : "월간 결제";
-  const cardReady = cardNumber.replace(/\D/g, "").length === 16 && expiry.length === 5 && cvc.length === 3 && holderName.trim() !== "";
+  // 16자리를 다 넣었는데 테스트 카드가 아니면 결제 버튼을 막고 칸 아래에 알린다
+  const cardComplete = cardNumber.replace(/\D/g, "").length === 16;
+  const notTestCard = cardComplete && !isTestCardNumber(cardNumber);
+  const cardReady = cardComplete && !notTestCard && expiry.length === 5 && cvc.length === 3 && holderName.trim() !== "";
   const canPay = !submitting && quote !== null && agreed && (method !== "CARD" || cardReady);
   // 연간은 월 정가 × 12 와 실제 결제 금액의 차이가 할인
   const listTotal = cycle === "YEARLY" ? plan.price * 12 : plan.price;
@@ -160,9 +164,16 @@ export function CheckoutPage() {
                         autoComplete="off"
                         value={cardNumber}
                         onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+                        aria-invalid={notTestCard || undefined}
+                        aria-describedby={notTestCard ? "card-number-error" : undefined}
                         placeholder="0000 0000 0000 0000"
                         style={{ ...inputStyle, letterSpacing: 1 }}
                       />
+                      {notTestCard && (
+                        <p id="card-number-error" role="alert" style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-danger)" }}>
+                          데모 결제라 아래 테스트 카드 번호만 사용할 수 있습니다. 실제 카드 번호는 입력하지 마세요.
+                        </p>
+                      )}
                     </Field>
                     <Field label="유효기간 (MM/YY)" id="card-expiry">
                       <input id="card-expiry" inputMode="numeric" autoComplete="off" value={expiry} onChange={(e) => setExpiry(formatExpiry(e.target.value))} placeholder="12/30" style={inputStyle} />

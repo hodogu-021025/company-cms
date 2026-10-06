@@ -2,9 +2,11 @@ package com.company.cms.domain.billing;
 
 import com.company.cms.common.dto.PageResponse;
 import com.company.cms.domain.user.entity.BillingCycle;
+import com.company.cms.domain.user.entity.RoleTier;
 import com.company.cms.domain.user.entity.SubscriptionPlan;
 import com.company.cms.domain.user.entity.User;
 import com.company.cms.domain.user.repository.UserRepository;
+import com.company.cms.domain.user.repository.UserRoleRepository;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -53,6 +55,7 @@ public class BillingService {
 
     private final PaymentRepository paymentRepository;
     private final UserRepository userRepository;
+    private final UserRoleRepository userRoleRepository;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
@@ -154,6 +157,17 @@ public class BillingService {
         return refund == null ? null : PaymentResponse.of(refund, false, false);
     }
 
+    // 구독을 끝낸다: 계정을 지우거나(탈퇴·관리자 삭제) 직원 이상으로 등급을 바꿀 때. 남은 기간이 있으면 환불하고 Free 로 바꾼다.
+    // 구독 중이 아니면 아무것도 하지 않는다. 환불이 없으면 null
+    @Transactional
+    public PaymentResponse endSubscription(Long userId, Payment.Reason reason) {
+        User user = userRepository.findAndLockById(userId).orElse(null);
+        if (user == null || !user.isSubscribed()) return null;
+        Payment refund = refundCurrent(user, reason, now());
+        user.unsubscribe();
+        return refund == null ? null : PaymentResponse.of(refund, false, false);
+    }
+
     public PageResponse<PaymentResponse> myPayments(Long userId, int page) {
         return toPage(paymentRepository.findAllByUserIdOrderByIdDesc(userId, PageRequest.of(Math.max(page, 0), PAGE_SIZE)), p -> false);
     }
@@ -229,13 +243,21 @@ public class BillingService {
         User user = userRepository.findAndLockById(userId).orElse(null);
         if (user == null || !user.isSubscribed() || user.getSubscriptionEndsAt() == null) return 0;
         Payment last = paymentRepository.findFirstByUserIdAndKindOrderByIdDesc(userId, Payment.Kind.PAYMENT).orElse(null);
+        // 갱신하지 않고 Free 로 돌리는 경우: 직원 이상은 구독 없이 모든 기능을 쓰고(해지 버튼도 없다),
+        // 결제 기록이 없는 구독(결제 기능 이전부터 이용)은 다시 결제할 수단이 없다
+        boolean staff = userRoleRepository.findRoleNamesByUserId(userId).stream().anyMatch(RoleTier.STAFF_ROLES::contains);
+        if (staff || last == null) {
+            log.info("구독 자동 갱신 대신 해지 user={} ({})", userId, staff ? "직원 계정" : "결제 수단 없음");
+            user.unsubscribe();
+            return 0;
+        }
         int count = 0;
         LocalDateTime start = user.getSubscriptionEndsAt();
         while (!start.isAfter(now) && count < MAX_RENEWALS_PER_RUN) {
             LocalDateTime end = start.plusMonths(PlanPricing.periodMonths(user.getBillingCycle()));
             paymentRepository.save(Payment.charge(orderId(now), userId, user.getFullName(), user.getEmail(), Payment.Reason.RENEWAL,
                     user.getPlan(), user.getBillingCycle(), PlanPricing.chargeAmount(user.getPlan(), user.getBillingCycle()),
-                    last == null ? Payment.Method.CARD : last.getMethod(), last == null ? null : last.getCardBrand(), last == null ? null : last.getCardLast4(), approvalNo(), start, end, now));
+                    last.getMethod(), last.getCardBrand(), last.getCardLast4(), approvalNo(), start, end, now));
             user.extendSubscription(end);
             start = end;
             count++;

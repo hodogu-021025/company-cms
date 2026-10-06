@@ -128,6 +128,26 @@ describe("CheckoutPage", () => {
     expect(auth.refreshUser).not.toHaveBeenCalled();
   });
 
+  it("테스트 카드가 아닌 16자리 번호는 서버로 보내지 않고 칸 아래에 알린다", async () => {
+    renderAt("/pricing/checkout?plan=lite&billing=monthly");
+    await screen.findByText("결제 금액");
+    await userEvent.type(screen.getByLabelText("카드 번호"), "1234567812345678");
+    await userEvent.type(screen.getByLabelText("유효기간 (MM/YY)"), "1230");
+    await userEvent.type(screen.getByLabelText("CVC"), "123");
+    await agree();
+    expect(screen.getByLabelText("카드 번호")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("테스트 카드 번호만 사용할 수 있습니다");
+    const pay = screen.getByRole("button", { name: /결제하기/ });
+    expect(pay).toBeDisabled();
+    await userEvent.click(pay);
+    expect(billing.checkout).not.toHaveBeenCalled();
+
+    // 테스트 카드로 바꾸면 안내가 사라지고 결제할 수 있다
+    await userEvent.click(screen.getByRole("button", { name: "VISA · 승인" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: /결제하기/ })).toBeEnabled();
+  });
+
   it("구독 중이면 남은 기간 환불액을 함께 보여 준다", async () => {
     auth.user = { ...member, plan: "LITE", subscribed: true };
     billing.fetchQuote.mockResolvedValue({ plan: "PRO", billingCycle: "MONTHLY", amount: 29_900, refund: 4_950, periodStart: null, periodEnd: null });

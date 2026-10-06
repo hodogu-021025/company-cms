@@ -32,8 +32,10 @@ import java.util.List;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +87,9 @@ class BillingTest {
             // 환불이 결제를 가리키므로 환불부터 지운다
             sql("DELETE FROM payments WHERE user_id = ? AND kind = 'REFUND'", user.getId());
             sql("DELETE FROM payments WHERE user_id = ?", user.getId());
+            // 탈퇴로 계정이 지워진 결제 기록(user_id 가 비었다)은 이메일로 지운다
+            sql("DELETE FROM payments WHERE user_id IS NULL AND buyer_email = ? AND kind = 'REFUND'", user.getEmail());
+            sql("DELETE FROM payments WHERE user_id IS NULL AND buyer_email = ?", user.getEmail());
             userRoleRepository.deleteAll(userRoleRepository.findAll().stream().filter(ur -> ur.getUser().getId().equals(user.getId())).toList());
             userRepository.findById(user.getId()).ifPresent(userRepository::delete);
             userSecurityStateService.evict(user.getId());
@@ -262,6 +267,65 @@ class BillingTest {
         mockMvc.perform(get("/api/admin/payments/" + payment.get("id").asLong()).header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$.refunded").value(true))
                 .andExpect(jsonPath("$.refundable").value(false));
+    }
+
+    // 결제 기능 이전부터 유료 플랜이던 계정(결제 기록 없음)과 직원 계정은 기간이 끝나도 갱신 결제를 하지 않고 Free 로 돌린다
+    @Test
+    void 결제_기록이_없는_구독과_직원_계정은_자동_갱신하지_않고_Free로_돌린다() throws Exception {
+        User legacy = createUser("billing_test_legacy", role("ROLE_MEMBER", "회원"));
+        User staff = createUser("billing_test_staff", role("ROLE_EMPLOYEE", "직원"));
+        java.time.LocalDateTime ended = java.time.LocalDateTime.now(com.company.cms.common.config.ClockConfig.ZONE).minusMinutes(1).withNano(0);
+        for (User u : List.of(legacy, staff)) {
+            sql("UPDATE users SET plan = 'PRO', billing_cycle = 'MONTHLY', subscribed_at = ?, subscription_ends_at = ? WHERE user_id = ?",
+                    ended.minusMonths(1), ended, u.getId());
+        }
+
+        billingService.renewDue();
+
+        for (User u : List.of(legacy, staff)) {
+            User after = userRepository.findById(u.getId()).orElseThrow();
+            assertEquals("FREE", after.getPlan().name());
+            assertTrue(after.getSubscriptionEndsAt() == null);
+            assertEquals(0, paymentRepository.findAllByUserIdOrderByIdDesc(u.getId(), org.springframework.data.domain.PageRequest.of(0, 10)).getTotalElements());
+        }
+    }
+
+    // 구독 중인 회원을 직원 이상으로 바꾸면 남은 기간을 환불하고 구독을 끝낸다 (직원은 스스로 해지할 수 없어 갱신이 쌓였다)
+    @Test
+    void 직원으로_바꾸면_남은_기간을_환불하고_구독을_끝낸다() throws Exception {
+        checkout("PRO", "MONTHLY", VISA_OK).andExpect(status().isOk());
+        User admin = createUser("billing_test_admin", role("ROLE_ADMIN", "관리자"));
+        String adminToken = login(admin.getUsername());
+
+        mockMvc.perform(put("/api/admin/users/" + member.getId() + "/tier").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"tier\": \"EMPLOYEE\"}"))
+                .andExpect(status().isNoContent());
+
+        User after = userRepository.findById(member.getId()).orElseThrow();
+        assertEquals("FREE", after.getPlan().name());
+        JsonNode refund = json(mockMvc.perform(get("/api/admin/payments").param("kind", "REFUND").param("q", member.getEmail())
+                .header("Authorization", "Bearer " + adminToken))).get("content").get(0);
+        assertEquals("ADMIN", refund.get("reason").asText());
+        assertTrue(refund.get("amount").asInt() >= 29_000);
+    }
+
+    // 구독 중에 탈퇴하면 남은 기간을 환불한다. 계정은 지워져도 결제·환불 기록은 구매자 이름·이메일과 함께 남는다
+    @Test
+    void 탈퇴하면_남은_기간을_환불하고_결제_기록은_남는다() throws Exception {
+        checkout("LITE", "MONTHLY", VISA_OK).andExpect(status().isOk());
+
+        mockMvc.perform(delete("/api/users/me").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"" + RAW_PASSWORD + "\"}"))
+                .andExpect(status().isNoContent());
+
+        assertTrue(userRepository.findById(member.getId()).isEmpty());
+        List<java.util.Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT kind, reason, amount, user_id FROM payments WHERE buyer_email = ? ORDER BY payment_id", member.getEmail());
+        assertEquals(2, rows.size());
+        assertEquals("REFUND", rows.get(1).get("kind"));
+        assertEquals("CANCEL", rows.get(1).get("reason"));
+        assertTrue(((Number) rows.get(1).get("amount")).intValue() >= 9_000);
+        assertTrue(rows.get(1).get("user_id") == null);
     }
 
     private ResultActions checkout(String plan, String cycle, String card) throws Exception {

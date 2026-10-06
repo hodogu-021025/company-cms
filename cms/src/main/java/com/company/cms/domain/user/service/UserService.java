@@ -44,6 +44,8 @@ public class UserService {
     private final EmailVerificationService emailVerificationService;
     private final UserDepartmentLookup departmentLookup;
     private final RefreshTokenService refreshTokenService;
+    // 계정을 지우거나 직원 이상으로 바꿀 때 구독을 끝내고 남은 기간을 환불한다
+    private final com.company.cms.domain.billing.BillingService billingService;
     private final com.company.cms.domain.user.mail.VerificationMailer verificationMailer;
     // 계정을 지우면 DB 가 함께 지우는 기록들 (있으면 지우지 않고 잠근다)
     private final com.company.cms.domain.attendance.repository.AttendanceRecordRepository attendanceRecordRepository;
@@ -187,6 +189,11 @@ public class UserService {
         if (tier == RoleTier.MEMBER && !current.contains("ROLE_MEMBER")) {
             userRoleRepository.save(new UserRole(user, findRole("ROLE_MEMBER")));
         }
+        // 직원 이상은 구독 없이 모든 기능을 쓰고 스스로 해지할 수도 없다. 구독 중이던 회원이면 남은 기간을 환불하고 끝낸다
+        // (남겨 두면 자동 갱신 결제가 계속 쌓였다)
+        if (tier != RoleTier.MEMBER) {
+            billingService.endSubscription(userId, com.company.cms.domain.billing.Payment.Reason.ADMIN);
+        }
         // 바뀐 권한이 토큰 만료(30분)를 기다리지 않고 다음 요청부터 바로 반영되게 (필터는 캐시된 지금 권한을 쓴다)
         userSecurityStateService.evict(userId);
 
@@ -229,7 +236,7 @@ public class UserService {
         if (hasRecords(userId)) {
             throw new IllegalArgumentException(HAS_RECORDS_MESSAGE);
         }
-        removeUser(user);
+        removeUser(user, com.company.cms.domain.billing.Payment.Reason.ADMIN);
     }
 
     private boolean hasRecords(Long userId) {
@@ -261,12 +268,13 @@ public class UserService {
         if (hasRecords(userId)) {
             throw new IllegalArgumentException("작성한 게시글이나 답변이 있어 바로 탈퇴할 수 없습니다. 관리자에게 문의해주세요.");
         }
-        removeUser(user);
+        removeUser(user, com.company.cms.domain.billing.Payment.Reason.CANCEL);
     }
 
-    // 계정을 지운다. 그 계정이 남긴 문의는 남기되 사람 연결만 끊고, 나머지 참여 기록(근태·휴가·알림·채팅 참여)은 DB 의 ON DELETE 규칙을 따른다
-    private void removeUser(User user) {
+    // 계정을 지운다. 구독 중이면 남은 기간을 환불하고 끝낸다 (결제 기록은 구매자 이름·이메일과 함께 남는다). 그 계정이 남긴 문의는 남기되 사람 연결만 끊고, 나머지 참여 기록(근태·휴가·알림·채팅 참여)은 DB 의 ON DELETE 규칙을 따른다
+    private void removeUser(User user, com.company.cms.domain.billing.Payment.Reason refundReason) {
         Long userId = user.getId();
+        billingService.endSubscription(userId, refundReason);
         inquiryRepository.detachAssignedUser(userId);
         inquiryRepository.detachSubmittedByUser(userId);
         userRoleRepository.deleteAllByUserId(userId);

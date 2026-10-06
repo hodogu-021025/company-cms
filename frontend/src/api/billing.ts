@@ -70,6 +70,12 @@ export const TEST_CARDS: { number: string; label: string }[] = [
   { number: "4000 0000 0000 9995", label: "거절 (잔액 부족)" },
 ];
 
+// 테스트 카드 번호인지 (띄어쓰기·하이픈 무시). 결제 화면은 아닌 번호를 서버로 보내지 않는다 (실제 카드 번호가 브라우저 밖으로 나가지 않게)
+export function isTestCardNumber(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  return TEST_CARDS.some((card) => card.number.replace(/\D/g, "") === digits);
+}
+
 export const REASON_LABELS: Record<PaymentReason, string> = {
   NEW: "신규 구독",
   CHANGE: "플랜 변경",
