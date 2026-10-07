@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAdmin } from "./auth/RequireAdmin";
 import { RequireManager } from "./auth/RequireManager";
@@ -13,6 +13,10 @@ import { InquiryFloatingButton } from "./components/InquiryFloatingButton";
 import { AiChatWidget } from "./components/AiChatWidget";
 import { CustomCursor } from "./components/CustomCursor";
 import { ScrollToTop } from "./components/ScrollToTop";
+import { VisitTracker } from "./components/VisitTracker";
+import { PageTitle } from "./components/PageTitle";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { loadWithReload } from "./lib/lazyRetry";
 import { Footer } from "./components/Footer";
 import { IntranetOverlays } from "./components/intranet/IntranetOverlays";
 // 첫 화면(HomePage)만 메인 번들에 두고 나머지 페이지는 라우트에 처음 진입할 때 내려받는다.
@@ -21,7 +25,8 @@ function lazyPage<T extends Record<string, ComponentType<object>>>(
   loader: () => Promise<T>,
   name: keyof T,
 ) {
-  return lazy(() => loader().then((module) => ({ default: module[name] })));
+  // 배포 뒤 예전 페이지 파일을 못 받으면 한 번 새로고침한다 (lib/lazyRetry)
+  return lazy(() => loadWithReload(loader).then((module) => ({ default: module[name] })));
 }
 
 const PostListPage = lazyPage(() => import("./pages/PostListPage"), "PostListPage");
@@ -73,11 +78,17 @@ const ChatQuestionAdminPage = lazyPage(() => import("./pages/admin/ChatQuestionA
 const CheckoutPage = lazyPage(() => import("./pages/CheckoutPage"), "CheckoutPage");
 const PaymentReceiptPage = lazyPage(() => import("./pages/PaymentReceiptPage"), "PaymentReceiptPage");
 const PaymentAdminPage = lazyPage(() => import("./pages/admin/PaymentAdminPage"), "PaymentAdminPage");
+const StatsAdminPage = lazyPage(() => import("./pages/admin/StatsAdminPage"), "StatsAdminPage");
 
 // 예전 공개 공지 상세 주소(/notices/:id)는 인트라넷 글 상세로 보낸다 (직원이 아니면 거기서 로그인·권한 안내가 뜬다)
 function NoticeRedirect() {
   const { id } = useParams();
   return <Navigate to={`/board/${id}`} replace />;
+}
+
+function RouteErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>;
 }
 
 function authed(page: ReactNode) {
@@ -96,6 +107,10 @@ function App() {
         <BrowserRouter>
           {/* 링크로 페이지를 옮기면 맨 위에서 시작한다 (뒤로 가기는 보던 자리 유지) */}
           <ScrollToTop />
+          {/* 공개 화면을 열 때마다 방문 신호를 보낸다 (관리자 통계의 방문자 수) */}
+          <VisitTracker />
+          {/* 경로마다 브라우저 탭 제목 ("요금제 · STAR") */}
+          <PageTitle />
           {/* 로고 모양 커스텀 커서 (마우스 기기에서만, 인트라넷 제외) — 경로를 봐야 해서 라우터 안에 둔다 */}
           <CustomCursor />
           {/* 오른쪽 위 고정 버튼들(위: 문의/답변 알림, 아래: STAR AI 채팅): 모든 페이지에서 보인다.
@@ -107,6 +122,8 @@ function App() {
           {/* 내용이 짧은 페이지에서도 푸터가 화면 바닥에 붙도록 본문을 flex: 1 로 늘린다 */}
           <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
           <div style={{ flex: 1 }}>
+          {/* 화면에서 예상 못 한 오류가 나도 사이트 전체가 하얗게 비지 않게 안내를 보여 준다. 다른 경로로 옮기면 다시 그린다 */}
+          <RouteErrorBoundary>
           <Suspense fallback={<LogoLoader style={{ padding: "80px 0" }} />}>
             <Routes>
               <Route path="/" element={<HomePage />} />
@@ -193,6 +210,7 @@ function App() {
               <Route path="/admin/departments" element={<RequireAdmin><DepartmentAdminPage /></RequireAdmin>} />
               <Route path="/admin/holidays" element={<RequireAdmin><HolidayAdminPage /></RequireAdmin>} />
               <Route path="/admin/payments" element={<RequireAdmin><PaymentAdminPage /></RequireAdmin>} />
+              <Route path="/admin/stats" element={<RequireAdmin><StatsAdminPage /></RequireAdmin>} />
               <Route path="/admin/payments/:id" element={<RequireAdmin><PaymentReceiptPage admin /></RequireAdmin>} />
               {/* 채용 관리·공고 관리·문제 관리: 인트라넷 "채용" 메뉴. 팀장은 자기 부서 직군, 관리자는 전부 (관리자 드롭다운에는 두지 않는다) */}
               <Route path="/intranet/careers" element={<RequireManager><CareerApplicationAdminPage /></RequireManager>} />
@@ -204,11 +222,13 @@ function App() {
               <Route path="/intranet/admin/inquiries" element={<RequireEmployee><InquiryAdminListPage /></RequireEmployee>} />
               <Route path="/intranet/admin/chat-questions" element={<RequireAdmin><ChatQuestionAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/payments" element={<RequireAdmin><PaymentAdminPage /></RequireAdmin>} />
+              <Route path="/intranet/admin/stats" element={<RequireAdmin><StatsAdminPage /></RequireAdmin>} />
               <Route path="/intranet/admin/payments/:id" element={<RequireAdmin><PaymentReceiptPage admin /></RequireAdmin>} />
               {/* 위 어느 경로에도 안 맞으면 404 (인트라넷 경로면 인트라넷 헤더 유지) */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>
+          </RouteErrorBoundary>
           </div>
           <Footer />
           </div>

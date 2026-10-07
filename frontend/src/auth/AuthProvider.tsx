@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { apiJson, onSessionExpired, setAccessToken } from "../api/client";
 import type { CurrentUser } from "../api/types";
+import { removeStorage, writeStorage } from "../lib/safeStorage";
 import { AuthContext } from "./AuthContext";
 
 // "자동 로그인" 체크 여부를 기억해두는 localStorage 키. 서버에도 함께 보내, 체크하지 않으면 refreshToken 쿠키를
@@ -95,8 +96,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAccessToken(accessToken);
     setUser(me);
 
-    localStorage.setItem(AUTO_LOGIN_KEY, String(autoLogin));
-    sessionStorage.setItem(SESSION_AUTHED_KEY, "true");
+    // 저장소가 막혀 있어도 로그인은 된 것이다 (여기서 오류가 나면 로그인 화면이 "실패"로 보였다). 새로고침하면 다시 로그인할 뿐이다
+    writeStorage(AUTO_LOGIN_KEY, String(autoLogin));
+    writeStorage(SESSION_AUTHED_KEY, "true", "session");
   }
 
   async function logout() {
@@ -106,8 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // 쿠키 삭제 요청이 실패해도 최소한 이 브라우저 탭에서는 로그아웃된 것처럼 동작하도록 한다.
       setAccessToken(null);
       setUser(null);
-      localStorage.removeItem(AUTO_LOGIN_KEY);
-      sessionStorage.removeItem(SESSION_AUTHED_KEY);
+      removeStorage(AUTO_LOGIN_KEY);
+      removeStorage(SESSION_AUTHED_KEY, "session");
     }
   }
 

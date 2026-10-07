@@ -389,6 +389,8 @@ export function AiChatWidget() {
         aria-label={open ? "STAR ChatBot 채팅 닫기" : "STAR ChatBot에게 물어보기"}
         title={open ? "닫기" : "STAR ChatBot에게 물어보기"}
         aria-expanded={open}
+        // 휴대폰 폭에서는 작게 줄여 오른쪽 아래로 옮긴다 (index.css .fab-ai)
+        className="fab-ai"
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
         style={{

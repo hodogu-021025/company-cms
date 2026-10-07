@@ -94,6 +94,8 @@ export function InquiryFloatingButton() {
       to={target}
       aria-label={label}
       title={label}
+      // 휴대폰 폭에서는 작게 줄여 오른쪽 아래로 옮긴다 (index.css .fab-inquiry)
+      className="fab-inquiry"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{

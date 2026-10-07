@@ -55,7 +55,7 @@ export function InquiryMainPage() {
             제품을 쓰다 막힌 부분, 오류 제보, 필요한 기능 무엇이든 좋아요.
           </p>
           <p style={{ margin: "0 0 20px", fontSize: 14, color: "var(--color-text-muted)" }}>
-            담당자 답변 시 오른쪽 플로팅 버튼에 알람이 떠요.
+            담당자가 답변하면 메일로 알려 드리고, 화면 오른쪽의 문의 버튼에도 표시됩니다.
           </p>
           <Link
             to="/inquiries/new"

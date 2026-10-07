@@ -1,0 +1,11 @@
+# 공개 화면만 검색에 노출한다. 인트라넷·관리·개인 화면과 API 는 제외
+User-agent: *
+Disallow: /api/
+Disallow: /intranet
+Disallow: /admin
+Disallow: /board
+Disallow: /mypage
+Disallow: /pricing/checkout
+Disallow: /inquiries/
+
+Sitemap: https://hdg3383.com/sitemap.xml

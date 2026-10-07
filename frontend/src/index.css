@@ -2996,3 +2996,33 @@ body:has(.hx-page) .site-footer {
     top: 88px;
   }
 }
+
+/* 오른쪽 위 플로팅 버튼(문의·STAR ChatBot): 휴대폰 폭에서는 본문 글자·버튼을 가리지 않게 작게 줄여 오른쪽 아래(엄지 닿는 곳)로 옮긴다.
+   위치·크기는 컴포넌트의 인라인 스타일이라 여기서는 !important 로 덮는다. ChatBot 창도 버튼 위로 올라오게 아래에서 연다 */
+@media (max-width: 640px) {
+  .fab-ai,
+  .fab-inquiry {
+    top: auto !important;
+    right: 16px !important;
+    width: 48px !important;
+    height: 48px !important;
+  }
+  .fab-ai {
+    bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+  .fab-inquiry {
+    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+  }
+  .fab-ai img,
+  .fab-inquiry img {
+    width: 38px !important;
+    height: 38px !important;
+  }
+  .ai-chat-panel {
+    top: auto !important;
+    right: 12px !important;
+    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
+    height: min(560px, calc(100dvh - 140px)) !important;
+    transform-origin: bottom right;
+  }
+}
