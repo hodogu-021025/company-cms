@@ -31,6 +31,9 @@ public class CareerPostingService {
     private final CareerPostingRepository repository;
     private final AptitudeQuestionRepository questionRepository;
     private final java.time.Clock clock;
+    private final com.company.cms.domain.career.repository.CareerApplicationRepository applicationRepository;
+
+    public static final String POSTED_ON_LOCKED_MESSAGE = "지원서가 들어온 공고는 게시일을 바꿀 수 없습니다. 새 채용 기간은 새 공고로 올려주세요.";
 
     // ── 공개 조회 ─────────────────────────────────────────────
 
@@ -68,7 +71,22 @@ public class CareerPostingService {
             rows = repository.findAllByPostingGroupIn(scope.groups(), pageable);
         }
         java.util.Map<String, Long> counts = questionCounts(rows.getContent());
-        return PageResponse.from(rows, p -> CareerPostingResponse.from(p, counts.getOrDefault(p.getPostingGroup() + "/" + p.getSlug(), 0L).intValue()));
+        java.util.Set<String> applied = appliedPeriods(rows.getContent());
+        return PageResponse.from(rows, p -> CareerPostingResponse.from(p, counts.getOrDefault(p.getPostingGroup() + "/" + p.getSlug(), 0L).intValue(),
+                applied.contains(periodKey(p.getPostingGroup(), p.getSlug(), p.getPostedOn()))));
+    }
+
+    // 지원서가 들어온 공고·채용 기간 (한 페이지 전부를 쿼리 한 번으로)
+    private java.util.Set<String> appliedPeriods(List<CareerPosting> postings) {
+        if (postings.isEmpty()) return java.util.Set.of();
+        java.util.Set<String> groups = postings.stream().map(CareerPosting::getPostingGroup).collect(java.util.stream.Collectors.toSet());
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (Object[] row : applicationRepository.findAppliedPeriods(groups)) keys.add(periodKey((String) row[0], (String) row[1], (java.time.LocalDate) row[2]));
+        return keys;
+    }
+
+    private static String periodKey(String group, String id, java.time.LocalDate postedOn) {
+        return group + "/" + id + "/" + postedOn;
     }
 
     // 공고마다 지원자가 받을 활성 문항 수 (모든 직군 공통 + 직군 공통 + 공고 전용). 쿼리 세 번으로 한 페이지 전부
@@ -104,6 +122,12 @@ public class CareerPostingService {
     @Transactional
     public CareerPostingResponse update(CareerScope scope, String group, String id, CareerPostingRequest request) {
         CareerPosting posting = findInScope(scope, group, id);
+        // 같은 공고라도 게시일이 다르면 다른 채용 기간이다(재지원 기준). 지원서가 들어온 뒤 게시일을 고치면 새 기간이 열려
+        // 이미 떨어진 지원자가 다시 지원·재응시할 수 있었다
+        if (!request.postedOn().equals(posting.getPostedOn())
+                && applicationRepository.existsByPostingGroupAndPostingIdAndPostingPostedOn(group, id, posting.getPostedOn())) {
+            throw new IllegalArgumentException(POSTED_ON_LOCKED_MESSAGE);
+        }
         posting.update(content(request), request.sortOrder() != null ? request.sortOrder() : posting.getSortOrder());
         return CareerPostingResponse.from(posting);
     }

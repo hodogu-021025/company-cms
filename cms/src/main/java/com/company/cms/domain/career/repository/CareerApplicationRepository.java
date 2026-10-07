@@ -48,11 +48,30 @@ public interface CareerApplicationRepository extends JpaRepository<CareerApplica
     List<CareerApplication> findResumesToPurge(@Param("statuses") java.util.Collection<com.company.cms.domain.career.entity.ApplicationStatus> statuses,
                                                @Param("before") java.time.LocalDateTime before);
 
-    // 내 지원서: 계정으로 연결된 것 + (연결이 없는 옛 지원서는) 이메일이 같은 것
+    // 내 지원서: 계정으로 연결된 것 + (연결이 없는 옛 지원서는) 이메일이 같은 것.
+    // 탈퇴로 지운 지원서는 뺀다 (같은 이메일로 다시 가입한 사람에게 이전 계정의 지원서가 보이지 않게)
     @Query("""
         SELECT a FROM CareerApplication a
-        WHERE a.applicantUser.id = :userId OR (a.applicantUser IS NULL AND a.applicantEmail = :email)
+        WHERE a.applicantUser.id = :userId OR (a.applicantUser IS NULL AND a.withdrawnAt IS NULL AND a.applicantEmail = :email)
         ORDER BY a.createdAt DESC
         """)
     List<CareerApplication> findMine(@Param("userId") Long userId, @Param("email") String email);
+
+    // 탈퇴하는 회원의 지원서 (개인정보를 지운다)
+    List<CareerApplication> findAllByApplicantUserId(Long userId);
+
+    // 결과 안내 메일을 보낸 결과를 적는다. 보내는 사이 결과가 바뀌었거나(다른 결과로 다시 보내야 한다) 이미 적혔으면 건드리지 않는다
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+        UPDATE CareerApplication a SET a.resultMailStatus = :result, a.notifiedAt = :at, a.version = a.version + 1
+        WHERE a.id = :id AND a.status = :status AND a.resultMailStatus = com.company.cms.domain.career.entity.ResultMailStatus.PENDING
+        """)
+    int recordResultMail(@Param("id") Long id, @Param("status") ApplicationStatus status,
+                         @Param("result") com.company.cms.domain.career.entity.ResultMailStatus result, @Param("at") java.time.LocalDateTime at);
+
+    // 공고 관리: 지원서가 들어온 공고와 그 채용 기간(게시일). 지원서가 있는 기간은 게시일을 바꾸지 못한다
+    @Query("SELECT DISTINCT a.postingGroup, a.postingId, a.postingPostedOn FROM CareerApplication a WHERE a.postingGroup IN :groups")
+    List<Object[]> findAppliedPeriods(@Param("groups") java.util.Collection<String> groups);
+
+    boolean existsByPostingGroupAndPostingIdAndPostingPostedOn(String postingGroup, String postingId, java.time.LocalDate postedOn);
 }

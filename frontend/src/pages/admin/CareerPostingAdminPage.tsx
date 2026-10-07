@@ -8,6 +8,7 @@ import { DatePicker } from "../../components/DatePicker";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Pagination } from "../../components/Pagination";
 import { SelectMenu } from "../../components/SelectMenu";
 import { careerGroupBySlug } from "../../data/careerGroups";
@@ -40,6 +41,10 @@ export function CareerPostingAdminPage() {
   // 한 페이지 10개 (공용 페이지네이션). 필터를 바꾸면 첫 페이지로
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
+  // loadError: 목록을 못 읽음 / scopeError: 권한을 못 읽음 (둘 다 다시 시도) / error: 지우기 같은 작업 실패
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const [scopeAttempt, setScopeAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ mode: "create" } | { mode: "edit"; posting: CareerPosting } | null>(null);
   // 폼은 열릴 때 내려오고 닫힐 때 올라간다 (문제 관리와 같은 움직임, index.css .question-form-*)
@@ -49,17 +54,19 @@ export function CareerPostingAdminPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setScopeError(null);
     fetchCareerScope()
       .then((s) => !cancelled && setScope(s))
-      .catch((err) => !cancelled && setError(errorMessage(err, "권한을 확인하지 못했습니다.")));
+      .catch((err) => !cancelled && setScopeError(errorMessage(err, "권한을 확인하지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [scopeAttempt]);
 
   useEffect(() => {
     let cancelled = false;
     setRows(null);
+    setLoadError(null);
     fetchAdminPostings(filter === "all" ? null : filter, page)
       .then((result) => {
         if (cancelled) return;
@@ -71,7 +78,7 @@ export function CareerPostingAdminPage() {
         setRows(result.content);
         setTotalPages(result.totalPages);
       })
-      .catch((err) => !cancelled && setError(errorMessage(err, "공고를 불러오지 못했습니다.")));
+      .catch((err) => !cancelled && setLoadError(errorMessage(err, "공고를 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
@@ -140,7 +147,12 @@ export function CareerPostingAdminPage() {
           {scope && !scope.all && " 우리 팀 직군의 공고만 다룰 수 있습니다."}
         </p>
 
-        {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
+        {scopeError && <ErrorRetry message={scopeError} onRetry={() => setScopeAttempt((n) => n + 1)} />}
+        {error && (
+          <p role="alert" style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>
+            {error}
+          </p>
+        )}
 
         {form && scope && (
           <div
@@ -167,7 +179,11 @@ export function CareerPostingAdminPage() {
 
         <section style={{ ...panelCardStyle, padding: 0 }} aria-label="공고 목록">
           {rows === null ? (
-            <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            loadError ? (
+              <ErrorRetry message={loadError} onRetry={() => setReloadKey((k) => k + 1)} style={{ margin: 0, padding: 20 }} />
+            ) : (
+              <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            )
           ) : rows.length === 0 ? (
             <EmptyStateCard style={{ border: "none" }}>등록된 공고가 없습니다.</EmptyStateCard>
           ) : (
@@ -366,7 +382,17 @@ function PostingForm({ scope, initial, defaultGroup, onSaved, onCancel }: { scop
       <div style={{ ...gridStyle, alignItems: "end" }}>
         <div>
           <span style={labelStyle}>게시일</span>
-          <DatePicker value={postedOn} onChange={setPostedOn} ariaLabel="게시일" required style={inputStyle} />
+          {initial?.hasApplications ? (
+            // 지원서가 들어온 채용 기간은 게시일을 잠근다: 바꾸면 새 기간이 열려 떨어진 지원자가 다시 지원·재응시할 수 있었다 (서버도 거절한다)
+            <>
+              <input aria-label="게시일" value={postedOn} readOnly aria-describedby="posted-on-locked" style={{ ...inputStyle, color: "var(--color-text-muted)" }} />
+              <p id="posted-on-locked" style={{ margin: "4px 0 0", fontSize: 12, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
+                지원서가 들어온 공고라 게시일을 바꿀 수 없습니다. 새 채용 기간은 새 공고로 올려 주세요.
+              </p>
+            </>
+          ) : (
+            <DatePicker value={postedOn} onChange={setPostedOn} ariaLabel="게시일" required style={inputStyle} />
+          )}
         </div>
         <div>
           <span style={labelStyle}>마감일</span>

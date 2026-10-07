@@ -45,7 +45,7 @@ public class SmtpCareerMailer implements CareerMailer {
 
     @Async
     @Override
-    public void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result) {
+    public void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result, java.util.function.Consumer<Boolean> done) {
         boolean accepted = result == ApplicationStatus.ACCEPTED;
         String title = accepted ? "합격을 축하드립니다" : "채용 결과 안내";
         String body = accepted
@@ -59,7 +59,12 @@ public class SmtpCareerMailer implements CareerMailer {
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">문의는 홈페이지의 문의하기를 이용해 주세요.</p>
                 </div>
                 """.formatted(title, body.formatted(escape(applicantName), escape(postingTitle)), STATUS_URL);
-        send(to, "[STAR 채용] " + (accepted ? "합격 안내" : "전형 결과 안내") + " - " + postingTitle, html);
+        boolean sent = send(to, "[STAR 채용] " + (accepted ? "합격 안내" : "전형 결과 안내") + " - " + postingTitle, html);
+        try {
+            done.accept(sent);
+        } catch (RuntimeException e) {
+            log.error("채용 결과 메일의 발송 상태를 적지 못했습니다", e);
+        }
     }
 
     @Async
@@ -85,7 +90,17 @@ public class SmtpCareerMailer implements CareerMailer {
         return HtmlUtils.htmlEscape(text == null ? "" : text);
     }
 
-    private void send(String to, String subject, String html) {
+    // 운영 로그에 지원자 이메일을 그대로 남기지 않는다: "ab***@example.com"
+    static String maskEmail(String email) {
+        if (email == null) return "***";
+        int at = email.indexOf('@');
+        if (at <= 0) return "***";
+        String local = email.substring(0, at);
+        return (local.length() <= 2 ? local.substring(0, 1) : local.substring(0, 2)) + "***" + email.substring(at);
+    }
+
+    // 보냈으면 true
+    private boolean send(String to, String subject, String html) {
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
@@ -94,9 +109,11 @@ public class SmtpCareerMailer implements CareerMailer {
             helper.setSubject(subject);
             helper.setText(html, true);
             mailSender.send(message);
-            log.info("채용 메일 발송: to={} subject={}", to, subject);
+            log.info("채용 메일 발송: to={} subject={}", maskEmail(to), subject);
+            return true;
         } catch (MessagingException | MailException e) {
-            log.error("채용 메일 발송 실패: to={} subject={}", to, subject, e);
+            log.error("채용 메일 발송 실패: to={} subject={}", maskEmail(to), subject, e);
+            return false;
         }
     }
 }

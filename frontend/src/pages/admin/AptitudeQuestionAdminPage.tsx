@@ -10,15 +10,16 @@ import {
   type AptitudeQuestionInput,
   type CareerScope,
 } from "../../api/careers";
+import { fetchAllAdminPostings } from "../../api/careerPostings";
 import { CareerBadge } from "../../components/CareerBadge";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Header } from "../../components/Header";
 import { Pagination } from "../../components/Pagination";
 import { LogoLoader } from "../../components/LogoLoader";
 import { SelectMenu } from "../../components/SelectMenu";
 import { careerGroupBySlug } from "../../data/careerGroups";
 import type { CareerPosting } from "../../data/careerPostings";
-import { useCareerPostings } from "../../data/useCareerPostings";
 import { inputStyle, labelStyle, panelCardStyle } from "../../styles/shared";
 
 // 목록 필터 값. "all" 은 범위 안의 전부, "common" 은 공통 문항(관리자만), 그 밖에는 직군 slug
@@ -45,13 +46,20 @@ function groupLabel(group: string | null): string {
 export function AptitudeQuestionAdminPage() {
   const [scope, setScope] = useState<CareerScope | null>(null);
   const [filter, setFilter] = useState<GroupFilter>("all");
-  // 세부(공고) 선택지를 만들 전 직군 공고
-  const { postings: allPostings } = useCareerPostings(null);
+  // 세부(공고) 선택지를 만들 범위 안의 공고. 게시 예정 공고도 넣는다 (시작 전에 그 공고 전용 문항을 준비할 수 있게.
+  // 예전에는 공개 목록을 써서 게시 예정 공고가 빠졌다)
+  const [allPostings, setAllPostings] = useState<CareerPosting[] | null>(null);
+  const [postingsError, setPostingsError] = useState<string | null>(null);
+  const [postingsAttempt, setPostingsAttempt] = useState(0);
   const [postingFilter, setPostingFilter] = useState<PostingFilter>("all");
   // 한 페이지 10개 (공용 페이지네이션). 필터를 바꾸면 첫 페이지로
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [rows, setRows] = useState<AptitudeQuestion[] | null>(null);
+  // loadError: 목록을 못 읽음 (다시 시도) / error: 지우기 같은 작업 실패
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [scopeError, setScopeError] = useState<string | null>(null);
+  const [scopeAttempt, setScopeAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<{ mode: "create" } | { mode: "edit"; question: AptitudeQuestion } | null>(null);
   // 폼은 열릴 때 내려오고 닫힐 때 올라간다(index.css .question-form-*). 닫을 때는 애니메이션이 끝난 뒤 떼어 낸다
@@ -72,19 +80,32 @@ export function AptitudeQuestionAdminPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setScopeError(null);
     fetchCareerScope()
       .then((s) => !cancelled && setScope(s))
-      .catch((err) => !cancelled && setError(errorMessage(err, "권한을 확인하지 못했습니다.")));
+      .catch((err) => !cancelled && setScopeError(errorMessage(err, "권한을 확인하지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [scopeAttempt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPostingsError(null);
+    fetchAllAdminPostings()
+      .then((p) => !cancelled && setAllPostings(p))
+      .catch((err) => !cancelled && setPostingsError(errorMessage(err, "공고 목록을 불러오지 못했습니다.")));
+    return () => {
+      cancelled = true;
+    };
+  }, [postingsAttempt]);
 
   // 세부 필터는 직군을 골랐을 때만 뜻이 있다
   const postingFilterActive = filter !== "all" && filter !== "common";
   useEffect(() => {
     let cancelled = false;
     setRows(null);
+    setLoadError(null);
     fetchQuestions(filter === "all" ? null : filter, postingFilterActive && postingFilter !== "all" ? postingFilter : null, page)
       .then((result) => {
         if (cancelled) return;
@@ -96,7 +117,7 @@ export function AptitudeQuestionAdminPage() {
         setRows(result.content);
         setTotalPages(result.totalPages);
       })
-      .catch((err) => !cancelled && setError(errorMessage(err, "문항을 불러오지 못했습니다.")));
+      .catch((err) => !cancelled && setLoadError(errorMessage(err, "문항을 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
@@ -106,11 +127,13 @@ export function AptitudeQuestionAdminPage() {
     setFilter(next);
     setPostingFilter("all");
     setPage(0);
+    setError(null);
   }
 
   function changePostingFilter(next: PostingFilter) {
     setPostingFilter(next);
     setPage(0);
+    setError(null);
   }
 
   async function remove(question: AptitudeQuestion) {
@@ -141,7 +164,8 @@ export function AptitudeQuestionAdminPage() {
       <div style={{ maxWidth: 1080, margin: "40px auto", padding: "0 24px" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, marginBottom: 8, flexWrap: "wrap" }}>
           <h1 style={{ margin: 0, color: "var(--color-text)" }}>문제 관리</h1>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {/* 좁은 화면(휴대폰)에서는 드롭다운 둘과 추가 버튼이 줄을 바꿔 내려간다 (예전에는 화면 밖으로 넘쳤다) */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <SelectMenu ariaLabel="직군별 보기" value={filter} onChange={changeGroupFilter} minWidth={130} options={filterOptions} />
             {/* 세부(직군 오른쪽): 직군을 골랐을 때 그 직군의 공통·공고별로 좁힌다 */}
             <SelectMenu
@@ -173,7 +197,13 @@ export function AptitudeQuestionAdminPage() {
           {scope && !scope.all && " 우리 팀 직군의 문항만 다룰 수 있습니다."}
         </p>
 
-        {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
+        {scopeError && <ErrorRetry message={scopeError} onRetry={() => setScopeAttempt((n) => n + 1)} />}
+        {postingsError && <ErrorRetry message={postingsError} onRetry={() => setPostingsAttempt((n) => n + 1)} />}
+        {error && (
+          <p role="alert" style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>
+            {error}
+          </p>
+        )}
 
         {form && scope && (
           <div
@@ -183,7 +213,9 @@ export function AptitudeQuestionAdminPage() {
               if (closing) finishClose();
             }}
           >
+            {/* 수정할 문항이 바뀌면 폼을 새로 만든다. 같은 폼을 다시 쓰면 앞 문항의 내용이 남은 채 다른 문항에 저장됐다 */}
             <QuestionForm
+              key={form.mode === "edit" ? `edit-${form.question.id}` : "create"}
               scope={scope}
               postings={allPostings}
               initial={form.mode === "edit" ? form.question : null}
@@ -199,8 +231,14 @@ export function AptitudeQuestionAdminPage() {
         )}
 
         <section style={{ ...panelCardStyle, padding: 0 }} aria-label="문항 목록">
-          {rows === null ? (
-            <LogoLoader size={28} style={{ padding: "28px 0" }} />
+          {scope && !scope.all && scope.groups.length === 0 ? (
+            <EmptyStateCard style={{ border: "none" }}>우리 팀이 맡은 채용 직군이 없어 다룰 문항이 없습니다.</EmptyStateCard>
+          ) : rows === null ? (
+            loadError ? (
+              <ErrorRetry message={loadError} onRetry={() => setReloadKey((k) => k + 1)} style={{ margin: 0, padding: 20 }} />
+            ) : (
+              <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            )
           ) : rows.length === 0 ? (
             <EmptyStateCard style={{ border: "none" }}>등록된 문항이 없습니다.</EmptyStateCard>
           ) : (
@@ -273,7 +311,8 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
   // 세부: "common" 은 직군 공통, 아니면 공고 id. 직군을 바꾸면 직군 공통으로 돌아간다
   const [posting, setPosting] = useState<string>(initial ? (initial.postingId ?? "common") : defaultPosting);
   const [required, setRequired] = useState(initial?.required ?? true);
-  const [points, setPoints] = useState(String(initial?.points || 1));
+  // 가산점: 새 문항은 1점, 고칠 때는 저장된 값 그대로 (0점이던 문항을 1점으로 바꿔 불러오면 출제된 문항은 저장이 거절됐다)
+  const [points, setPoints] = useState(initial && !initial.required ? String(initial.points) : "1");
   const [question, setQuestion] = useState(initial?.question ?? "");
   const [choiceRows, setChoiceRows] = useState<string[]>(initial ? [...initial.choices] : ["", ""]);
   const [answerIndex, setAnswerIndex] = useState(initial?.answerIndex ?? 0);
@@ -301,7 +340,8 @@ function QuestionForm({ scope, postings, initial, defaultGroup, defaultPosting, 
       question: question.trim(),
       choices,
       answerIndex,
-      points: required ? 0 : Math.max(0, Number(points) || 0),
+      // 빈칸이면 서버가 1점으로 둔다 (예전에는 빈칸이 0점으로 저장됐다)
+      points: required ? 0 : points.trim() === "" ? null : Math.max(0, Number(points) || 0),
       active,
       sortOrder: Math.max(0, Number(sortOrder) || 0),
     };

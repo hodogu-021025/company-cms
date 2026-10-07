@@ -49,6 +49,12 @@ public class GlobalExceptionHandler {
     }
 
     // 고유 제약 등 DB 무결성 위반(대개 같은 요청이 동시에 두 번 들어온 경우). 500 대신 다시 시도하라고 안내한다
+    // 동시 수정 방지(@Version)에 걸렸다: 다른 사람(또는 예약 작업)이 먼저 고쳤다
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, String>> handleOptimisticLock(org.springframework.orm.ObjectOptimisticLockingFailureException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "다른 곳에서 먼저 바뀌었습니다. 새로고침한 뒤 다시 시도해주세요."));
+    }
+
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "이미 처리된 요청과 겹쳐 저장하지 못했습니다. 새로고침한 뒤 다시 시도해주세요."));

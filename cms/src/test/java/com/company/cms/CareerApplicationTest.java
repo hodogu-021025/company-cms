@@ -235,24 +235,29 @@ class CareerApplicationTest {
         mockMvc.perform(get("/api/intranet/careers/applications").param("status", "RECEIVED").header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$.content[?(@.id == %d)]".formatted(id)).isEmpty());
 
-        // 지원현황: 지원한 본인만 자기 지원서를 본다 (바뀐 상태 그대로). 다른 계정에는 없고, 로그인 없이는 못 본다
+        // 지원현황: 지원한 본인만 자기 지원서를 본다. 결과(불합격)는 안내 메일을 보내기 전까지 "접수"(검토 중)로 보인다.
+        // 다른 계정에는 없고, 로그인 없이는 못 본다
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)].postingTitle".formatted(id)).value("백엔드 개발자 (Spring Boot)"))
-                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REJECTED"))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"))
                 .andExpect(jsonPath("$[?(@.id == %d)].originalFilename".formatted(id)).value("이력서 홍지원.pdf"));
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == %d)]".formatted(id)).isEmpty());
         mockMvc.perform(get("/api/careers/applications/mine")).andExpect(status().isUnauthorized());
 
-        // 합격으로 바꾸며 notify 를 켜면 결과 메일이 나가고 notifiedAt 이 찍힌다. 지원자의 지원현황에도 합격이 보인다
+        // 합격으로 바꾸며 notify 를 켜면 결과 메일을 보내기 시작하고(PENDING), 보내고 나면 SENT 와 보낸 시각이 적힌다.
+        // 그때부터 지원자의 지원현황에도 합격이 보인다
         mockMvc.perform(patch("/api/intranet/careers/applications/" + id + "/status").header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\", \"sendMail\": true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.notifiedAt").isNotEmpty());
+                .andExpect(jsonPath("$.resultMailStatus").value("PENDING"));
         assertTrue(mailer.resultMails().stream().anyMatch(m -> EMAIL.equals(m.to()) && m.result() == ApplicationStatus.ACCEPTED));
+        mockMvc.perform(get("/api/intranet/careers/applications").param("status", "ACCEPTED").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].resultMailStatus".formatted(id)).value("SENT"))
+                .andExpect(jsonPath("$.content[?(@.id == %d)].notifiedAt".formatted(id)).isNotEmpty());
         mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
                 .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("ACCEPTED"));
 
@@ -264,6 +269,69 @@ class CareerApplicationTest {
         assertArrayEquals(resume, downloaded.getResponse().getContentAsByteArray());
         mockMvc.perform(get("/api/intranet/careers/applications/" + id + "/download"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // 결과 메일: 같은 결과로는 한 번만 보내고, 결과를 바꾸면 발송 기록이 지워져 바뀐 결과를 다시 안내할 수 있다.
+    // 메일 서버 오류로 못 보내면 실패로 남고 다시 보낼 수 있다. 지원자는 메일을 받은 결과만 본다
+    @Test
+    void 결과_메일은_결과마다_한_번_보내고_결과가_바뀌거나_실패하면_다시_보낼_수_있다() throws Exception {
+        String employeeToken = login(employee.getUsername());
+        String adminToken = login(admin.getUsername());
+        long id = submit(employeeToken, "{\"postingGroup\": \"develop\", \"postingId\": \"backend-engineer\", \"postingTitle\": \"x\"}");
+        mockMvc.perform(post("/api/careers/applications/" + id + "/test/submit").header("Authorization", "Bearer " + employeeToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("develop"))))
+                .andExpect(jsonPath("$.state").value("PASSED"));
+        String status = "/api/intranet/careers/applications/" + id + "/status";
+
+        // 불합격 메일을 보낸다 → 지원자에게 불합격이 보인다. 같은 결과로 다시 보내면 거절
+        mockMvc.perform(patch(status).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REJECTED\", \"sendMail\": true}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals("SENT", mailState(adminToken, id, "REJECTED"));
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("REJECTED"));
+        mockMvc.perform(patch(status).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"REJECTED\", \"sendMail\": true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(CareerApplicationService.MAIL_ALREADY_SENT_MESSAGE));
+
+        // 결과를 합격으로 바꾼다(메일 없이) → 발송 기록이 지워지고, 지원자에게는 다시 검토 중
+        mockMvc.perform(patch(status).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultMailStatus").isEmpty())
+                .andExpect(jsonPath("$.notifiedAt").isEmpty());
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("RECEIVED"));
+
+        // 합격 메일이 메일 서버 오류로 실패 → FAILED, 다시 보내면 SENT
+        mailer.failNextResult();
+        mockMvc.perform(patch(status).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\", \"sendMail\": true}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals("FAILED", mailState(adminToken, id, "ACCEPTED"));
+        long acceptedMails = mailer.resultMails().stream().filter(m -> EMAIL.equals(m.to()) && m.result() == ApplicationStatus.ACCEPTED).count();
+        mockMvc.perform(patch(status).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"ACCEPTED\", \"sendMail\": true}"))
+                .andExpect(status().isOk());
+        org.junit.jupiter.api.Assertions.assertEquals("SENT", mailState(adminToken, id, "ACCEPTED"));
+        org.junit.jupiter.api.Assertions.assertEquals(acceptedMails + 1, mailer.resultMails().stream().filter(m -> EMAIL.equals(m.to()) && m.result() == ApplicationStatus.ACCEPTED).count());
+        mockMvc.perform(get("/api/careers/applications/mine").header("Authorization", "Bearer " + employeeToken))
+                .andExpect(jsonPath("$[?(@.id == %d)].status".formatted(id)).value("ACCEPTED"));
+
+        // 결정 시각은 결과가 바뀔 때만 찍힌다 (메일만 보낸다고 이력서 보관 기간이 다시 시작되지 않는다)
+        java.time.LocalDateTime decidedAt = repository.findById(id).orElseThrow().getDecidedAt();
+        org.junit.jupiter.api.Assertions.assertNotNull(decidedAt);
+    }
+
+    private String mailState(String adminToken, long id, String status) throws Exception {
+        String body = mockMvc.perform(get("/api/intranet/careers/applications").param("status", status).param("size", "50")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andReturn().getResponse().getContentAsString();
+        for (tools.jackson.databind.JsonNode row : objectMapper.readTree(body).get("content")) {
+            if (row.get("id").asLong() == id) return row.get("resultMailStatus").isNull() ? null : row.get("resultMailStatus").asText();
+        }
+        throw new AssertionError("지원서가 목록에 없다: " + id);
     }
 
     @Test
@@ -304,6 +372,9 @@ class CareerApplicationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(answersJson(allCorrect("operate"))))
                 .andExpect(jsonPath("$.state").value("FAILED"))
                 .andExpect(jsonPath("$.failReason").value("TIME_OVER"));
+        // 시간 초과는 제한 시각에 끝난 것으로 적는다 (늦게 처리한 시각을 적으면 "걸린 시간"이 부풀었다)
+        java.util.Map<String, Object> times = jdbcTemplate.queryForMap("SELECT expires_at, submitted_at FROM aptitude_attempts WHERE application_id = ?", second);
+        org.junit.jupiter.api.Assertions.assertEquals(times.get("expires_at"), times.get("submitted_at"));
 
         // 없는 공고에는 지원할 수 없다
         mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + employeeToken)

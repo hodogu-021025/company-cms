@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { RESUME_ACCEPT, RESUME_MAX_BYTES, submitApplication } from "../api/careers";
-import type { CareerPosting } from "../data/careerPostings";
+import { TEST_TIME_LIMIT_MINUTES, testMinutesFor, type CareerPosting } from "../data/careerPostings";
 import { inputStyle, labelStyle, panelCardStyle } from "../styles/shared";
 import { CareerPostingMeta } from "./CareerPostingMeta";
 
@@ -47,6 +47,11 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
       setFileError("이력서는 pdf, doc, docx, hwp, hwpx, pptx, zip 파일만 받습니다.");
       return;
     }
+    // 서버의 파일 이름 칸은 255자
+    if (picked.name.length > 255) {
+      setFileError("파일 이름이 너무 깁니다. 255자 이내로 바꿔 다시 올려주세요.");
+      return;
+    }
     setFileError(null);
     setFile(picked);
   }
@@ -54,8 +59,10 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!file || !canSubmit) return;
-    // 제출과 동시에 서버에서 30분 타이머가 시작되므로 한 번 확인한다
-    if (!window.confirm("제출하면 30분 간의 적성 검사가 진행됩니다. 해당 공고의 채용 기간 내에 한번만 가능합니다. 제출하시겠습니까?")) return;
+    // 제출과 동시에 서버에서 타이머가 시작되므로 한 번 확인한다. 마감일 당일에는 자정까지 남은 시간만큼만 풀 수 있다
+    const minutes = testMinutesFor(posting);
+    const shortened = minutes < TEST_TIME_LIMIT_MINUTES ? ` 오늘이 접수 마감일이라 자정까지 남은 ${minutes}분만 응시할 수 있습니다.` : "";
+    if (!window.confirm(`제출하면 ${minutes}분 간의 적성 검사가 진행됩니다.${shortened} 해당 공고의 채용 기간 내에 한번만 가능합니다. 제출하시겠습니까?`)) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -76,8 +83,13 @@ export function CareerApplyForm({ posting, applicant }: { posting: CareerPosting
         <CareerPostingMeta posting={posting} fontSize={12} />
       </div>
       <p style={{ margin: "0 0 24px", fontSize: 14, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-        제출 버튼을 누르는 순간 적성검사(객관식, 30분)가 시작되며, 필수 문항을 모두 맞혀야 지원서가 최종 제출됩니다. 검사는 한 번만 응시할 수 있으니 시간을 내어 진행해 주세요. 접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
+        제출 버튼을 누르는 순간 적성검사(객관식, {TEST_TIME_LIMIT_MINUTES}분)가 시작되며, 필수 문항을 모두 맞혀야 지원서가 최종 제출됩니다. 검사는 한 번만 응시할 수 있으니 시간을 내어 진행해 주세요. 접수된 정보는 채용 담당자만 열람하며, 결과는 이메일과 지원현황 페이지로 안내드립니다.
       </p>
+      {testMinutesFor(posting) < TEST_TIME_LIMIT_MINUTES && (
+        <p role="note" style={{ margin: "-12px 0 24px", fontSize: 14, fontWeight: 600, color: "var(--color-warning)", wordBreak: "keep-all" }}>
+          오늘이 접수 마감일이라 지금 제출하면 자정까지 남은 {testMinutesFor(posting)}분 동안만 적성검사를 풀 수 있습니다.
+        </p>
+      )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>

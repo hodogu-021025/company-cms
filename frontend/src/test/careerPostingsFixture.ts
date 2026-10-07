@@ -195,4 +195,6 @@ export const CAREER_POSTINGS_FIXTURE: CareerPosting[] = [
 export const fixturePostingsApi = {
   fetchPostings: async (group?: string | null) => CAREER_POSTINGS_FIXTURE.filter((p) => !group || p.group === group),
   fetchPosting: async (group: string, id: string) => CAREER_POSTINGS_FIXTURE.find((p) => p.group === group && p.id === id) ?? null,
+  // 관리 화면용: 범위 안의 공고 전부 (게시 예정 포함)
+  fetchAllAdminPostings: async () => [...CAREER_POSTINGS_FIXTURE],
 };

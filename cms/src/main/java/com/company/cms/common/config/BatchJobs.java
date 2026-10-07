@@ -37,6 +37,7 @@ public class BatchJobs {
     private final com.company.cms.domain.chat.service.ChatQuestionService chatQuestionService;
     private final com.company.cms.domain.billing.BillingService billingService;
     private final com.company.cms.domain.log.service.AccessLogService accessLogService;
+    private final com.company.cms.common.storage.FileDeletionRetryService fileDeletionRetryService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다).
     // 서버가 꺼져 있던 동안(배포·재부팅) 지나간 18:00 자동 퇴근과 자정 초과 근무 종료, 05:00 구독 자동 갱신을 켜자마자 되짚는다
@@ -111,6 +112,12 @@ public class BatchJobs {
     @Scheduled(cron = "${app.billing.renew-cron:0 0 5 * * *}", zone = "Asia/Seoul")
     public void renewSubscriptions() {
         billingService.renewDue();
+    }
+
+    // 매일 04:50: 지우지 못했던 파일(이력서 등)을 다시 지운다
+    @Scheduled(cron = "${app.storage.deletion-retry-cron:0 50 4 * * *}", zone = "Asia/Seoul")
+    public void retryFileDeletions() {
+        fileDeletionRetryService.retryAll();
     }
 
     // 매일 04:45: 보관 기간(기본 90일)이 지난 방문 기록 정리

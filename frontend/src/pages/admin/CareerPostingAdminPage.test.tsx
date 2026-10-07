@@ -134,6 +134,24 @@ describe("CareerPostingAdminPage", () => {
     await waitFor(() => expect(screen.queryByRole("form", { name: "공고 추가" })).toBeNull());
   });
 
+  // 지원서가 들어온 채용 기간은 게시일을 바꿀 수 없다 (바꾸면 떨어진 지원자가 다시 지원할 수 있었다)
+  it("지원서가 들어온 공고는 수정 폼에서 게시일이 잠긴다", async () => {
+    api.fetchAdminPostings.mockResolvedValue(page([{ ...develop[0], hasApplications: true }, ...develop.slice(1)]));
+    renderPage();
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: "백엔드 개발자 (Spring Boot) 수정" }));
+    const form = screen.getByRole("form", { name: "공고 수정" });
+    expect(within(form).getByLabelText("게시일")).toHaveAttribute("readonly");
+    expect(within(form).getByText(/지원서가 들어온 공고라 게시일을 바꿀 수 없습니다/)).toBeInTheDocument();
+  });
+
+  it("목록을 못 읽으면 다시 시도할 수 있다", async () => {
+    api.fetchAdminPostings.mockRejectedValueOnce(new Error("network"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
   it("수정: 기존 내용이 채워지고 주소(직군·공고 주소)는 잠긴다. 삭제는 확인 뒤에 한다", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     renderPage();

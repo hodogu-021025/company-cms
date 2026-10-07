@@ -6,10 +6,10 @@ import type { CareerApplication } from "../../api/careers";
 
 vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => <div role="status" aria-label="불러오는 중" /> }));
-const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn(), fetchTestReview: vi.fn(), deleteApplication: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchApplications: vi.fn(), updateApplicationStatus: vi.fn(), fetchTestReview: vi.fn(), deleteApplication: vi.fn(), fetchCareerScope: vi.fn() }));
 vi.mock("../../api/careers", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/careers")>();
-  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus, fetchTestReview: api.fetchTestReview, deleteApplication: api.deleteApplication };
+  return { ...actual, fetchApplications: api.fetchApplications, updateApplicationStatus: api.updateApplicationStatus, fetchTestReview: api.fetchTestReview, deleteApplication: api.deleteApplication, fetchCareerScope: api.fetchCareerScope };
 });
 const client = vi.hoisted(() => ({ downloadFile: vi.fn() }));
 vi.mock("../../api/client", async (importOriginal) => {
@@ -44,8 +44,11 @@ describe("CareerApplicationAdminPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     api.fetchApplications.mockResolvedValue({ content: [row], page: 0, size: 10, totalElements: 1, totalPages: 1 });
-    api.updateApplicationStatus.mockImplementation((_id: number, status: string, sendMail?: boolean) => Promise.resolve({ ...row, status, notifiedAt: sendMail ? "2026-09-23T09:00:00" : null }));
+    api.updateApplicationStatus.mockImplementation((_id: number, status: string, sendMail?: boolean) =>
+      Promise.resolve({ ...row, status, notifiedAt: sendMail ? "2026-09-23T09:00:00" : null, resultMailStatus: sendMail ? "SENT" : null }),
+    );
     client.downloadFile.mockResolvedValue(undefined);
+    api.fetchCareerScope.mockResolvedValue({ all: true, groups: ["develop", "operate", "business"] });
     render(
       <MemoryRouter>
         <CareerApplicationAdminPage />
@@ -189,5 +192,75 @@ describe("CareerApplicationAdminPage 이력서 보관 기간", () => {
     const table = await screen.findByRole("table");
     expect(within(table).getByText("이력서.pdf (보관 기간이 지나 삭제됨)")).toBeInTheDocument();
     expect(within(table).queryByRole("button", { name: /이력서 받기/ })).toBeNull();
+  });
+});
+
+// 화면을 그리기 전에 목록·권한 응답을 바꿔야 하는 경우 (위 묶음은 beforeEach 에서 바로 그린다)
+describe("CareerApplicationAdminPage 상태별 화면", () => {
+  function renderPage() {
+    return render(
+      <MemoryRouter>
+        <CareerApplicationAdminPage />
+      </MemoryRouter>,
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.restoreAllMocks();
+    api.fetchApplications.mockResolvedValue({ content: [row], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    api.updateApplicationStatus.mockImplementation((_id: number, status: string, sendMail?: boolean) =>
+      Promise.resolve({ ...row, status, notifiedAt: sendMail ? "2026-09-23T09:00:00" : null, resultMailStatus: sendMail ? "SENT" : null }),
+    );
+    api.fetchCareerScope.mockResolvedValue({ all: true, groups: ["develop", "operate", "business"] });
+  });
+
+  it("목록을 못 읽으면 다시 시도할 수 있다", async () => {
+    api.fetchApplications.mockRejectedValueOnce(new Error("network"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
+  it("맡은 직군이 없는 팀장에게는 그 사실을 알린다", async () => {
+    api.fetchCareerScope.mockResolvedValue({ all: false, groups: [] });
+    api.fetchApplications.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+    renderPage();
+    expect(await screen.findByText(/우리 팀이 맡은 채용 직군이 없어/)).toBeInTheDocument();
+  });
+
+  // 결과 메일을 보낸 지원서의 결과를 바꾸면 묻고, 발송 기록이 지워져 다시 보낼 수 있다. 실패한 메일은 다시 보내기
+  it("메일을 보낸 결과를 바꾸면 확인을 받고, 실패한 메일은 다시 보낼 수 있다", async () => {
+    const sent = { ...row, status: "ACCEPTED", notifiedAt: "2026-09-23T09:00:00", resultMailStatus: "SENT" };
+    api.fetchApplications.mockResolvedValue({ content: [sent], page: 0, size: 10, totalElements: 1, totalPages: 1 });
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    renderPage();
+    await userEvent.click(await screen.findByRole("combobox", { name: `${row.applicantName} 상태` }));
+    await userEvent.click(screen.getByRole("option", { name: "불합격" }));
+    expect(confirmSpy).toHaveBeenCalledWith(expect.stringContaining("이미 \"합격\" 결과 메일을 보냈습니다"));
+    expect(api.updateApplicationStatus).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
+  it("발송에 실패한 결과 메일은 다시 보내기 버튼이 나오고, 탈퇴한 지원자에게는 보낼 수 없다", async () => {
+    const failed = { ...row, id: 1, status: "ACCEPTED", resultMailStatus: "FAILED" };
+    const withdrawn = { ...row, id: 2, status: "REJECTED", applicantName: "탈퇴한 지원자", withdrawn: true, downloadUrl: null };
+    api.fetchApplications.mockResolvedValue({ content: [failed, withdrawn], page: 0, size: 10, totalElements: 2, totalPages: 1 });
+    renderPage();
+    expect(await screen.findByRole("button", { name: /다시 보내기 \(지난번 발송 실패\)/ })).toBeInTheDocument();
+    expect(screen.getByText("발송 불가")).toBeInTheDocument();
+    expect(screen.getByText("탈퇴")).toBeInTheDocument();
+    expect(screen.getByText(/지원자 탈퇴로 삭제됨/)).toBeInTheDocument();
+  });
+
+  it("상태 필터로 보는 중에 다른 상태로 바꾸면 목록에서 빠진다", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("combobox", { name: "상태별 보기" }));
+    await userEvent.click(screen.getByRole("option", { name: "접수" }));
+    await waitFor(() => expect(api.fetchApplications).toHaveBeenLastCalledWith("RECEIVED", 0));
+    api.fetchApplications.mockResolvedValue({ content: [], page: 0, size: 10, totalElements: 0, totalPages: 0 });
+    await userEvent.click(await screen.findByRole("combobox", { name: `${row.applicantName} 상태` }));
+    await userEvent.click(screen.getByRole("option", { name: "합격" }));
+    expect(await screen.findByText("접수된 지원서가 없습니다.")).toBeInTheDocument();
   });
 });

@@ -17,6 +17,12 @@ public class LoggingCareerMailer implements CareerMailer {
 
     private final List<Sent> received = new CopyOnWriteArrayList<>();
     private final List<Sent> results = new CopyOnWriteArrayList<>();
+    // 테스트용: 다음 결과 메일을 실패한 것으로 (메일 서버 오류 흉내)
+    private volatile boolean failNextResult;
+
+    public void failNextResult() {
+        this.failNextResult = true;
+    }
 
     @Override
     public void sendReceived(String to, String applicantName, String postingTitle) {
@@ -25,9 +31,16 @@ public class LoggingCareerMailer implements CareerMailer {
     }
 
     @Override
-    public void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result) {
+    public void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result, java.util.function.Consumer<Boolean> done) {
+        if (failNextResult) {
+            failNextResult = false;
+            log.info("[메일 대신 로그] {} 에게 결과 안내 실패 흉내 ({}: {})", to, postingTitle, result);
+            done.accept(false);
+            return;
+        }
         results.add(new Sent(to, postingTitle, result));
         log.info("[메일 대신 로그] {} 에게 결과 안내 ({}: {})", to, postingTitle, result);
+        done.accept(true);
     }
 
     public record TestMail(String to, String postingTitle, long applicationId, String failReason) {

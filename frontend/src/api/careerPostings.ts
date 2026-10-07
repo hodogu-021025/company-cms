@@ -42,6 +42,16 @@ export function fetchAdminPostings(group: string | null, page = 0, size = 10): P
   return apiJson<PageResponse<CareerPosting>>(`/intranet/careers/postings?${params}`);
 }
 
+// 범위 안의 공고 전부 (게시 예정 공고 포함). 문항 관리의 공고 선택지에 쓴다 (공개 목록에는 게시 예정 공고가 없다)
+export async function fetchAllAdminPostings(): Promise<CareerPosting[]> {
+  const all: CareerPosting[] = [];
+  for (let page = 0; ; page++) {
+    const result = await fetchAdminPostings(null, page, 50);
+    all.push(...result.content);
+    if (page + 1 >= result.totalPages) return all;
+  }
+}
+
 export function createPosting(input: CareerPostingInput): Promise<CareerPosting> {
   return apiJson<CareerPosting>("/intranet/careers/postings", { method: "POST", body: JSON.stringify(input) });
 }

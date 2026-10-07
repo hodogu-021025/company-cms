@@ -55,6 +55,7 @@ public class UserService {
     private final com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRequestRepository;
     private final com.company.cms.domain.post.repository.PostCommentRepository postCommentRepository;
     private final com.company.cms.domain.approval.repository.ApprovalDocumentRepository approvalDocumentRepository;
+    private final com.company.cms.domain.career.service.CareerApplicationService careerApplicationService;
 
     public static final String BOT_MANAGED_MESSAGE = "알림 봇 계정은 관리할 수 없습니다.";
     public static final String SELF_ADMIN_REVOKE_MESSAGE = "자신의 관리자 권한은 회수할 수 없습니다. 다른 관리자에게 요청해주세요.";
@@ -292,6 +293,8 @@ public class UserService {
         billingService.endSubscription(userId, refundReason);
         inquiryRepository.detachAssignedUser(userId);
         inquiryRepository.detachSubmittedByUser(userId);
+        // 채용 지원서: 이름·연락처·이력서를 지우고 기록만 남긴다 (탈퇴 뒤에도 개인정보가 남거나 결과 메일이 가지 않게)
+        careerApplicationService.anonymizeForUser(userId);
         userRoleRepository.deleteAllByUserId(userId);
         userRepository.delete(user);
         userSecurityStateService.evict(userId);

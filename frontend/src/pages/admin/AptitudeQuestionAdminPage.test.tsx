@@ -123,6 +123,36 @@ describe("AptitudeQuestionAdminPage", () => {
     expect(api.fetchQuestions.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 
+  // 수정 폼을 연 채 다른 문항의 수정을 누르면 그 문항 내용으로 새로 열린다 (앞 문항 내용으로 다른 문항을 덮어쓰지 않게)
+  it("다른 문항의 수정을 누르면 그 문항 내용으로 폼이 바뀌고, 그 문항에 저장한다", async () => {
+    api.fetchCareerScope.mockResolvedValue({ all: false, groups: ["develop"] });
+    const bonus: AptitudeQuestion = { ...devQuestion, id: 6, required: false, points: 0, question: "가산 문항", choices: ["가", "나"], answerIndex: 1 };
+    api.fetchQuestions.mockResolvedValue({ content: [devQuestion, bonus], page: 0, size: 10, totalElements: 2, totalPages: 1 });
+    api.updateQuestion.mockImplementation((id, input) => Promise.resolve({ ...bonus, id, ...input }));
+    renderPage();
+    await screen.findByRole("table");
+
+    await userEvent.click(screen.getByRole("button", { name: "문항 5 수정" }));
+    expect(within(screen.getByRole("form", { name: "문항 수정" })).getByLabelText("문항")).toHaveValue("SQL 에서 중복을 없애는 키워드는?");
+    await userEvent.click(screen.getByRole("button", { name: "문항 6 수정" }));
+    const form = screen.getByRole("form", { name: "문항 수정" });
+    expect(within(form).getByLabelText("문항")).toHaveValue("가산 문항");
+    // 0점 가산 문항은 0점 그대로 불러온다 (1점으로 바꿔 불러오면 출제된 문항은 저장이 거절됐다)
+    expect(within(form).getByLabelText("가산점", { selector: "input[type=number]" })).toHaveValue(0);
+    // 빈칸으로 두면 서버가 1점으로 정하도록 null 로 보낸다
+    await userEvent.clear(within(form).getByLabelText("가산점", { selector: "input[type=number]" }));
+    await userEvent.click(within(form).getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(api.updateQuestion).toHaveBeenCalledWith(6, expect.objectContaining({ question: "가산 문항", points: null })));
+  });
+
+  it("목록을 못 읽으면 다시 시도할 수 있다", async () => {
+    api.fetchCareerScope.mockResolvedValue({ all: true, groups: ["business", "develop", "operate"] });
+    api.fetchQuestions.mockRejectedValueOnce(new Error("network"));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+  });
+
   it("관리자는 공통 문항도 고를 수 있고, 삭제는 확인 뒤에 한다", async () => {
     api.fetchCareerScope.mockResolvedValue({ all: true, groups: ["business", "develop", "operate"] });
     vi.spyOn(window, "confirm").mockReturnValue(true);

@@ -11,6 +11,7 @@ public interface CareerMailer {
     // 적성검사 불합격 (reason: WRONG_REQUIRED 필수 오답, TIME_OVER 시간 초과, NOT_TAKEN 기한 내 미응시)
     void sendTestFailed(String to, String applicantName, String postingTitle, String reason);
 
-    // 결과 안내: 관리자가 합격/불합격을 확정해 보내기로 했을 때
-    void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result);
+    // 결과 안내: 관리자가 합격/불합격을 확정해 보내기로 했을 때. 보냈으면 done(true), 메일 서버 오류면 done(false)
+    // (발송 상태를 적어 실패하면 다시 보낼 수 있게 한다. 비동기 통로는 보낸 뒤 다른 스레드에서 부른다)
+    void sendResult(String to, String applicantName, String postingTitle, ApplicationStatus result, java.util.function.Consumer<Boolean> done);
 }

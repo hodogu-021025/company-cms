@@ -45,10 +45,16 @@ export interface CareerApplication {
   status: ApplicationStatus;
   // 결과 안내 메일을 보낸 시각 (안 보냈으면 null)
   notifiedAt: string | null;
+  // 결과 안내 메일의 발송 상태: 보내는 중 / 보냄 / 실패(다시 보낼 수 있다). 보내지 않았으면 null. 결과를 바꾸면 지워진다
+  resultMailStatus?: ResultMailStatus | null;
+  // 지원자가 탈퇴해 이름·연락처·이력서를 지웠다 (메일을 보낼 수 없다)
+  withdrawn?: boolean;
   createdAt: string;
   // 적성검사 결과 (응시·제출하지 않았으면 null)
   test: TestResult | null;
 }
+
+export type ResultMailStatus = "PENDING" | "SENT" | "FAILED";
 
 export interface TestResult {
   requiredCorrect: number;
@@ -239,7 +245,8 @@ export interface AptitudeQuestionInput {
   question: string;
   choices: string[];
   answerIndex: number;
-  points: number;
+  // 가산점 (필수 문항은 0). null 이면 서버가 1점으로 둔다
+  points: number | null;
   active: boolean;
   sortOrder: number;
 }

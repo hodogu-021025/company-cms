@@ -27,6 +27,12 @@ public class AptitudeQuestion extends BaseTimeEntity {
     @Column(name = "question_id")
     private Long id;
 
+    // 동시 수정 방지: 문항을 고치는 사이 응시가 시작돼 출제 표시(served)가 붙으면 고친 내용을 저장하지 않는다 (409).
+    // 예전에는 수정이 출제 표시를 지워 "출제된 문항은 정답을 바꿀 수 없다"가 깨질 수 있었다
+    @jakarta.persistence.Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     @Column(name = "posting_group", length = 20)
     private String postingGroup;
 

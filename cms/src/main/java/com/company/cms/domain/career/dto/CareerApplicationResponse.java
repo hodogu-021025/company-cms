@@ -29,6 +29,10 @@ public record CareerApplicationResponse(
         ApplicationStatus status,
         // 결과 안내 메일을 보낸 시각 (없으면 null)
         LocalDateTime notifiedAt,
+        // 결과 안내 메일의 발송 상태 (PENDING 보내는 중 / SENT 보냄 / FAILED 실패, 보내지 않았으면 null)
+        com.company.cms.domain.career.entity.ResultMailStatus resultMailStatus,
+        // 지원자가 탈퇴해 개인정보를 지웠는지 (메일을 보낼 수 없다)
+        boolean withdrawn,
         LocalDateTime createdAt,
         TestResult test
 ) {
@@ -48,7 +52,7 @@ public record CareerApplicationResponse(
                 a.getOriginalFilename(), a.getFileSize(), com.company.cms.common.storage.AttachmentPolicy.contentTypeOf(a.getOriginalFilename()),
                 a.hasResume() ? "/api/intranet/careers/applications/" + a.getId() + "/download" : null,
                 a.getResumePurgedAt(),
-                a.getStatus(), a.getNotifiedAt(), a.getCreatedAt(),
+                a.getStatus(), a.getNotifiedAt(), a.getResultMailStatus(), a.isWithdrawn(), a.getCreatedAt(),
                 attempt == null || !attempt.isFinished() ? null : TestResult.from(attempt));
     }
 }

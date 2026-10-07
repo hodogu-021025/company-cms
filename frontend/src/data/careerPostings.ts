@@ -25,6 +25,8 @@ export interface CareerPosting {
   sortOrder?: number;
   // 공고 관리 목록에서만: 이 공고 지원자가 받을 활성 적성검사 문항 수 (0 이면 지원할 수 없다)
   questionCount?: number | null;
+  // 공고 관리 목록에서만: 지금 채용 기간(게시일)에 지원서가 들어왔는지 (그러면 게시일을 바꿀 수 없다)
+  hasApplications?: boolean | null;
 }
 
 // 게시일이 오늘보다 뒤면 게시 예정 (공개 화면에는 서버가 내려주지 않는다)
@@ -33,6 +35,20 @@ export function isPostingScheduled(posting: CareerPosting, today: Date = new Dat
   const m = String(today.getMonth() + 1).padStart(2, "0");
   const d = String(today.getDate()).padStart(2, "0");
   return posting.postedOn > `${y}-${m}-${d}`;
+}
+
+// 적성검사 제한 시간(분). 보통 30분이지만 마감일 당일에는 그날 자정까지만 풀 수 있다 (서버 AptitudeTestService.begin 과 같은 기준).
+// 마감일 밤 23:45 에 내면 15분이다 (예전에는 이때도 "30분"이라고 안내했다)
+export const TEST_TIME_LIMIT_MINUTES = 30;
+
+export function testMinutesFor(posting: CareerPosting, now: Date = new Date()): number {
+  if (posting.deadline === null) return TEST_TIME_LIMIT_MINUTES;
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  if (posting.deadline !== `${y}-${m}-${d}`) return TEST_TIME_LIMIT_MINUTES;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return Math.max(1, Math.min(TEST_TIME_LIMIT_MINUTES, Math.floor((midnight.getTime() - now.getTime()) / 60_000)));
 }
 
 // 마감일이 오늘보다 앞이면 마감. 상시 채용(null)은 마감되지 않는다

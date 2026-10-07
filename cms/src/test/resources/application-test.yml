@@ -37,6 +37,9 @@ app:
     verification:
       # 여러 테스트가 같은 IP(127.0.0.1)로 보내므로 IP 한도에 걸리지 않게
       max-sends-per-ip-per-hour: 100000
+  # 채용 테스트들이 같은 IP(127.0.0.1)로 지원서를 여러 건 낸다 (운영 기본은 시간당 5건)
+  careers:
+    max-applications-per-ip-per-hour: 1000
 
 jwt:
   secret: ${JWT_SECRET:test-only-jwt-secret-do-not-use-in-production-0123456789}

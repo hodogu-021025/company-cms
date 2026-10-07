@@ -49,6 +49,37 @@ describe("AptitudeTestPage", () => {
   });
   afterEach(() => vi.restoreAllMocks());
 
+  // 다른 탭에서 이미 냈거나 요청이 겹쳐 "이미 제출" 이 오면, 오류 대신 결과를 다시 읽어 보여 준다
+  it("이미 제출된 검사면 오류 대신 결과를 보여 준다", async () => {
+    const { ApiError } = await import("../api/client");
+    api.fetchTest.mockResolvedValueOnce(inProgress).mockResolvedValueOnce({ ...inProgress, state: "PASSED", questions: null, expiresAt: null });
+    api.submitTest.mockRejectedValue(new ApiError("이미 제출한 적성검사입니다. 재응시는 할 수 없습니다.", 400));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPage();
+    await screen.findByRole("list", { name: "적성검사 문항" });
+    await userEvent.click(screen.getByRole("button", { name: "답안 제출" }));
+    expect(await screen.findByText(/적성검사를 통과했습니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/이미 제출한 적성검사입니다/)).toBeNull();
+    expect(api.submitTest).toHaveBeenCalledTimes(1);
+  });
+
+  it("검사를 못 읽으면 다시 시도할 수 있다", async () => {
+    api.fetchTest.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(inProgress);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("list", { name: "적성검사 문항" })).toBeInTheDocument();
+  });
+
+  it("푸는 중에 지원현황으로 나가려 하면 한 번 묻는다", async () => {
+    api.fetchTest.mockResolvedValue(inProgress);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPage();
+    await screen.findByRole("list", { name: "적성검사 문항" });
+    await userEvent.click(screen.getByRole("link", { name: /지원현황/ }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("적성검사를 푸는 중입니다"));
+    expect(screen.getByRole("list", { name: "적성검사 문항" })).toBeInTheDocument();
+  });
+
   it("열면 바로 문항과 남은 시간이 나오고, 답을 골라 제출하면 결과를 보여준다", async () => {
     api.fetchTest.mockResolvedValue(inProgress);
     api.submitTest.mockResolvedValue({ ...inProgress, state: "PASSED", questions: null, expiresAt: null });

@@ -61,6 +61,12 @@ public class CareerApplicationService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(CareerApplicationService.class);
     public static final String ALREADY_APPLIED_MESSAGE = "이번 채용 기간에 이미 지원한 공고입니다. 다음 채용 기간에 다시 지원해주세요.";
     public static final String TEST_STAGE_MESSAGE = "적성검사 단계의 지원서는 상태를 바꿀 수 없습니다.";
+    public static final String MAIL_ALREADY_SENT_MESSAGE = "이 결과로는 이미 안내 메일을 보냈습니다.";
+    public static final String MAIL_PENDING_MESSAGE = "결과 메일을 보내는 중입니다. 잠시 뒤 새로고침해 확인해주세요.";
+    public static final String WITHDRAWN_MESSAGE = "탈퇴한 지원자라 메일을 보낼 수 없습니다.";
+    public static final String FILENAME_TOO_LONG_MESSAGE = "파일 이름이 너무 깁니다. 255자 이내로 바꿔 다시 올려주세요.";
+    // 보내는 중(PENDING)으로 이만큼 지나도 결과가 적히지 않으면(서버가 보내는 도중 꺼졌다 등) 다시 보낼 수 있다
+    static final Duration MAIL_PENDING_TIMEOUT = Duration.ofMinutes(10);
     // 관리자 기본 목록에서 빼는 상태 (적성검사를 통과하지 않은 지원서)
     private static final List<ApplicationStatus> TEST_STAGE = List.of(ApplicationStatus.TEST_IN_PROGRESS, ApplicationStatus.TEST_FAILED);
 
@@ -74,15 +80,23 @@ public class CareerApplicationService {
     private final AptitudeTestService testService;
     private final Clock clock;
     private final UserDepartmentLookup departmentLookup;
+    private final com.company.cms.common.storage.FileDeletionRetryService fileDeletion;
+    // 커밋 뒤(메일 결과)에 쓰는 새 트랜잭션
+    private final org.springframework.transaction.support.TransactionTemplate newTransaction;
     // 결과가 정해진 뒤 이력서 파일을 남겨 두는 날 수
     private final int resumeRetentionDays;
 
     public CareerApplicationService(CareerApplicationRepository repository, UserRepository userRepository, FileStorageService fileStorageService,
                                     CareerMailer mailer, CareerPostingCatalog catalog, AptitudeAttemptRepository attemptRepository,
                                     AptitudeTestService testService, Clock clock, UserDepartmentLookup departmentLookup,
+                                    com.company.cms.common.storage.FileDeletionRetryService fileDeletion,
+                                    org.springframework.transaction.PlatformTransactionManager transactionManager,
                                     @Value("${app.careers.max-applications-per-ip-per-hour:5}") int maxPerIpPerHour,
                                     @Value("${app.careers.resume-retention-days:180}") int resumeRetentionDays) {
         this.resumeRetentionDays = resumeRetentionDays;
+        this.fileDeletion = fileDeletion;
+        this.newTransaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        this.newTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.repository = repository;
         this.userRepository = userRepository;
         this.fileStorageService = fileStorageService;
@@ -111,6 +125,10 @@ public class CareerApplicationService {
         if (!RESUME_EXTENSIONS.contains(AttachmentPolicy.extensionOf(file.getOriginalFilename()))) {
             throw new IllegalArgumentException(FILE_TYPE_MESSAGE);
         }
+        // 파일 이름 칸은 255자 (넘으면 저장 단계에서 알 수 없는 오류로 실패했다)
+        if (file.getOriginalFilename() != null && file.getOriginalFilename().length() > 255) {
+            throw new IllegalArgumentException(FILENAME_TOO_LONG_MESSAGE);
+        }
         // 공고와 모집 기간은 서버 사본(CareerPostingCatalog)에서 가져온다 (화면이 보낸 제목·기간을 믿지 않는다)
         CareerPostingCatalog.Posting posting = catalog.find(request.postingGroup(), request.postingId())
                 .orElseThrow(() -> new IllegalArgumentException(POSTING_NOT_FOUND_MESSAGE));
@@ -135,11 +153,18 @@ public class CareerApplicationService {
         String storedUrl = fileStorageService.store(file);
         // 접수가 끝내 저장되지 않으면(동시에 낸 중복 지원 등) 방금 올린 파일을 지운다
         AfterTransaction.afterRollback(() -> deleteFileQuietly(storedUrl));
-        CareerApplication application = repository.save(new CareerApplication(
-                posting.group(), posting.id(), posting.title(), posting.postedOn(), posting.deadline(), applicant,
-                applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
-                request.message() == null || request.message().isBlank() ? null : request.message().strip(),
-                file.getOriginalFilename(), storedUrl, file.getSize(), AttachmentPolicy.contentTypeOf(file.getOriginalFilename())));
+        CareerApplication application;
+        try {
+            // 바로 저장해 본다: 같은 공고에 동시에 두 번 낸 지원은 위 검사를 둘 다 통과하고 DB 고유 제약에 걸린다.
+            // 그때도 "이미 지원한 공고" 안내를 준다 (예전에는 "이미 처리된 요청과 겹쳐…"가 떴다)
+            application = repository.saveAndFlush(new CareerApplication(
+                    posting.group(), posting.id(), posting.title(), posting.postedOn(), posting.deadline(), applicant,
+                    applicant.getFullName(), applicant.getEmail().strip().toLowerCase(), phone,
+                    request.message() == null || request.message().isBlank() ? null : request.message().strip(),
+                    file.getOriginalFilename(), storedUrl, file.getSize(), AttachmentPolicy.contentTypeOf(file.getOriginalFilename())));
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            throw new IllegalArgumentException(ALREADY_APPLIED_MESSAGE);
+        }
         // 적성검사는 지금 바로 시작된다 (30분). 메일은 검사 결과가 나올 때 AptitudeTestService 가 보낸다
         testService.beginForNewApplication(application);
         return application.getId();
@@ -204,8 +229,10 @@ public class CareerApplicationService {
                 .orElse(CareerPendingSummary.NONE);
     }
 
-    // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보내고 보낸 시각을 남긴다
-    // (같은 상태로 다시 부르며 notify 만 켜면 "나중에 메일 보내기"가 된다)
+    // 상태를 바꾼다. notify 가 참이고 합격/불합격이면 지원자에게 결과 메일을 보낸다
+    // (같은 상태로 다시 부르며 notify 만 켜면 "나중에 메일 보내기", 실패한 메일이면 "다시 보내기"가 된다).
+    // 결과가 바뀌면 지난 발송 기록은 지워져(엔티티 changeStatus) 바뀐 결과를 다시 안내할 수 있다.
+    // 같은 결과로 이미 보냈거나 보내는 중이면 다시 보내지 않는다 (두 탭에서 눌러도 한 번만 간다)
     @Transactional
     public CareerApplicationResponse changeStatus(CareerScope scope, Long id, ApplicationStatus status, boolean notify) {
         CareerApplication application = find(scope, id);
@@ -213,16 +240,48 @@ public class CareerApplicationService {
         if (status.isTestStage() || application.getStatus().isTestStage()) {
             throw new IllegalArgumentException(TEST_STAGE_MESSAGE);
         }
-        application.changeStatus(status);
+        LocalDateTime now = LocalDateTime.now(clock);
+        application.changeStatus(status, now);
         if (notify && (status == ApplicationStatus.ACCEPTED || status == ApplicationStatus.REJECTED)) {
-            // 메일은 상태가 저장된 뒤에 보낸다 (저장이 실패했는데 결과 메일만 나가지 않게)
+            if (application.isWithdrawn()) throw new IllegalArgumentException(WITHDRAWN_MESSAGE);
+            if (application.getResultMailStatus() == com.company.cms.domain.career.entity.ResultMailStatus.SENT) {
+                throw new IllegalArgumentException(MAIL_ALREADY_SENT_MESSAGE);
+            }
+            if (application.getResultMailStatus() == com.company.cms.domain.career.entity.ResultMailStatus.PENDING
+                    && application.getUpdatedAt() != null && application.getUpdatedAt().isAfter(now.minus(MAIL_PENDING_TIMEOUT))) {
+                throw new IllegalArgumentException(MAIL_PENDING_MESSAGE);
+            }
+            application.resultMailPending();
+            // 메일은 상태가 저장된 뒤에 보내고, 보낸 결과(보냄·실패)를 새 트랜잭션으로 적는다
+            Long applicationId = application.getId();
             String email = application.getApplicantEmail();
             String name = application.getApplicantName();
             String title = application.getPostingTitle();
-            AfterTransaction.afterCommit(() -> mailer.sendResult(email, name, title, status));
-            application.markNotified();
+            AfterTransaction.afterCommit(() -> mailer.sendResult(email, name, title, status, sent -> recordResultMail(applicationId, status, sent)));
         }
         return CareerApplicationResponse.from(application, attemptRepository.findByApplicationId(id).orElse(null));
+    }
+
+    // 결과 메일을 보낸 결과를 적는다 (커밋 뒤, 또는 메일 스레드에서 불린다)
+    private void recordResultMail(Long applicationId, ApplicationStatus status, boolean sent) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        newTransaction.executeWithoutResult(tx -> repository.recordResultMail(applicationId, status,
+                sent ? com.company.cms.domain.career.entity.ResultMailStatus.SENT : com.company.cms.domain.career.entity.ResultMailStatus.FAILED,
+                sent ? now : null));
+    }
+
+    // 회원 탈퇴·계정 삭제(UserService): 그 사람의 지원서에서 이름·연락처·메시지를 지우고 이력서 파일을 지운다.
+    // 지원 기록(공고·결과·적성검사 점수)은 채용 통계로 남긴다. 이 뒤로는 메일을 보내지 않는다. 파일은 커밋 뒤에 지운다
+    @Transactional
+    public int anonymizeForUser(Long userId) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<CareerApplication> applications = repository.findAllByApplicantUserId(userId);
+        for (CareerApplication application : applications) {
+            String storedUrl = application.getStoredUrl();
+            application.anonymize(now);
+            if (storedUrl != null) AfterTransaction.afterCommit(() -> deleteFileQuietly(storedUrl));
+        }
+        return applications.size();
     }
 
     @Transactional(readOnly = true)
@@ -263,12 +322,9 @@ public class CareerApplicationService {
         return due.size();
     }
 
+    // 지우지 못하면 적어 두고 매일 새벽 다시 지운다 (FileDeletionRetryService)
     private void deleteFileQuietly(String storedUrl) {
-        try {
-            fileStorageService.delete(storedUrl);
-        } catch (RuntimeException e) {
-            log.warn("이력서 파일을 지우지 못했습니다: {}", storedUrl, e);
-        }
+        fileDeletion.deleteOrRetryLater(storedUrl);
     }
 
     // 답안 보기처럼 다른 서비스가 다루기 전에 범위를 확인한다

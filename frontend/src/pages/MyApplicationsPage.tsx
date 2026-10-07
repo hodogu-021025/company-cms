@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { APPLICATION_STATUS_COLOR, APPLICATION_STATUS_LABEL, fetchMyApplications, type MyApplication } from "../api/careers";
 import { useAuth } from "../auth/AuthContext";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
 import { SelectMenu } from "../components/SelectMenu";
@@ -13,19 +14,21 @@ export function MyApplicationsPage() {
   const { loading: authLoading, user } = useAuth();
   const [applications, setApplications] = useState<MyApplication[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [sort, setSort] = useState<SortKey>("newest");
   const sorted = useMemo(() => (applications === null ? [] : sortApplications(applications, sort)), [applications, sort]);
 
   useEffect(() => {
     if (authLoading || !user) return;
     let cancelled = false;
+    setError(null);
     fetchMyApplications()
       .then((list) => !cancelled && setApplications(list))
       .catch(() => !cancelled && setError("지원 내역을 불러오지 못했습니다."));
     return () => {
       cancelled = true;
     };
-  }, [authLoading, user]);
+  }, [authLoading, user, attempt]);
 
   return (
     <div>
@@ -42,7 +45,8 @@ export function MyApplicationsPage() {
         {!authLoading && !user && (
           <div style={emptyBoxStyle}>
             <p style={{ margin: "0 0 16px" }}>로그인 후 이용할 수 있습니다.</p>
-            <Link to="/login" style={linkStyle}>
+            {/* 로그인하면 이 화면으로 돌아온다 */}
+            <Link to="/login" state={{ from: "/careers/applications" }} style={linkStyle}>
               로그인하러 가기
             </Link>
           </div>
@@ -50,7 +54,7 @@ export function MyApplicationsPage() {
 
         {user && (
           <>
-            {error && <p style={{ color: "var(--color-danger)" }}>{error}</p>}
+            {error && <ErrorRetry message={error} onRetry={() => setAttempt((n) => n + 1)} />}
             {applications === null && !error && <LogoLoader />}
 
             {applications !== null && applications.length === 0 && (
@@ -66,9 +70,10 @@ export function MyApplicationsPage() {
               <ul aria-label="내 지원서" style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
                 {sorted.map((application) => (
                   <li key={application.id}>
-                    {/* 적성검사 전이면 검사 화면으로, 그 밖에는 공고 상세로 이어진다 (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
+                    {/* 적성검사 중이거나 검사에서 떨어졌으면 검사 화면(이어 풀기·불합격 사유)으로, 그 밖에는 공고 상세로 이어진다
+                        (공고가 내려갔으면 "없는 공고" 안내가 뜬다) */}
                     <Link
-                      to={application.status === "TEST_IN_PROGRESS" ? `/careers/applications/${application.id}/test` : `/careers/${application.postingGroup}/${application.postingId}`}
+                      to={application.status === "TEST_IN_PROGRESS" || application.status === "TEST_FAILED" ? `/careers/applications/${application.id}/test` : `/careers/${application.postingGroup}/${application.postingId}`}
                       style={linkCardStyle}
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "var(--color-button-bg)")}
                       onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "var(--color-surface)")}
@@ -76,7 +81,8 @@ export function MyApplicationsPage() {
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                         <strong style={{ fontSize: 15, color: "var(--color-text)", wordBreak: "keep-all" }}>{application.postingTitle}</strong>
                         <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", color: APPLICATION_STATUS_COLOR[application.status] }}>
-                          {APPLICATION_STATUS_LABEL[application.status]}
+                          {/* 접수된 지원서는 결과 안내 메일이 가기 전까지 "검토 중"이다 (합격·불합격은 메일과 함께 보인다) */}
+                          {application.status === "RECEIVED" ? "검토 중" : APPLICATION_STATUS_LABEL[application.status]}
                         </span>
                       </div>
                       <div style={{ fontSize: 12, color: "var(--color-text-muted)", marginTop: 8 }}>

@@ -176,19 +176,22 @@ public class AptitudeTestService {
         }
         String failReason = forcedFailReason != null ? forcedFailReason
                 : requiredCorrect < requiredTotal ? AptitudeAttempt.WRONG_REQUIRED : null;
-        attempt.finish(kept, now, requiredTotal, requiredCorrect, bonusTotal, bonusScore, failReason);
+        // 시간 초과로 끝낸 응시는 제한 시각에 끝난 것으로 적는다 (정리 작업이 돈 시각을 적으면 "걸린 시간"이 40분·몇 시간으로 보였다)
+        LocalDateTime submittedAt = AptitudeAttempt.TIME_OVER.equals(failReason) && now.isAfter(attempt.getExpiresAt()) ? attempt.getExpiresAt() : now;
+        attempt.finish(kept, submittedAt, requiredTotal, requiredCorrect, bonusTotal, bonusScore, failReason);
 
         CareerApplication application = attempt.getApplication();
-        // 메일은 결과가 저장된 뒤에 보낸다 (저장이 되돌려졌는데 메일만 나가지 않게)
+        // 메일은 결과가 저장된 뒤에 보낸다 (저장이 되돌려졌는데 메일만 나가지 않게). 탈퇴한 지원자에게는 보내지 않는다
         String email = application.getApplicantEmail();
         String name = application.getApplicantName();
         String title = application.getPostingTitle();
+        boolean mail = !application.isWithdrawn();
         if (failReason == null) {
-            application.changeStatus(ApplicationStatus.RECEIVED);
-            AfterTransaction.afterCommit(() -> mailer.sendReceived(email, name, title));
+            application.changeStatus(ApplicationStatus.RECEIVED, now);
+            if (mail) AfterTransaction.afterCommit(() -> mailer.sendReceived(email, name, title));
         } else {
-            application.changeStatus(ApplicationStatus.TEST_FAILED);
-            AfterTransaction.afterCommit(() -> mailer.sendTestFailed(email, name, title, failReason));
+            application.changeStatus(ApplicationStatus.TEST_FAILED, now);
+            if (mail) AfterTransaction.afterCommit(() -> mailer.sendTestFailed(email, name, title, failReason));
         }
     }
 
@@ -198,7 +201,8 @@ public class AptitudeTestService {
     private void failUntaken(CareerApplication application) {
         entityManager.refresh(application, LockModeType.PESSIMISTIC_WRITE);
         if (application.getStatus() != ApplicationStatus.TEST_IN_PROGRESS) return;
-        application.changeStatus(ApplicationStatus.TEST_FAILED);
+        application.changeStatus(ApplicationStatus.TEST_FAILED, LocalDateTime.now(clock));
+        if (application.isWithdrawn()) return;
         String email = application.getApplicantEmail();
         String name = application.getApplicantName();
         String title = application.getPostingTitle();

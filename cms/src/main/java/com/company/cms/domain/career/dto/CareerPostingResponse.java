@@ -21,15 +21,17 @@ public record CareerPostingResponse(
         List<String> preferred,
         int sortOrder,
         // 공고 관리 목록에서만: 이 공고 지원자가 받을 활성 문항 수 (0 이면 지원할 수 없다). 공개 조회에서는 null
-        Integer questionCount
+        Integer questionCount,
+        // 공고 관리 목록에서만: 지금 채용 기간(게시일)에 지원서가 들어왔는지 (그러면 게시일을 바꿀 수 없다). 공개 조회에서는 null
+        Boolean hasApplications
 ) {
     public static CareerPostingResponse from(CareerPosting p) {
-        return from(p, null);
+        return from(p, null, null);
     }
 
-    public static CareerPostingResponse from(CareerPosting p, Integer questionCount) {
+    public static CareerPostingResponse from(CareerPosting p, Integer questionCount, Boolean hasApplications) {
         return new CareerPostingResponse(p.getSlug(), p.getPostingGroup(), p.getTitle(), p.getTeam(), p.getEmploymentType(), p.getExperience(),
                 p.getLocation(), p.getPostedOn(), p.getDeadline(), p.responsibilityList(), p.requirementList(), p.preferredList(), p.getSortOrder(),
-                questionCount);
+                questionCount, hasApplications);
     }
 }

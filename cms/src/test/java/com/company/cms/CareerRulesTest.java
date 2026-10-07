@@ -84,6 +84,10 @@ class CareerRulesTest {
     private UserRoleRepository userRoleRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private com.company.cms.domain.career.mail.LoggingCareerMailer careerMailer;
+    @Autowired
+    private AptitudeTestService aptitudeTestService;
 
     private User applicant;
     private User admin;
@@ -204,6 +208,111 @@ class CareerRulesTest {
         mockMvc.perform(delete("/api/intranet/careers/questions/" + id).header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(AptitudeQuestionService.SERVED_DELETE_MESSAGE));
+    }
+
+    // 처음 넣은 필수 문항은 1점으로 들어가 있었다(V60 에서 0점으로 바로잡음). 그런 문항도 출제된 뒤 비활성화·순서 변경은 된다
+    @Test
+    void 점수가_남아_있는_출제된_필수_문항도_비활성화할_수_있다() throws Exception {
+        String adminToken = login(admin.getUsername());
+        ObjectNode body = (ObjectNode) objectMapper.readTree(question(1, true));
+        body.put("required", true);
+        MvcResult created = mockMvc.perform(post("/api/intranet/careers/questions").header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = objectMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        createdQuestionIds.add(id);
+        sql("UPDATE aptitude_questions SET served = TRUE, points = 1 WHERE question_id = ?", id);
+
+        body.put("active", false);
+        body.put("sortOrder", 5);
+        mockMvc.perform(put("/api/intranet/careers/questions/" + id).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    // 같은 공고라도 게시일이 다르면 다른 채용 기간이다. 지원서가 들어온 뒤에는 게시일을 바꿔 새 기간을 열 수 없다 (내용은 고칠 수 있다)
+    @Test
+    void 지원서가_들어온_공고는_게시일을_바꿀_수_없다() throws Exception {
+        LocalDate postedOn = LocalDate.now().minusDays(1);
+        String slug = createPosting(postedOn);
+        String adminToken = login(admin.getUsername());
+        mockMvc.perform(get("/api/intranet/careers/postings").param("group", "develop").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.id == '%s')].hasApplications".formatted(slug)).value(org.hamcrest.Matchers.contains(false)));
+        mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + login(applicant.getUsername()))
+                        .file(requestPart(slug))
+                        .file(new MockMultipartFile("file", "이력서.pdf", "application/pdf", "%PDF".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/intranet/careers/postings").param("group", "develop").param("size", "50").header("Authorization", "Bearer " + adminToken))
+                .andExpect(jsonPath("$.content[?(@.id == '%s')].hasApplications".formatted(slug)).value(org.hamcrest.Matchers.contains(true)));
+        mockMvc.perform(put("/api/intranet/careers/postings/develop/" + slug).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(postingBody(slug, postedOn.minusDays(1), "규칙 확인 공고")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(com.company.cms.domain.career.service.CareerPostingService.POSTED_ON_LOCKED_MESSAGE));
+        mockMvc.perform(put("/api/intranet/careers/postings/develop/" + slug).header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(postingBody(slug, postedOn, "규칙 확인 공고 (수정)")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("규칙 확인 공고 (수정)"));
+    }
+
+    // 탈퇴: 지원서의 이름·연락처·메시지를 지우고 이력서 파일도 지운다. 진행 중이던 적성검사가 끝나도 메일을 보내지 않는다
+    @Test
+    void 탈퇴하면_지원서의_개인정보와_이력서를_지우고_메일을_보내지_않는다() throws Exception {
+        String token = login(applicant.getUsername());
+        long filesBefore = uploadedFileCount();
+        MvcResult submitted = mockMvc.perform(multipart("/api/careers/applications").header("Authorization", "Bearer " + token)
+                        .file(requestPart("backend-engineer"))
+                        .file(new MockMultipartFile("file", "이력서.pdf", "application/pdf", "%PDF".getBytes(StandardCharsets.UTF_8))))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long id = objectMapper.readTree(submitted.getResponse().getContentAsString()).get("applicationId").asLong();
+        try {
+            assertEquals(filesBefore + 1, uploadedFileCount());
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete("/api/users/me").header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"password\": \"" + RAW_PASSWORD + "\"}"))
+                    .andExpect(status().isNoContent());
+
+            CareerApplication withdrawn = applicationRepository.findById(id).orElseThrow();
+            assertEquals("탈퇴한 지원자", withdrawn.getApplicantName());
+            assertEquals("", withdrawn.getApplicantEmail());
+            assertEquals("", withdrawn.getApplicantPhone());
+            assertNull(withdrawn.getStoredUrl());
+            assertNotNull(withdrawn.getWithdrawnAt());
+            assertEquals(filesBefore, uploadedFileCount());
+
+            // 진행 중이던 검사가 시간 초과로 끝나도 탈퇴한 지원자에게는 메일을 보내지 않는다
+            int failuresBefore = careerMailer.testFailureMails().size();
+            sql("UPDATE aptitude_attempts SET expires_at = ? WHERE application_id = ?", LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusHours(1), id);
+            aptitudeTestService.expireOverdue();
+            assertEquals(com.company.cms.domain.career.entity.ApplicationStatus.TEST_FAILED, applicationRepository.findById(id).orElseThrow().getStatus());
+            assertEquals(failuresBefore, careerMailer.testFailureMails().size());
+
+            // 관리자 화면에는 탈퇴로 보이고 결과 메일을 보낼 수 없다
+            mockMvc.perform(get("/api/intranet/careers/applications").param("status", "TEST_FAILED").param("size", "50")
+                            .header("Authorization", "Bearer " + login(admin.getUsername())))
+                    .andExpect(jsonPath("$.content[?(@.id == %d)].withdrawn".formatted(id)).value(org.hamcrest.Matchers.contains(true)));
+        } finally {
+            applicationService.delete(id);
+        }
+    }
+
+    private String postingBody(String slug, LocalDate postedOn, String title) throws Exception {
+        ObjectNode node = objectMapper.createObjectNode();
+        node.put("group", "develop");
+        node.put("id", slug);
+        node.put("title", title);
+        node.put("team", "개발팀");
+        node.put("employmentType", "정규직");
+        node.put("experience", "경력 무관");
+        node.put("location", "서울");
+        node.put("postedOn", postedOn.toString());
+        node.putNull("deadline");
+        node.putArray("responsibilities").add("서비스 개발");
+        node.putArray("requirements").add("Java 경험");
+        node.putArray("preferred");
+        return objectMapper.writeValueAsString(node);
     }
 
     private String question(int answerIndex, boolean active) throws Exception {

@@ -18,8 +18,15 @@ public record MyApplicationResponse(
         ApplicationStatus status,
         LocalDateTime createdAt
 ) {
+    // 합격·불합격은 결과 안내 메일을 보낸 뒤에야 지원자에게 보인다. 그 전에는 "접수"(검토 중)로 보여 준다
+    // (예전에는 관리자가 고르는 즉시 보여, 메일을 보내기 전이나 잘못 누른 결과도 지원자가 먼저 봤다)
     public static MyApplicationResponse from(CareerApplication a) {
+        ApplicationStatus shown = a.getStatus();
+        if ((shown == ApplicationStatus.ACCEPTED || shown == ApplicationStatus.REJECTED)
+                && a.getResultMailStatus() != com.company.cms.domain.career.entity.ResultMailStatus.SENT) {
+            shown = ApplicationStatus.RECEIVED;
+        }
         return new MyApplicationResponse(a.getId(), a.getPostingGroup(), a.getPostingId(), a.getPostingTitle(), a.getPostingDeadline(),
-                a.getOriginalFilename(), a.getStatus(), a.getCreatedAt());
+                a.getOriginalFilename(), shown, a.getCreatedAt());
     }
 }

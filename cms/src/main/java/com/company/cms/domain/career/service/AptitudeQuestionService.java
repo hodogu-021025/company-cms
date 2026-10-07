@@ -88,7 +88,8 @@ public class AptitudeQuestionService {
                 || !question.getChoices().equals(joinChoices(request.choices()))
                 || question.getAnswerIndex() != request.answerIndex()
                 || question.isRequired() != request.required()
-                || question.getPoints() != pointsOf(request))) {
+                // 필수 문항은 점수가 없다(0). 처음 넣은 필수 문항이 1점으로 들어가 있어(V60 에서 바로잡음) 비활성화·순서 변경까지 막혔다
+                || (!request.required() && question.getPoints() != pointsOf(request)))) {
             throw new IllegalArgumentException(SERVED_EDIT_MESSAGE);
         }
         question.update(request.postingGroup(), request.postingId(), request.required(), request.question().strip(), joinChoices(request.choices()),

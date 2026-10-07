@@ -38,7 +38,7 @@ public interface AptitudeQuestionRepository extends JpaRepository<AptitudeQuesti
 
     // 출제한 문항에 표시한다 (그 뒤로는 보기·정답을 고칠 수 없다)
     @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
-    @Query("UPDATE AptitudeQuestion q SET q.served = true WHERE q.id IN :ids AND q.served = false")
+    @Query("UPDATE AptitudeQuestion q SET q.served = true, q.version = q.version + 1 WHERE q.id IN :ids AND q.served = false")
     int markServed(@Param("ids") Collection<Long> ids);
 
     // 공고 관리 목록의 공고별 활성 문항 수: 모든 직군 공통 + 직군 공통 + 공고 전용

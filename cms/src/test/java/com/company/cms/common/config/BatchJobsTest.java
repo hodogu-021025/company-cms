@@ -31,6 +31,8 @@ class BatchJobsTest {
                     () -> mock(com.company.cms.domain.billing.BillingService.class))
             .withBean(com.company.cms.domain.log.service.AccessLogService.class,
                     () -> mock(com.company.cms.domain.log.service.AccessLogService.class))
+            .withBean(com.company.cms.common.storage.FileDeletionRetryService.class,
+                    () -> mock(com.company.cms.common.storage.FileDeletionRetryService.class))
             .withUserConfiguration(BatchJobs.class);
 
     @Test
@@ -49,6 +51,7 @@ class BatchJobsTest {
             jobs.purgeChatQuestions();
             jobs.renewSubscriptions();
             jobs.purgeAccessLogs();
+            jobs.retryFileDeletions();
             verify(context.getBean(AttendanceService.class)).autoClockOut();
             verify(context.getBean(AttendanceService.class)).autoEndOvertime();
             verify(context.getBean(AptitudeTestService.class)).expireOverdue();
@@ -60,6 +63,7 @@ class BatchJobsTest {
             verify(context.getBean(com.company.cms.domain.chat.service.ChatQuestionService.class)).purgeOld();
             verify(context.getBean(com.company.cms.domain.billing.BillingService.class)).renewDue();
             verify(context.getBean(com.company.cms.domain.log.service.AccessLogService.class)).purgeOld();
+            verify(context.getBean(com.company.cms.common.storage.FileDeletionRetryService.class)).retryAll();
         });
     }
 

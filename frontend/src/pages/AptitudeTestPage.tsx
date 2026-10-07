@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { TEST_FAIL_REASON_LABEL, fetchTest, submitTest, type AptitudeTest } from "../api/careers";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
 import { panelCardStyle } from "../styles/shared";
@@ -13,19 +14,37 @@ export function AptitudeTestPage() {
   const { id } = useParams();
   const applicationId = Number(id);
   const [test, setTest] = useState<AptitudeTest | null>(null);
+  // loadError: 검사를 못 읽음 (다시 시도) / error: 제출 실패
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [answers, setAnswers] = useState<Record<number, number>>(() => readSaved(applicationId));
+  // 제출 요청이 나가 있는 동안 또 내지 않는다 (시간이 다 될 즈음 직접 제출한 뒤 자동 제출이 한 번 더 나가 "이미 제출" 오류가 떴다)
+  const inFlight = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(null);
     fetchTest(applicationId)
       .then((view) => !cancelled && setTest(view))
-      .catch((err) => !cancelled && setError(message(err, "적성검사를 불러오지 못했습니다.")));
+      .catch((err) => !cancelled && setLoadError(message(err, "적성검사를 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, [applicationId]);
+  }, [applicationId, loadAttempt]);
+
+  // 푸는 중에 탭을 닫거나 새로고침·다른 사이트로 가려 하면 브라우저가 한 번 묻는다
+  // (닫으면 고른 답이 사라지고, 시간이 지나면 답 없이 시간 초과로 처리된다)
+  const inProgress = test?.state === "IN_PROGRESS";
+  useEffect(() => {
+    if (!inProgress) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [inProgress]);
 
   useEffect(() => {
     try {
@@ -38,9 +57,12 @@ export function AptitudeTestPage() {
   // 시간이 다 됐을 때는 묻지 않고 바로 낸다
   const submit = useCallback(
     async (auto: boolean) => {
-      if (!test?.questions) return;
+      if (!test?.questions || inFlight.current) return;
       const unanswered = test.questions.filter((q) => answers[q.id] === undefined).length;
       if (!auto && !window.confirm(unanswered > 0 ? `답하지 않은 문항이 ${unanswered}개 있습니다. 그대로 제출할까요?` : "제출하면 고칠 수 없습니다. 제출할까요?")) return;
+      // 확인 창이 떠 있는 동안 자동 제출이 먼저 나갔을 수 있다
+      if (inFlight.current) return;
+      inFlight.current = true;
       setBusy(true);
       setError(null);
       try {
@@ -52,8 +74,15 @@ export function AptitudeTestPage() {
           // 무시
         }
       } catch (err) {
-        setError(message(err, "답안을 제출하지 못했습니다. 다시 눌러 주세요."));
+        // 이미 제출된 검사(다른 탭에서 냈거나 요청이 겹쳤다)면 오류 대신 결과를 다시 읽어 보여 준다
+        const latest = await fetchTest(applicationId).catch(() => null);
+        if (latest && latest.state !== "IN_PROGRESS") {
+          setTest(latest);
+        } else {
+          setError(message(err, "답안을 제출하지 못했습니다. 다시 눌러 주세요."));
+        }
       } finally {
+        inFlight.current = false;
         setBusy(false);
       }
     },
@@ -64,14 +93,21 @@ export function AptitudeTestPage() {
     <div>
       <Header />
       <div className="page-fade-up" style={{ maxWidth: 800, margin: "0 auto", padding: "40px 24px", minHeight: "calc(100vh - 73px)" }}>
-        <Link to="/careers/applications" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
+        <Link
+          to="/careers/applications"
+          onClick={(e) => {
+            // 푸는 중에 나가면 한 번 묻는다. 고른 답은 이 탭에 남아 다시 들어오면 이어 풀 수 있지만, 시간은 계속 흐른다
+            if (inProgress && !window.confirm("적성검사를 푸는 중입니다. 나가도 시간은 계속 흐르고, 시간이 지나면 시간 초과로 처리됩니다. 나갈까요?")) e.preventDefault();
+          }}
+          style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}
+        >
           ‹ 지원현황
         </Link>
         <h1 style={{ margin: "12px 0 4px", fontSize: 24, color: "var(--color-text)" }}>적성검사</h1>
         {test && <p style={{ margin: "0 0 24px", fontSize: 14, color: "var(--color-text-muted)" }}>{test.postingTitle}</p>}
 
         {error && <p role="alert" style={{ margin: "0 0 16px", color: "var(--color-danger)" }}>{error}</p>}
-        {test === null && !error && <LogoLoader />}
+        {test === null && (loadError ? <ErrorRetry message={loadError} onRetry={() => setLoadAttempt((n) => n + 1)} /> : <LogoLoader />)}
         {test?.state === "IN_PROGRESS" && (
           <InProgress test={test} answers={answers} busy={busy} onAnswer={(q, c) => setAnswers((prev) => ({ ...prev, [q]: c }))} onSubmit={submit} />
         )}

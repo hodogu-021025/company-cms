@@ -23,10 +23,12 @@ export function useCareerPostings(group: string | null | undefined): { postings:
   return state.key === key ? { postings: state.postings, error: state.error } : { postings: null, error: false };
 }
 
-// 공고 한 건. posting 이 undefined 면 읽는 중, null 이면 없는 공고
-export function useCareerPosting(group: string | undefined, id: string | undefined): { posting: CareerPosting | null | undefined; error: boolean } {
-  const key = `${group ?? ""}/${id ?? ""}`;
+// 공고 한 건. posting 이 undefined 면 읽는 중, null 이면 없는 공고. retry 로 다시 읽는다 (못 읽었을 때)
+export function useCareerPosting(group: string | undefined, id: string | undefined): { posting: CareerPosting | null | undefined; error: boolean; retry: () => void } {
+  const [attempt, setAttempt] = useState(0);
+  const key = `${group ?? ""}/${id ?? ""}#${attempt}`;
   const [state, setState] = useState<{ key: string; posting: CareerPosting | null | undefined; error: boolean }>({ key: "", posting: undefined, error: false });
+  const retry = () => setAttempt((n) => n + 1);
 
   useEffect(() => {
     if (!group || !id) return;
@@ -39,6 +41,6 @@ export function useCareerPosting(group: string | undefined, id: string | undefin
     };
   }, [group, id, key]);
 
-  if (!group || !id) return { posting: null, error: false };
-  return state.key === key ? { posting: state.posting, error: state.error } : { posting: undefined, error: false };
+  if (!group || !id) return { posting: null, error: false, retry };
+  return state.key === key ? { posting: state.posting, error: state.error, retry } : { posting: undefined, error: false, retry };
 }
