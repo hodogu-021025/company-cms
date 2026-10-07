@@ -47,9 +47,14 @@ class StatisticsServiceTest {
         sql("DELETE FROM inquiries WHERE email = ?", MARKER_EMAIL);
     }
 
+    // 서비스는 한국 날짜(Clock)로 센다. 테스트 JVM 은 UTC 라 LocalDate.now() 를 쓰면 저녁(KST 자정 이후)에 하루가 어긋난다
+    private static LocalDate today() {
+        return LocalDate.now(com.company.cms.common.config.ClockConfig.ZONE);
+    }
+
     @Test
     void 최근_30일_방문자수는_고유_IP_기준으로_일자별_집계된다() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         LocalDate targetDate = today.minusDays(2);
         // 개발 DB를 그대로 쓰는 테스트라 그날의 실제 접속 로그가 이미 쌓여 있을 수 있다.
         // 절대값 대신 증가분으로 검증해야 "3건을 남긴 IP 2개 -> 2 증가"라는 고유 IP 집계 자체를 확인할 수 있다.
@@ -69,7 +74,7 @@ class StatisticsServiceTest {
 
     @Test
     void 데이터가_없는_날은_0으로_채워진다() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         insertAccessLog("9.9.9.0", today.atTime(9, 0));
 
         DashboardStats stats = statisticsService.getDashboardStats(true);
@@ -77,9 +82,35 @@ class StatisticsServiceTest {
         assertEquals(0, findByDate(stats.dailyVisitors(), today.minusDays(10)).count());
     }
 
+    // 예전 API 요청 단위 기록("/api/..." 경로와 "/error")은 방문으로 세지 않는다
+    @Test
+    void API_요청_기록은_방문자에서_빠지고_요약과_많이_본_화면은_방문_기록으로_센다() {
+        LocalDate today = today();
+        DashboardStats before = statisticsService.getDashboardStats(true);
+        sql("INSERT INTO access_logs (ip_address, user_agent, request_uri, accessed_at) VALUES (?, ?, ?, ?)",
+                "7.7.7.0", "junit-test-agent", "/api/__stats_test__", today.atTime(0, 30));
+        sql("INSERT INTO access_logs (ip_address, user_agent, request_uri, accessed_at) VALUES (?, ?, ?, ?)",
+                "7.7.7.0", "junit-stats-error-agent", "/error", today.atTime(0, 30));
+        insertAccessLog("6.6.6.0", today.atTime(0, 30));
+        insertAccessLog("6.6.6.0", today.atTime(0, 40));
+        try {
+            DashboardStats after = statisticsService.getDashboardStats(true);
+            assertEquals(1, after.summary().todayVisitors() - before.summary().todayVisitors());
+            assertEquals(2, after.summary().pageViews() - before.summary().pageViews());
+            assertEquals(today, after.to());
+            assertEquals(30, after.dailySignups().size());
+            assertEquals(30, after.dailyRevenue().size());
+            assertTrue(after.topPages().size() <= 5);
+            assertTrue(after.topPages().stream().noneMatch(p -> p.path().startsWith("/api/")));
+        } finally {
+            sql("DELETE FROM access_logs WHERE request_uri = ?", "/api/__stats_test__");
+            sql("DELETE FROM access_logs WHERE user_agent = ?", "junit-stats-error-agent");
+        }
+    }
+
     @Test
     void 일별_문의_접수_건수도_집계된다() {
-        LocalDate today = LocalDate.now();
+        LocalDate today = today();
         insertInquiry(today.minusDays(1).atTime(12, 0));
         insertInquiry(today.minusDays(1).atTime(13, 0));
 

@@ -1,5 +1,8 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { formatDate } from "../../lib/format";
+import { holidayName, useHolidays } from "../../api/holidays";
+import { useHourTick } from "../../lib/useHourTick";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Link } from "react-router-dom";
 import { fetchBoardPosts, fetchNoticePreview } from "../../api/notices";
 import { SCHEDULE_TYPE_COLOR, SCHEDULE_TYPE_LABEL, chipBackground, fetchSchedules, formatHourRange, ownerLabel, toDateKey, type Schedule } from "../../api/schedules";
@@ -15,48 +18,54 @@ import { panelCardStyle } from "../../styles/shared";
 // 인트라넷 메인: 위에서부터 공지사항 → 최근 게시글 → 이번 주 일정. 각 칸은 해당 메뉴로 가는 "더 보기"를 둔다.
 const PREVIEW_COUNT = 5;
 
-export function IntranetHomePage() {
-  // 공지는 전체 공지 / 우리 팀 공지를 따로 보여준다 (팀 공지 칸은 본인 부서 것만: myTeam)
-  const [notices, setNotices] = useState<PostSummary[] | null>(null);
-  const [teamNotices, setTeamNotices] = useState<PostSummary[] | null>(null);
-  // 게시판은 일반게시판 / 익명게시판을 따로 보여준다
-  const [generalPosts, setGeneralPosts] = useState<PostSummary[] | null>(null);
-  const [anonymousPosts, setAnonymousPosts] = useState<PostSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
+// 목록 하나를 읽는다. 칸마다 따로 읽어 하나가 실패해도 나머지는 보이고, 실패한 칸만 다시 시도할 수 있다
+function usePreview(load: () => Promise<PostSummary[]>) {
+  const [posts, setPosts] = useState<PostSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchNoticePreview(PREVIEW_COUNT, "all"), fetchNoticePreview(PREVIEW_COUNT, "team"), fetchBoardPosts(PREVIEW_COUNT, "GENERAL"), fetchBoardPosts(PREVIEW_COUNT, "ANONYMOUS")])
-      .then(([noticeList, teamList, generalList, anonymousList]) => {
-        if (cancelled) return;
-        setNotices(noticeList);
-        setTeamNotices(teamList);
-        setGeneralPosts(generalList);
-        setAnonymousPosts(anonymousList);
-      })
-      .catch(() => !cancelled && setError("인트라넷 정보를 불러오지 못했습니다."));
+    setFailed(false);
+    load()
+      .then((list) => !cancelled && setPosts(list))
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, []);
+    // load 는 화면이 처음 그릴 때 정해진 함수라 다시 읽을 때(attempt)만 부른다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attempt]);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  return { posts, failed, retry };
+}
+
+export function IntranetHomePage() {
+  const { user } = useAuth();
+  // 공지는 전체 공지 / 우리 팀 공지를 따로 보여준다 (팀 공지 칸은 본인 부서 것만: myTeam)
+  const notices = usePreview(() => fetchNoticePreview(PREVIEW_COUNT, "all"));
+  const teamNotices = usePreview(() => fetchNoticePreview(PREVIEW_COUNT, "team"));
+  // 게시판은 일반게시판 / 익명게시판을 따로 보여준다
+  const generalPosts = usePreview(() => fetchBoardPosts(PREVIEW_COUNT, "GENERAL"));
+  const anonymousPosts = usePreview(() => fetchBoardPosts(PREVIEW_COUNT, "ANONYMOUS"));
+  // 부서가 없으면 팀 공지가 비어 있는 이유가 다르다 (공지가 없는 게 아니라 볼 팀이 없다)
+  const noDepartment = !!user && !user.department;
 
   return (
     <div>
       <Header />
       {/* 위 여백 32px 는 왼쪽 알림·오늘 할 일 카드(.today-stack top)와 윗줄을 맞추는 값이라 바꾸지 않는다 */}
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px", display: "flex", flexDirection: "column", gap: 16 }}>
-        {error && <p style={{ margin: 0, color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
 
         {/* 공지는 카드 하나 안에서 왼쪽 전체 공지 / 오른쪽 팀 공지 두 열. 게시글 카드와 같은 얼개이되, 두 열이 무엇인지 소제목으로 알린다 */}
         <Section title="공지사항" moreTo="/intranet/notices">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
             <div aria-label="전체 공지" style={columnStyle}>
               <h3 style={columnTitleStyle}>전체 공지</h3>
-              {notices === null ? <LogoLoader /> : <PostRows posts={notices} emptyText="등록된 공지사항이 없습니다." />}
+              <PreviewList state={notices} emptyText="등록된 공지사항이 없습니다." />
             </div>
             <div aria-label="팀 공지" style={columnStyle}>
               <h3 style={columnTitleStyle}>팀 공지</h3>
-              {teamNotices === null ? <LogoLoader /> : <PostRows posts={teamNotices} emptyText="우리 팀 공지가 없습니다." />}
+              <PreviewList state={teamNotices} emptyText={noDepartment ? "부서가 배정되지 않아 팀 공지가 없습니다." : "우리 팀 공지가 없습니다."} />
             </div>
           </div>
         </Section>
@@ -64,12 +73,16 @@ export function IntranetHomePage() {
         {/* 게시글은 카드 하나 안에서 왼쪽 일반 / 오른쪽 익명 두 열로 나눈다. 글마다 태그 배지가 붙어 소제목은 두지 않는다 */}
         <Section title="게시글" moreTo="/board">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 24 }}>
-            <div aria-label="일반게시판" style={columnStyle}>{generalPosts === null ? <LogoLoader /> : <PostRows posts={generalPosts} emptyText="등록된 게시글이 없습니다." />}</div>
-            <div aria-label="익명게시판" style={columnStyle}>{anonymousPosts === null ? <LogoLoader /> : <PostRows posts={anonymousPosts} emptyText="등록된 게시글이 없습니다." />}</div>
+            <div aria-label="일반게시판" style={columnStyle}>
+              <PreviewList state={generalPosts} emptyText="등록된 게시글이 없습니다." />
+            </div>
+            <div aria-label="익명게시판" style={columnStyle}>
+              <PreviewList state={anonymousPosts} emptyText="등록된 게시글이 없습니다." />
+            </div>
           </div>
         </Section>
 
-        <Section title="이번주 일정" moreTo="/intranet/schedule">
+        <Section title="이번 주 일정" moreTo="/intranet/schedule">
           <WeekSchedule />
         </Section>
       </div>
@@ -89,6 +102,13 @@ function Section({ title, moreTo, children }: { title: string; moreTo: string; c
       {children}
     </section>
   );
+}
+
+// 한 칸의 목록: 읽는 중이면 로더, 실패하면 그 칸만 오류와 다시 시도
+function PreviewList({ state, emptyText }: { state: ReturnType<typeof usePreview>; emptyText: string }) {
+  if (state.failed) return <ErrorRetry message="불러오지 못했습니다." onRetry={state.retry} style={{ margin: "6px 0" }} />;
+  if (state.posts === null) return <LogoLoader />;
+  return <PostRows posts={state.posts} emptyText={emptyText} />;
 }
 
 function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: string }) {
@@ -124,7 +144,8 @@ function PostRows({ posts, emptyText }: { posts: PostSummary[]; emptyText: strin
 function WeekSchedule() {
   const { user } = useAuth();
   const myUserId = user?.userId ?? null;
-  const today = new Date();
+  // 정각마다 다시 그려, 화면을 켜 둔 채 자정이 지나면 오늘 표시와 이번 주가 바뀐다 (왼쪽 오늘 할 일 카드와 같은 방식)
+  const today = new Date(useHourTick());
   const monday = new Date(today);
   monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -136,19 +157,30 @@ function WeekSchedule() {
   const from = toDateKey(days[0]);
   const to = toDateKey(days[6]);
   const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
     fetchSchedules(from, to)
       .then((list) => !cancelled && setSchedules(list))
-      .catch(() => !cancelled && setSchedules([]));
+      .catch(() => !cancelled && setFailed(true));
     return () => {
       cancelled = true;
     };
-  }, [from, to]);
+  }, [from, to, attempt]);
+  // 주가 해를 넘기면 두 해의 공휴일을 읽는다
+  useHolidays([days[0].getFullYear(), days[6].getFullYear()]);
 
   const todayKey = toDateKey(today);
   // 띠에서 고른 날. 처음엔 오늘이고, 다른 날을 누르면 아래 세부 목록이 그 날로 바뀐다 (일정 페이지로 나가지 않는다).
   const [selectedKey, setSelectedKey] = useState(todayKey);
+  // 자정이 지나 오늘이 바뀌면 고른 날도 새 오늘로 옮긴다
+  const [shownToday, setShownToday] = useState(todayKey);
+  if (shownToday !== todayKey) {
+    setShownToday(todayKey);
+    setSelectedKey(todayKey);
+  }
   const selectedIndex = Math.max(0, days.findIndex((d) => toDateKey(d) === selectedKey));
   const selectedItems = (schedules ?? []).filter((s) => s.date === selectedKey);
   const selectedDate = days[selectedIndex];
@@ -162,13 +194,15 @@ function WeekSchedule() {
           const isToday = key === todayKey;
           const isSelected = key === selectedKey;
           const items = (schedules ?? []).filter((s) => s.date === key);
+          const holiday = holidayName(key);
           return (
             <button
               key={key}
               type="button"
               onClick={() => setSelectedKey(key)}
               aria-pressed={isSelected}
-              aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일 일정 보기`}
+              aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일${holiday ? ` ${holiday}` : ""} 일정 보기`}
+              title={holiday ?? undefined}
               style={{
                 padding: "6px 4px",
                 borderRadius: 8,
@@ -181,9 +215,12 @@ function WeekSchedule() {
                 transition: "border-color 0.15s, background-color 0.15s",
               }}
             >
-              <div style={{ fontSize: 11, color: i >= 5 ? "var(--color-danger)" : "var(--color-text-muted)" }}>{labels[i]}</div>
-              {/* 오늘은 고르지 않았어도 숫자 색으로 표시한다 */}
-              <div style={{ fontSize: 14, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : "var(--color-text)" }}>{d.getDate()}</div>
+              <div style={{ fontSize: 11, color: i >= 5 || holiday ? "var(--color-danger)" : "var(--color-text-muted)" }}>{labels[i]}</div>
+              {/* 오늘은 고르지 않았어도 숫자 색으로 표시한다. 공휴일은 빨간 숫자에 이름을 작게 붙인다 */}
+              <div style={{ fontSize: 14, fontWeight: isToday ? 800 : 600, color: isToday ? "var(--color-primary)" : holiday ? "var(--color-danger)" : "var(--color-text)" }}>{d.getDate()}</div>
+              {holiday && (
+                <div style={{ fontSize: 10, fontWeight: 600, color: "var(--color-danger)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{holiday}</div>
+              )}
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: items.length > 0 ? 4 : 0 }}>
                 {items.slice(0, 2).map((s) => (
                   <span key={s.id} style={{ fontSize: 10, lineHeight: "14px", padding: "0 4px", borderRadius: 3, color: "#fff", backgroundColor: chipBackground(SCHEDULE_TYPE_COLOR[s.type]), overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -197,7 +234,8 @@ function WeekSchedule() {
         })}
       </div>
       {/* 고른 날의 일정을 아래에 시간·종류·제목·내용을 풀어서 보여준다. 항목을 누르면 일정 페이지에서 편집할 수 있다 */}
-      {schedules !== null && (selectedItems.length > 0 ? (
+      {failed && <ErrorRetry message="일정을 불러오지 못했습니다." onRetry={() => setAttempt((n) => n + 1)} style={{ margin: "12px 0 0" }} />}
+      {!failed && schedules !== null && (selectedItems.length > 0 ? (
         <div style={{ marginTop: 14 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: "var(--color-text)", marginBottom: 6 }}>{selectedLabel} 일정 {selectedItems.length}건</div>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 }}>

@@ -15,9 +15,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-// 방문 기록(접속 로그). 요청마다 INSERT 를 하나씩 보내지 않고 큐에 모았다가 잠깐마다 한 배치로 쓴다.
-// DB 가 원격이라 왕복 하나가 100ms 를 넘는데, 페이지 하나가 API 를 여럿 부르면 그만큼 INSERT 가 따로 나갔다.
-// (rewriteBatchedStatements 로 여러 행 INSERT 한 문장이 된다.) 통계(StatisticsService)는 일 단위라 몇 초 늦어도 상관없다.
+// 방문 기록. 화면이 페이지를 열 때 보내는 방문 신호(VisitController)를 큐에 모았다가 잠깐마다 한 배치로 쓴다
+// (rewriteBatchedStatements 로 여러 행 INSERT 한 문장이 된다). 통계(StatisticsService)는 일 단위라 몇 초 늦어도 상관없다.
+// request_uri 에는 방문한 화면 경로(/pricing 등)가 들어간다. "/api/" 로 시작하거나 "/error" 인 행은 예전 API 요청 단위 기록이라 통계에서 뺀다.
+//
+// access-log.enabled=false 면 아무것도 남기지 않는다. 개발 PC 는 운영 DB 를 함께 쓰므로(SSH 터널) 로컬 서버의 방문이
+// 운영 통계에 섞이지 않게 application-local.yml 에서 끈다.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -34,10 +37,17 @@ public class AccessLogService {
     private final TransactionTemplate transactionTemplate;
     private final ConcurrentLinkedQueue<Entry> pending = new ConcurrentLinkedQueue<>();
 
+    @org.springframework.beans.factory.annotation.Value("${access-log.enabled:true}")
+    private boolean enabled = true;
+    // 방문 기록을 남겨 두는 날 수 (IP 뒷자리는 가렸지만 브라우저 정보도 있어 오래 두지 않는다). 그 뒤에는 매일 새벽 purgeOld 가 지운다
+    @org.springframework.beans.factory.annotation.Value("${access-log.retention-days:90}")
+    private int retentionDays = 90;
+
     private record Entry(String ipAddress, String userAgent, String requestUri, LocalDateTime accessedAt) {
     }
 
     public void record(String ipAddress, String userAgent, String requestUri) {
+        if (!enabled) return;
         pending.add(new Entry(IpMaskingUtil.mask(ipAddress), cut(userAgent, USER_AGENT_MAX), cut(requestUri, REQUEST_URI_MAX),
                 LocalDateTime.now()));
     }
@@ -67,6 +77,15 @@ public class AccessLogService {
             // 통계용 기록이라 서비스는 계속 간다. 이 배치는 버린다 (다시 넣으면 DB 장애 동안 큐가 끝없이 자란다)
             log.warn("접속 로그 {}건을 쓰지 못했습니다: {}", batch.size(), ex.getMessage());
         }
+    }
+
+    // 매일 새벽 (BatchJobs): 보관 기간이 지난 방문 기록을 지운다
+    public int purgeOld() {
+        Integer deleted = transactionTemplate.execute(status -> jdbcTemplate.update(
+                "DELETE FROM access_logs WHERE accessed_at < ?", Timestamp.valueOf(LocalDateTime.now().minusDays(retentionDays))));
+        int count = deleted == null ? 0 : deleted;
+        if (count > 0) log.info("보관 기간({}일)이 지난 방문 기록 {}건을 지웠습니다.", retentionDays, count);
+        return count;
     }
 
     private static String cut(String value, int max) {

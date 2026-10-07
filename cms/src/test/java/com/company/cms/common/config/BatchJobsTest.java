@@ -29,6 +29,8 @@ class BatchJobsTest {
                     () -> mock(com.company.cms.domain.chat.service.ChatQuestionService.class))
             .withBean(com.company.cms.domain.billing.BillingService.class,
                     () -> mock(com.company.cms.domain.billing.BillingService.class))
+            .withBean(com.company.cms.domain.log.service.AccessLogService.class,
+                    () -> mock(com.company.cms.domain.log.service.AccessLogService.class))
             .withUserConfiguration(BatchJobs.class);
 
     @Test
@@ -46,6 +48,7 @@ class BatchJobsTest {
             jobs.purgeExpiredResumes();
             jobs.purgeChatQuestions();
             jobs.renewSubscriptions();
+            jobs.purgeAccessLogs();
             verify(context.getBean(AttendanceService.class)).autoClockOut();
             verify(context.getBean(AttendanceService.class)).autoEndOvertime();
             verify(context.getBean(AptitudeTestService.class)).expireOverdue();
@@ -56,6 +59,7 @@ class BatchJobsTest {
             verify(context.getBean(com.company.cms.domain.career.service.CareerApplicationService.class)).purgeExpiredResumes();
             verify(context.getBean(com.company.cms.domain.chat.service.ChatQuestionService.class)).purgeOld();
             verify(context.getBean(com.company.cms.domain.billing.BillingService.class)).renewDue();
+            verify(context.getBean(com.company.cms.domain.log.service.AccessLogService.class)).purgeOld();
         });
     }
 

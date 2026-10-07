@@ -48,6 +48,8 @@ public class SecurityConfig {
                         // 문의는 공개하지 않는다: 목록은 직원, 상세는 작성자 본인과 직원만 (InquiryController). 로그인이 필요하다
                         // 챗봇 미응답 질문 보고: 비회원도 챗봇을 쓰므로 로그인 없이 허용
                         .requestMatchers(HttpMethod.POST, "/api/chat/unanswered").permitAll()
+                        // 방문 신호: 로그인하지 않은 방문자도 보낸다 (VisitController)
+                        .requestMatchers(HttpMethod.POST, "/api/visits").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/chat/rules").permitAll()
                         // 채용공고 조회: 공개 페이지라 로그인 없이 (만들기·고치기는 /api/intranet/careers/postings)
                         .requestMatchers(HttpMethod.GET, "/api/careers/postings", "/api/careers/postings/**").permitAll()

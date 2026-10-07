@@ -41,6 +41,16 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p WHERE p.kind = :kind AND p.createdAt >= :from AND p.createdAt < :to")
     long sumBetween(@Param("kind") Payment.Kind kind, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
+    // 관리자 통계: 최근 N일간 일별 순매출 (결제 - 환불)
+    @Query("""
+            SELECT FUNCTION('DATE', p.createdAt),
+                   SUM(CASE WHEN p.kind = com.company.cms.domain.billing.Payment.Kind.PAYMENT THEN p.amount ELSE 0 - p.amount END)
+            FROM Payment p
+            WHERE p.createdAt >= :from
+            GROUP BY FUNCTION('DATE', p.createdAt)
+            ORDER BY FUNCTION('DATE', p.createdAt)""")
+    List<Object[]> sumDailyNetRevenue(@Param("from") LocalDateTime from);
+
     @Query("SELECT COUNT(p) FROM Payment p WHERE p.kind = :kind AND p.createdAt >= :from AND p.createdAt < :to")
     long countBetween(@Param("kind") Payment.Kind kind, @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 }

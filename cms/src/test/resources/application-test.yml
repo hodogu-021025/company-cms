@@ -53,3 +53,7 @@ file:
 logging:
   level:
     org.hibernate.SQL: WARN
+
+# 로컬에서는 test 와 local 프로필을 함께 쓰는데, local 은 방문 기록을 끈다. 테스트는 방문 기록을 확인하므로 다시 켠다
+access-log:
+  enabled: true

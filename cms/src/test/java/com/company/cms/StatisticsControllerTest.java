@@ -78,7 +78,11 @@ class StatisticsControllerTest {
         mockMvc.perform(get("/api/admin/stats/dashboard").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dailyVisitors").isArray())
-                .andExpect(jsonPath("$.dailyInquiries").isArray());
+                .andExpect(jsonPath("$.dailyInquiries").isArray())
+                .andExpect(jsonPath("$.dailySignups.length()").value(30))
+                .andExpect(jsonPath("$.dailyRevenue.length()").value(30))
+                .andExpect(jsonPath("$.summary.totalUsers").isNumber())
+                .andExpect(jsonPath("$.topPages").isArray());
     }
 
     private String login(String username) throws Exception {

@@ -13,13 +13,13 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 @SpringBootTest
 @AutoConfigureMockMvc
 class ForwardedForHeaderTest {
 
-    private static final String MARKER_URI = "/api/categories";
+    private static final String MARKER_URI = "/__forwarded_for_test__";
 
     @Autowired
     private MockMvc mockMvc;
@@ -35,7 +35,8 @@ class ForwardedForHeaderTest {
 
     @Test
     void nginx가_넘겨주는_X_Forwarded_For를_실제_방문자_IP로_인식한다() throws Exception {
-        mockMvc.perform(get(MARKER_URI).header("X-Forwarded-For", "203.0.113.5"));
+        mockMvc.perform(post("/api/visits").header("X-Forwarded-For", "203.0.113.5")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"path\": \"" + MARKER_URI + "\"}"));
 
         AccessLog log = waitForLogWithIp("203.0.113.0");
         assertEquals("203.0.113.0", log.getIpAddress());

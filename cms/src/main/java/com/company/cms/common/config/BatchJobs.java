@@ -36,6 +36,7 @@ public class BatchJobs {
     private final com.company.cms.domain.career.service.CareerApplicationService careerApplicationService;
     private final com.company.cms.domain.chat.service.ChatQuestionService chatQuestionService;
     private final com.company.cms.domain.billing.BillingService billingService;
+    private final com.company.cms.domain.log.service.AccessLogService accessLogService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
     @EventListener(ApplicationReadyEvent.class)
@@ -89,6 +90,12 @@ public class BatchJobs {
     @Scheduled(cron = "${app.billing.renew-cron:0 0 5 * * *}", zone = "Asia/Seoul")
     public void renewSubscriptions() {
         billingService.renewDue();
+    }
+
+    // 매일 04:45: 보관 기간(기본 90일)이 지난 방문 기록 정리
+    @Scheduled(cron = "${access-log.purge-cron:0 45 4 * * *}", zone = "Asia/Seoul")
+    public void purgeAccessLogs() {
+        accessLogService.purgeOld();
     }
 
     // 매일 04:25: 만료된 지 하루 지난 로그인 유지 토큰 기록 정리

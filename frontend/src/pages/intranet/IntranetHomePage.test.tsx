@@ -5,7 +5,11 @@ import { toDateKey } from "../../api/schedules";
 
 vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => null }));
-vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] }, loading: false }) }));
+const auth = vi.hoisted(() => ({ user: { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"], department: "플랫폼개발팀" } as Record<string, unknown> }));
+vi.mock("../../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
+// 공휴일: 테스트가 정한 날만 공휴일로 본다 (서버를 부르지 않는다)
+const holidays = vi.hoisted(() => ({ byDate: {} as Record<string, string> }));
+vi.mock("../../api/holidays", () => ({ useHolidays: () => undefined, holidayName: (key: string) => holidays.byDate[key] ?? null }));
 
 const api = vi.hoisted(() => ({
   fetchNoticePreview: vi.fn(),
@@ -47,6 +51,29 @@ describe("IntranetHomePage 일정 칸", () => {
     expect(screen.getByText("3층 회의실")).toBeInTheDocument();
     expect(screen.getByText("팀일정")).toBeInTheDocument();
     expect(screen.getByText("개인일정")).toBeInTheDocument();
+  });
+
+  it("일정을 불러오지 못하면 일정이 없다고 하지 않고 오류와 다시 시도를 보여준다", async () => {
+    api.fetchSchedules.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce([]);
+    renderPage();
+    expect(await screen.findByText("일정을 불러오지 못했습니다.")).toBeInTheDocument();
+    expect(screen.queryByText("이번 주에 등록된 일정이 없습니다.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByText("이번 주에 등록된 일정이 없습니다.")).toBeInTheDocument();
+  });
+
+  it("이번 주 띠에 공휴일 이름을 표시한다", async () => {
+    const today = new Date();
+    holidays.byDate[toDateKey(today)] = "테스트기념일";
+    try {
+      api.fetchSchedules.mockResolvedValue([]);
+      renderPage();
+      expect(await screen.findByText("테스트기념일")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: new RegExp(`${today.getMonth() + 1}월 ${today.getDate()}일 테스트기념일 일정 보기`) })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "이번 주 일정" })).toBeInTheDocument();
+    } finally {
+      delete holidays.byDate[toDateKey(today)];
+    }
   });
 
   it("이번 주 일정은 있지만 오늘 것이 없으면 그렇다고 알려준다", async () => {
@@ -137,6 +164,35 @@ describe("IntranetHomePage 공지 칸", () => {
     expect(within(all).getByText("전사 워크숍")).toBeInTheDocument();
     expect(within(team).getByText("우리 팀 회식")).toBeInTheDocument();
     expect(within(team).getByTestId("post-team")).toHaveTextContent("플랫폼개발팀");
+  });
+
+  it("부서가 없는 계정은 팀 공지 칸에 부서 미배정을 알린다", async () => {
+    auth.user = { ...auth.user, department: null };
+    api.fetchNoticePreview.mockResolvedValue([]);
+    try {
+      renderPage();
+      expect(await screen.findByText("부서가 배정되지 않아 팀 공지가 없습니다.")).toBeInTheDocument();
+    } finally {
+      auth.user = { ...auth.user, department: "플랫폼개발팀" };
+    }
+  });
+
+  it("목록 하나가 실패해도 나머지는 보이고, 실패한 칸만 다시 시도한다", async () => {
+    let teamCalls = 0;
+    api.fetchNoticePreview.mockImplementation((_size: number, scope: string) => {
+      if (scope === "team") {
+        teamCalls += 1;
+        return teamCalls === 1 ? Promise.reject(new Error("down")) : Promise.resolve([]);
+      }
+      return Promise.resolve([{ id: 12, title: "전사 공지", tag: "NOTICE", team: null, summary: null, viewCount: 0, pinned: false, publishedAt: "2026-09-11T10:00:00", categoryName: "공지사항", categoryAccessLevel: "PUBLIC", unread: false, authorName: "관리자" }]);
+    });
+    renderPage();
+    expect(await screen.findByText("전사 공지")).toBeInTheDocument();
+    const team = screen.getByLabelText("팀 공지");
+    expect(await within(team).findByText("불러오지 못했습니다.")).toBeInTheDocument();
+    fireEvent.click(within(team).getByRole("button", { name: "다시 시도" }));
+    expect(await within(team).findByText("우리 팀 공지가 없습니다.")).toBeInTheDocument();
+    expect(teamCalls).toBe(2);
   });
 
   it("팀 공지가 없으면 그 열만 빈 상태 카드로 알린다", async () => {

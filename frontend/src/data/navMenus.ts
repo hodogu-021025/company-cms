@@ -144,6 +144,7 @@ export const ADMIN_MENUS: NavSubLink[] = [
   { label: "문의 관리", to: "/admin/inquiries", roles: ["ROLE_EMPLOYEE"] },
   { label: "챗봇 관리", to: "/admin/chat-questions" },
   { label: "결제 관리", to: "/admin/payments" },
+  { label: "통계", to: "/admin/stats" },
 ];
 
 // 이 사용자에게 보일 관리 메뉴 (관리자는 전부, 직원은 roles 로 열린 항목만, 그 밖에는 없음)

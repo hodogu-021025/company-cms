@@ -3,7 +3,7 @@ import { adminMenusFor, ADMIN_MENUS, adminPath, isAdminPathActive, isIntranetPat
 
 describe("관리 메뉴 항목", () => {
   it("관리자는 전부, 직원은 문의 관리만, 회원·비로그인은 없다", () => {
-    expect(adminMenusFor(["ROLE_ADMIN"]).map((m) => m.label)).toEqual(["계정 관리", "부서 관리", "공휴일 관리", "문의 관리", "챗봇 관리", "결제 관리"]);
+    expect(adminMenusFor(["ROLE_ADMIN"]).map((m) => m.label)).toEqual(["계정 관리", "부서 관리", "공휴일 관리", "문의 관리", "챗봇 관리", "결제 관리", "통계"]);
     expect(adminMenusFor(["ROLE_EMPLOYEE"]).map((m) => m.label)).toEqual(["문의 관리"]);
     expect(adminMenusFor(["ROLE_MEMBER"])).toEqual([]);
     expect(adminMenusFor(undefined)).toEqual([]);

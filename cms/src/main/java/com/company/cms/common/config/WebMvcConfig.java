@@ -1,24 +1,12 @@
 package com.company.cms.common.config;
 
-import com.company.cms.common.web.AccessLogInterceptor;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+// 방문 기록은 API 요청마다 남기지 않는다. 화면이 페이지를 열 때 보내는 방문 신호(VisitController)로만 남긴다
+// (예전 요청 단위 기록은 로그인하지 않은 방문자를 놓치고 직원 업무 요청을 방문으로 셌다).
 @Configuration
-@RequiredArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
-
-    private final AccessLogInterceptor accessLogInterceptor;
-
-    @Override
-    public void addInterceptors(InterceptorRegistry registry) {
-        // 인트라넷(직원 전용) API 는 방문자 통계 대상이 아니고, 특히 사내 채팅은 화면이 몇 초마다 폴링하므로 접속 로그에
-        // 남기지 않는다 (통계에 의미 없는 행이 시간당 수천 건 쌓이고, 그 INSERT 가 원격 DB 커넥션을 차지해 정작 채팅 조회가 느려진다)
-        // /error 는 스프링이 오류 응답을 만들려고 내부에서 다시 부르는 경로라 방문이 아니다 (같은 요청이 두 줄로 남는다)
-        registry.addInterceptor(accessLogInterceptor).excludePathPatterns("/api/intranet/**", "/error");
-    }
 
     // 첨부파일은 더 이상 /files/**로 직접 정적 서빙하지 않는다.
     // PostAttachmentController.download()가 카테고리 접근권한을 검사한 뒤 스트리밍하므로,

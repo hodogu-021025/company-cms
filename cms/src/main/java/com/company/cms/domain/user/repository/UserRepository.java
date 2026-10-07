@@ -107,6 +107,21 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findAndLockById(@Param("id") Long id);
 
+    // 관리자 통계: 최근 N일간 일별 가입 수 (알림 봇 같은 시스템 계정은 뺀다)
+    @Query("""
+        SELECT FUNCTION('DATE', u.createdAt), COUNT(u) FROM User u
+        WHERE u.createdAt >= :from AND u.username <> :excluded
+        GROUP BY FUNCTION('DATE', u.createdAt)
+        ORDER BY FUNCTION('DATE', u.createdAt)
+        """)
+    java.util.List<Object[]> countDailySignups(@Param("from") java.time.LocalDateTime from, @Param("excluded") String excludedUsername);
+
+    // 관리자 통계: 구독 중인 계정 수 (플랜별)
+    @Query("SELECT u.plan, COUNT(u) FROM User u WHERE u.plan <> com.company.cms.domain.user.entity.SubscriptionPlan.FREE GROUP BY u.plan")
+    java.util.List<Object[]> countSubscriptionsByPlan();
+
+    long countByUsernameNot(String username);
+
     // 이용 기간이 끝나 자동 갱신 결제를 할 구독 (BillingService.renewDue)
     @Query("SELECT u.id FROM User u WHERE u.plan <> com.company.cms.domain.user.entity.SubscriptionPlan.FREE AND u.subscriptionEndsAt <= :now")
     java.util.List<Long> findSubscriptionsEndingBy(@Param("now") java.time.LocalDateTime now);
