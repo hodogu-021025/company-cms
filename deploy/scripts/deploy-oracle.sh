@@ -244,11 +244,34 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   # compose/Caddyfile 이 저장소에서 바뀌었을 수 있으니 매번 다시 올린다 (.env 는 서버 것을 유지).
   _scp "$DEPLOY_DIR/docker-compose.prod.yml" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/docker-compose.yml"
   _scp "$DEPLOY_DIR/Caddyfile" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/Caddyfile"
+  # 바꾸기 전에 지금 돌고 있는 백엔드의 커밋을 적어 둔다 (새 버전이 뜨지 않으면 이 버전으로 되돌리는 명령을 알려 준다).
+  # CI 가 이미지에 붙이는 org.opencontainers.image.revision 라벨이 커밋 해시이고, GHCR 에는 sha-<앞 7자리> 태그로도 올라가 있다
+  PREV_REV=$(_ssh "cd $REMOTE_DIR && c=\$(docker compose ps -q backend) && [ -n \"\$c\" ] && docker inspect -f '{{index .Config.Labels \"org.opencontainers.image.revision\"}}' \$c" 2>/dev/null || true)
   # up -d 는 이미지/compose 변경만 반영하므로, Caddyfile(볼륨 마운트) 변경은 reload 로 따로 적용한다.
   # 새 이미지를 받으면 이전 버전은 이름 없는 이미지로 남아 배포마다 디스크가 는다. 컨테이너가 안 쓰는 그런 이미지만 지운다
   # (되돌리기 --redeploy sha-xxxxxxx 는 GHCR 에서 다시 받으므로 지워도 된다)
   _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps"
-  echo "✓ https://$DOMAIN"
+
+  # 새 백엔드가 실제로 떴는지 확인한다: 컨테이너 healthcheck 가 healthy 가 될 때까지 최대 3분 (DB 연결·Flyway 마이그레이션 포함).
+  # 예전에는 여기서 바로 ✓ 를 찍어, 새 버전이 뜨다 죽어도 성공으로 보였다
+  say "백엔드가 정상(healthy)이 될 때까지 기다리는 중 (최대 3분)..."
+  status=""
+  for _ in $(seq 1 36); do
+    status=$(_ssh "cd $REMOTE_DIR && docker inspect -f '{{.State.Health.Status}}' \$(docker compose ps -q backend) 2>/dev/null" 2>/dev/null || true)
+    [[ "$status" == "healthy" || "$status" == "unhealthy" ]] && break
+    sleep 5
+  done
+  site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/careers/postings" || true)
+  if [[ "$status" != "healthy" || "$site" != "200" ]]; then
+    warn "새 버전이 정상으로 뜨지 않았습니다 (백엔드 상태: ${status:-알 수 없음}, 사이트 API 응답: ${site:-없음})."
+    note "백엔드 로그 끝부분:"
+    _ssh "cd $REMOTE_DIR && docker compose logs --tail 40 backend" 2>&1 | sed 's/^/    /' || true
+    if [[ "$PREV_REV" =~ ^[0-9a-f]{7,}$ ]]; then
+      warn "직전 버전으로 되돌리려면: bash deploy/scripts/deploy-oracle.sh --redeploy sha-${PREV_REV:0:7}"
+    fi
+    exit 1
+  fi
+  echo "✓ https://$DOMAIN (백엔드 healthy, API 200)"
   exit 0
 fi
 

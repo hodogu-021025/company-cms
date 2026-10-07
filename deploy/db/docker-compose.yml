@@ -27,6 +27,12 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+    # 컨테이너 로그 크기 제한 (기본은 무제한). DB VM 에서 docker compose up -d 를 다시 할 때 적용된다
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   mysql_data:

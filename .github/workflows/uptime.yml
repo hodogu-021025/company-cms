@@ -1,0 +1,45 @@
+# 운영 사이트 상태 확인: 30분마다 사이트(HTML)와 API 가 응답하는지 본다.
+# 실패하면 이 워크플로가 실패로 끝나고, GitHub 가 실패 알림 메일을 보낸다
+# (예약 실행의 알림은 이 파일의 cron 을 마지막으로 고친 사람에게 간다. GitHub 설정 → Notifications → Actions 에서 켜 둔다).
+# 일시적인 끊김으로 울리지 않게 30초 간격으로 세 번까지 다시 시도한 뒤에야 실패로 본다.
+# 참고: 저장소에 60일 동안 활동이 없으면 GitHub 가 예약 실행을 멈춘다 (Actions 탭에서 다시 켠다).
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 사이트와 API 응답 확인
+        env:
+          SITE: https://hdg3383.com
+        run: |
+          check() {
+            local url="$1" expect="$2"
+            for attempt in 1 2 3; do
+              out=$(curl -s -o /tmp/body -w '%{http_code} %{time_total}' --max-time 20 "$url" || echo "000 0")
+              code=${out%% *}; took=${out##* }
+              if [ "$code" = "200" ] && grep -q "$expect" /tmp/body; then
+                echo "OK $url (${took}s)"
+                return 0
+              fi
+              echo "시도 $attempt: $url → HTTP $code (${took}s)"
+              [ "$attempt" -lt 3 ] && sleep 30
+            done
+            echo "::error::$url 가 세 번 모두 정상 응답하지 않았습니다 (마지막 HTTP $code)"
+            return 1
+          }
+          failed=0
+          # 화면: index.html 이 오는지 (nginx·Caddy)
+          check "$SITE/" '<div id="root">' || failed=1
+          # API: 백엔드와 DB 까지 (로그인 없이 읽는 공개 목록)
+          check "$SITE/api/careers/postings" '\[' || failed=1
+          exit $failed

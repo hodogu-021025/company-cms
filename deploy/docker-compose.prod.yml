@@ -6,6 +6,14 @@
 
 name: company-cms
 
+# 컨테이너 로그(json-file)는 기본으로 크기 제한이 없어 오래 떠 있는 컨테이너(Caddy 등)의 로그가 디스크를 끝없이 채울 수 있다.
+# 서비스마다 10MB × 3개까지만 남긴다 (다음 배포의 up -d 때 컨테이너를 새로 만들며 적용된다)
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   caddy:
     image: caddy:2-alpine
@@ -22,12 +30,14 @@ services:
     depends_on:
       - frontend
     restart: unless-stopped
+    logging: *logging
 
   frontend:
     image: ghcr.io/hodogu-021025/company-cms-frontend:${IMAGE_TAG:-latest}
     depends_on:
       - backend
     restart: unless-stopped
+    logging: *logging
 
   backend:
     image: ghcr.io/hodogu-021025/company-cms-backend:${IMAGE_TAG:-latest}
@@ -37,6 +47,7 @@ services:
     volumes:
       - uploads:/var/lib/company-cms/uploads
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   uploads:
