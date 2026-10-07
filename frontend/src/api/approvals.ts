@@ -28,6 +28,29 @@ export const BOX_LABEL: Record<ApprovalBox, string> = { PENDING: "결재 대기"
 export const APPROVAL_BOXES: ApprovalBox[] = ["PENDING", "DRAFTED", "CC", "DONE"];
 // 서버 ApprovalAttachmentService.MAX_ATTACHMENTS 와 같은 값
 export const MAX_APPROVAL_ATTACHMENTS = 10;
+// 첨부 규칙 (서버 AttachmentPolicy 와 같다): 고를 때 미리 걸러 저장 뒤에 실패하지 않게 한다
+export const APPROVAL_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+export const APPROVAL_ATTACHMENT_EXTENSIONS = ["pdf", "docx", "xlsx", "zip", "png", "jpg", "jpeg"];
+
+// 이 파일을 올릴 수 없는 이유 (올릴 수 있으면 null)
+export function attachmentProblem(file: File): string | null {
+  const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
+  if (!APPROVAL_ATTACHMENT_EXTENSIONS.includes(ext)) return "올릴 수 없는 형식";
+  if (file.size > APPROVAL_ATTACHMENT_MAX_BYTES) return "20MB 초과";
+  if (file.size === 0) return "빈 파일";
+  return null;
+}
+
+// 참조자 후보 (사용 중인 직원·팀장·관리자, 나는 빠진다). 부서가 없으면 department 는 null
+export interface CcCandidate {
+  id: number;
+  name: string;
+  department: string | null;
+}
+
+export function fetchCcCandidates(): Promise<CcCandidate[]> {
+  return apiJson<CcCandidate[]>("/intranet/approvals/cc-candidates");
+}
 
 export interface ApprovalSummary {
   id: number;

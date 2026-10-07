@@ -49,6 +49,7 @@ public class DepartmentService {
     private final PostRepository postRepository;
     private final UserDepartmentLookup departmentLookup;
     private final com.company.cms.domain.approval.repository.ApprovalDocumentRepository approvalDocumentRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public List<DepartmentResponse> list() {
         return departmentRepository.findAllByOrderByNameAsc().stream().map(DepartmentResponse::from).toList();
@@ -165,8 +166,14 @@ public class DepartmentService {
         if (departmentId != null && !userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, STAFF_ROLES)) {
             throw new IllegalArgumentException(STAFF_ONLY_MESSAGE);
         }
-        user.changeDepartment(departmentId == null ? null : find(departmentId).getName());
+        String before = user.getDepartment();
+        String after = departmentId == null ? null : find(departmentId).getName();
+        user.changeDepartment(after);
         departmentLookup.evictAfterCommit(userId);
+        // 팀장이 다른 부서로 옮기면 원래 부서의 팀장 결재가 멈출 수 있어 커밋 뒤 관리자에게 넘긴다
+        if (before != null && !before.equals(after) && userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, List.of("ROLE_MANAGER"))) {
+            eventPublisher.publishEvent(new com.company.cms.domain.approval.service.LeadLeftEvent(before));
+        }
     }
 
     // 관리 기록에 남길 부서 이름 (없으면 "#번호")

@@ -299,6 +299,65 @@ class ApprovalTest {
         }
     }
 
+    // 관리자가 한 명뿐이면 팀장 단계를 대신 결재한 그 관리자의 승인으로 최종 승인까지 끝난다 (예전에는 진행 중에서 멈췄다)
+    @Test
+    void 관리자가_한_명뿐이면_대신_결재가_최종_승인까지_끝낸다() throws Exception {
+        // 이 테스트 동안 다른 관리자는 잠가 둔다 (테스트 DB 의 다른 관리자 계정)
+        List<Long> otherAdmins = jdbcTemplate.queryForList("""
+                SELECT DISTINCT u.user_id FROM users u JOIN user_roles ur ON ur.user_id = u.user_id JOIN roles r ON r.role_id = ur.role_id
+                WHERE r.role_name = 'ROLE_ADMIN' AND u.status = 'ACTIVE' AND u.user_id <> ?""", Long.class, admin.getId());
+        otherAdmins.forEach(id -> sql("UPDATE users SET status = 'LOCKED' WHERE user_id = ?", id));
+        try {
+            long id = submitNew(general("관리자 한 명", List.of()));
+            sql("UPDATE users SET status = 'LOCKED' WHERE user_id = ?", lead.getId());
+            userSecurityStateService.evict(lead.getId());
+
+            decide(adminToken, id, "approve", null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("APPROVED"))
+                    .andExpect(jsonPath("$.steps[0].deciderName").value(admin.getFullName()))
+                    .andExpect(jsonPath("$.steps[1].deciderName").value(admin.getFullName()))
+                    .andExpect(jsonPath("$.history[2].comment").value("결재할 다른 관리자가 없어 대신 결재와 함께 최종 승인"));
+        } finally {
+            otherAdmins.forEach(id -> sql("UPDATE users SET status = 'ACTIVE' WHERE user_id = ?", id));
+        }
+    }
+
+    // 상신 뒤 팀장이 잠기면(퇴사) 그 부서의 팀장 단계에서 기다리는 문서를 관리자에게 "대신 결재" 요청으로 알린다
+    @Test
+    void 팀장이_잠기면_그_부서에서_기다리는_문서를_관리자에게_알린다() throws Exception {
+        long id = submitNew(general("팀장 잠김", List.of()));
+        mockMvc.perform(post("/api/admin/users/" + lead.getId() + "/lock").header("Authorization", bearer(adminToken)))
+                .andExpect(status().isNoContent());
+
+        Integer handed = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notifications WHERE user_id = ? AND type = 'APPROVAL_REQUESTED' AND title LIKE '%팀장 대신%' AND link = ?",
+                Integer.class, admin.getId(), "/intranet/approval/" + id);
+        assertEquals(1, handed);
+        // 결재 대기 수에도 잡힌다 (알림 카드의 "결재 대기")
+        mockMvc.perform(get("/api/intranet/notifications/summary").header("Authorization", bearer(adminToken)))
+                .andExpect(jsonPath("$.approvalPending").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+    }
+
+    @Test
+    void 알림_카드_요약에_결재_대기_수가_실리고_직원은_0이다() throws Exception {
+        submitNew(general("대기 수", List.of()));
+        mockMvc.perform(get("/api/intranet/notifications/summary").header("Authorization", bearer(leadToken)))
+                .andExpect(jsonPath("$.approvalPending").value(1));
+        mockMvc.perform(get("/api/intranet/notifications/summary").header("Authorization", bearer(otherToken)))
+                .andExpect(jsonPath("$.approvalPending").value(0));
+    }
+
+    // 참조자 후보에는 부서가 없는 직원(관리자 등)도 들어가고 나는 빠진다. 고객 계정은 들어가지 않는다
+    @Test
+    void 참조자_후보에_부서_없는_직원도_들어가고_나는_빠진다() throws Exception {
+        JsonNode list = json(mockMvc.perform(get(API + "/cc-candidates").header("Authorization", bearer(drafterToken))).andExpect(status().isOk()));
+        List<Long> ids = new ArrayList<>();
+        list.forEach(n -> ids.add(n.get("id").asLong()));
+        assertTrue(ids.contains(admin.getId()));
+        assertTrue(ids.contains(cc.getId()));
+        assertFalse(ids.contains(drafter.getId()));
+    }
+
     // ── 도우미 ──
 
     private long submitNew(String body) throws Exception {

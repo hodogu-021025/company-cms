@@ -22,9 +22,12 @@ type Row =
   // 채용 관리가 필요한 지원서(검토 대기)를 한 줄로 묶는다. 팀장은 자기 부서 직군, 관리자는 전부
   | { kind: "career"; summary: CareerPendingSummary }
   // 결정할 근태 정정 요청 (팀장: 같은 부서, 관리자: 전부) → 팀 근태 화면 아래 목록
-  | { kind: "correction"; correction: AttendanceCorrection };
+  | { kind: "correction"; correction: AttendanceCorrection }
+  // 결재할 차례인 결재 문서(기안서·지출결의서)를 한 줄로 묶는다. 알림을 읽어도 결재할 때까지 남는다 → 결재함의 결재 대기
+  | { kind: "approvalDocs"; count: number };
 
 const CAREERS_PATH = "/intranet/careers";
+const APPROVAL_PENDING_PATH = "/intranet/approval?box=PENDING";
 const TEAM_ATTENDANCE_PATH = "/intranet/attendance/team";
 
 // 무엇을 고치는 요청인지 (초과 근무만 한 날은 출퇴근 없이 초과 근무 종료만)
@@ -61,6 +64,7 @@ export function NotificationCard() {
   const [approvals, setApprovals] = useState<LeaveRequest[]>([]);
   const [careerPending, setCareerPending] = useState<CareerPendingSummary | null>(null);
   const [corrections, setCorrections] = useState<AttendanceCorrection[]>([]);
+  const [approvalPending, setApprovalPending] = useState(0);
   const [myPending, setMyPending] = useState<LeaveRequest[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);
   const [error, setError] = useState(false);
@@ -98,6 +102,7 @@ export function NotificationCard() {
         setCareerPending(summary.careerPending);
         const correctionList = summary.correctionApprovals;
         setCorrections(correctionList);
+        setApprovalPending(summary.approvalPending ?? 0);
         setError(false);
       })
       .catch(() => !cancelled && setError(true));
@@ -134,13 +139,14 @@ export function NotificationCard() {
   const unread = (notifications ?? []).filter((n) => !dismissed.has(notificationKey(n)));
   const rows: Row[] = [
     ...approvals.map((leave) => ({ kind: "approval" as const, leave })),
+    ...(approvalPending > 0 ? [{ kind: "approvalDocs" as const, count: approvalPending }] : []),
     ...corrections.map((correction) => ({ kind: "correction" as const, correction })),
     ...(careerPending && careerPending.count > 0 ? [{ kind: "career" as const, summary: careerPending }] : []),
     ...unread.map((notification) => ({ kind: "notification" as const, notification })),
     ...myPending.map((leave) => ({ kind: "mine" as const, leave })),
   ];
   // 빨간 배지: 처리하거나 확인할 것(결정할 신청·검토할 지원서·안 읽은 알림)만 센다. 내 신청 진행 현황은 세지 않는다
-  const alertCount = approvals.length + corrections.length + (careerPending?.count ?? 0) + unread.length;
+  const alertCount = approvals.length + approvalPending + corrections.length + (careerPending?.count ?? 0) + unread.length;
   const shown = rows.slice(0, MAX_ITEMS);
   const hidden = rows.slice(MAX_ITEMS);
   const loading = notifications === null && !error;
@@ -205,6 +211,14 @@ export function NotificationCard() {
                     {row.correction.department && <span style={{ fontWeight: 500, color: "var(--color-text-muted)" }}> · {row.correction.department}</span>}
                   </span>
                   <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>{row.correction.workDate.replaceAll("-", ".")} {correctionKind(row.correction)}</span>
+                </Link>
+              </li>
+            ) : row.kind === "approvalDocs" ? (
+              <li key="approval-docs-pending">
+                <Link to={APPROVAL_PENDING_PATH} className="today-card-item" style={{ ...itemBase, borderLeft: "3px solid var(--color-danger)" }} aria-label={`결재 대기 문서 ${row.count}건 보기`}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--color-danger)" }}>결재 필요</span>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text)" }}>결재 대기 문서 {row.count}건</span>
+                  <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>기안서·지출결의서 · 결재함에서 승인·반려</span>
                 </Link>
               </li>
             ) : row.kind === "career" ? (

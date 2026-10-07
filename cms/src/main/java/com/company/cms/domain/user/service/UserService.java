@@ -37,6 +37,7 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
     private final UserSecurityStateService userSecurityStateService;
+    private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final PostRepository postRepository;
     private final InquiryRepository inquiryRepository;
     private final InquiryAnswerRepository inquiryAnswerRepository;
@@ -170,6 +171,10 @@ public class UserService {
         User user = findManagedUser(userId);
         List<String> current = userRoleRepository.findRoleNamesByUserId(userId);
         RoleTier before = RoleTier.of(current);
+        // 팀장 권한이 빠지면 그 부서의 팀장 결재가 멈출 수 있어 커밋 뒤 관리자에게 넘긴다
+        if (current.contains("ROLE_MANAGER") && !tier.staffRoles().contains("ROLE_MANAGER") && user.getDepartment() != null) {
+            eventPublisher.publishEvent(new com.company.cms.domain.approval.service.LeadLeftEvent(user.getDepartment()));
+        }
         if (before == tier) {
             throw new IllegalArgumentException("이미 " + tier.label() + " 권한입니다.");
         }
@@ -218,7 +223,12 @@ public class UserService {
         if (userId.equals(requesterId)) {
             throw new IllegalArgumentException("자신의 계정은 잠글 수 없습니다.");
         }
-        findManagedUser(userId).lock();
+        User locked = findManagedUser(userId);
+        locked.lock();
+        // 잠긴 팀장은 결재할 수 없어 그 부서의 팀장 결재를 커밋 뒤 관리자에게 넘긴다
+        if (locked.getDepartment() != null && userRoleRepository.existsByUser_IdAndRole_RoleNameIn(userId, List.of("ROLE_MANAGER"))) {
+            eventPublisher.publishEvent(new com.company.cms.domain.approval.service.LeadLeftEvent(locked.getDepartment()));
+        }
         userSecurityStateService.evict(userId);
         refreshTokenService.revokeAllForUser(userId);
         closeStreamsAfterCommit(userId);

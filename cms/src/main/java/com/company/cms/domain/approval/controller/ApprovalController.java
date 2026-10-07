@@ -31,6 +31,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 // 전자결재 (/api/intranet/** 은 직원·팀장·관리자만)
@@ -57,6 +58,13 @@ public class ApprovalController {
     @GetMapping("/pending-count")
     public ResponseEntity<Map<String, Long>> pendingCount(@AuthenticationPrincipal AuthenticatedUser me) {
         return ResponseEntity.ok(Map.of("count", approvalService.pendingCount(me)));
+    }
+
+    // 참조자 후보 (작성 화면). 조직도에는 부서 없는 직원이 빠져 있어 따로 준다
+    @GetMapping("/cc-candidates")
+    public ResponseEntity<List<com.company.cms.domain.approval.dto.ApprovalCcCandidate>> ccCandidates(
+            @AuthenticationPrincipal AuthenticatedUser me) {
+        return ResponseEntity.ok(approvalService.ccCandidates(me));
     }
 
     @GetMapping("/{id}")

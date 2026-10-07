@@ -14,6 +14,7 @@ import type { PageResponse } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { FormBadge, StatusBadge } from "../../components/intranet/ApprovalBits";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
@@ -53,6 +54,8 @@ export function ApprovalBoxPage() {
   const [data, setData] = useState<{ key: string; page: PageResponse<ApprovalSummary> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pendingCount, setPendingCount] = useState<number | null>(null);
+  // 값을 올리면 지금 탭을 다시 읽는다 (불러오기 실패 후 다시 시도)
+  const [attempt, setAttempt] = useState(0);
   const key = `${box}:${page}`;
 
   useEffect(() => {
@@ -67,7 +70,7 @@ export function ApprovalBoxPage() {
     return () => {
       cancelled = true;
     };
-  }, [box, page]);
+  }, [box, page, attempt]);
 
   useEffect(() => {
     if (!canDecide) return;
@@ -161,7 +164,15 @@ export function ApprovalBoxPage() {
           })}
         </div>
 
-        {error && <p style={{ color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+        {error && (
+          <ErrorRetry
+            message={error}
+            onRetry={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        )}
         {current === null ? (
           !error && <LogoLoader />
         ) : current.content.length === 0 ? (

@@ -22,6 +22,7 @@ const api = vi.hoisted(() => ({
   deleteApproval: vi.fn(),
   uploadApprovalAttachment: vi.fn(),
   deleteApprovalAttachment: vi.fn(),
+  fetchCcCandidates: vi.fn(),
 }));
 vi.mock("../../api/approvals", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../api/approvals")>()), ...api }));
 const departments = vi.hoisted(() => ({ fetchOrganization: vi.fn() }));
@@ -86,6 +87,11 @@ function page<T>(content: T[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   auth.user = { userId: 1, username: "me", roles: ["ROLE_EMPLOYEE"] };
+  // 참조자 후보: 부서 있는 직원과 부서 없는 관리자
+  api.fetchCcCandidates.mockResolvedValue([
+    { id: 9, name: "박참조", department: "운영팀" },
+    { id: 7, name: "최관리", department: null },
+  ]);
   departments.fetchOrganization.mockResolvedValue({
     departments: [{ id: 1, name: "운영팀", members: [{ id: 9, fullName: "박참조", email: "", phoneNumber: null, manager: false, admin: false, online: false, lastSeenAt: null, inactive: false }] }],
     unassigned: [],
@@ -156,9 +162,12 @@ describe("ApprovalWritePage", () => {
     // 금액은 쉼표를 넣어 보여 주고 숫자로 보낸다
     await userEvent.type(screen.getByLabelText("지출 금액 (원) *"), "35000");
     expect(screen.getByLabelText("지출 금액 (원) *")).toHaveValue("35,000");
-    await userEvent.type(screen.getByLabelText("지출일 *"), "2026-10-01");
+    await userEvent.type(screen.getByLabelText("지출일"), "2026-10-01");
     await userEvent.type(screen.getByLabelText("거래처·사용처 *"), "문구점");
-    await userEvent.selectOptions(await screen.findByLabelText("참조자 (선택, 10명까지)"), "9");
+    // 공용 드롭다운에서 고른다 (브라우저 기본 select 가 아니다)
+    expect(document.querySelector("select")).toBeNull();
+    await userEvent.click(await screen.findByRole("combobox", { name: "참조자 고르기" }));
+    await userEvent.click(within(screen.getByRole("listbox", { name: "참조자 고르기" })).getByRole("option", { name: "박참조 · 운영팀" }));
     expect(within(screen.getByRole("list", { name: "참조자" })).getByText("박참조")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "상신" }));
@@ -175,7 +184,8 @@ describe("ApprovalWritePage", () => {
     await waitFor(() => expect(api.submitApproval).toHaveBeenCalledWith(31));
     expect(await screen.findByText("상세 화면")).toBeInTheDocument();
     confirmSpy.mockRestore();
-  });
+    // 입력이 많아(제목·내용·금액·날짜·거래처·참조자) 테스트를 함께 돌리면 기본 5초를 넘길 때가 있다
+  }, 15_000);
 
   it("임시저장은 상신하지 않고 저장만 하며, 기안서는 금액을 보내지 않는다", async () => {
     api.createApproval.mockResolvedValue(detail({ id: 32, status: "DRAFT" }));
@@ -248,5 +258,69 @@ describe("ApprovalDetailPage", () => {
     await userEvent.click(await screen.findByRole("button", { name: "이 내용으로 다시 기안" }));
     expect(api.copyApproval).toHaveBeenCalledWith(5);
     expect(await screen.findByText("수정 화면")).toBeInTheDocument();
+  });
+});
+
+describe("결재 점검에서 고친 것", () => {
+  it("새 문서의 첨부가 실패하면 같은 문서를 또 만들지 않고, 그 문서의 수정 화면으로 옮겨 알린다", async () => {
+    api.createApproval.mockResolvedValue(detail({ id: 41, status: "DRAFT" }));
+    api.uploadApprovalAttachment.mockRejectedValueOnce(new Error("upload failed"));
+    api.fetchApproval.mockResolvedValue(detail({ id: 41, status: "DRAFT", permissions: { ...detail().permissions, edit: true } }));
+    render(
+      <MemoryRouter initialEntries={["/intranet/approval/new"]}>
+        <Routes>
+          <Route path="/intranet/approval/new" element={<ApprovalWritePage />} />
+          <Route path="/intranet/approval/:id/edit" element={<ApprovalWritePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.type(screen.getByLabelText("제목 *"), "첨부 실패");
+    await userEvent.type(screen.getByLabelText("내용 *"), "본문");
+    const file = new File(["%PDF"], "견적서.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getByLabelText("첨부파일 고르기"), file);
+    await userEvent.click(screen.getByRole("button", { name: "임시저장" }));
+
+    expect(await screen.findByText(/문서는 저장했지만 첨부 1개\(견적서.pdf\)를 올리지 못했습니다/)).toBeInTheDocument();
+    expect(api.createApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("올릴 수 없는 파일(형식·20MB 초과)은 고를 때 걸러 알린다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/intranet/approval/new"]}>
+        <Routes>
+          <Route path="/intranet/approval/new" element={<ApprovalWritePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const exe = new File(["x"], "setup.exe", { type: "application/octet-stream" });
+    const big = new File(["x"], "큰파일.pdf", { type: "application/pdf" });
+    Object.defineProperty(big, "size", { value: 21 * 1024 * 1024 });
+    await userEvent.upload(screen.getByLabelText("첨부파일 고르기"), [exe, big], { applyAccept: false });
+    expect(screen.getByRole("alert")).toHaveTextContent("setup.exe (올릴 수 없는 형식)");
+    expect(screen.getByRole("alert")).toHaveTextContent("큰파일.pdf (20MB 초과)");
+    expect(screen.queryByText("setup.exe", { selector: "li *" })).toBeNull();
+  });
+
+  it("참조자 후보에 부서 없는 직원도 나온다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/intranet/approval/new"]}>
+        <Routes>
+          <Route path="/intranet/approval/new" element={<ApprovalWritePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("combobox", { name: "참조자 고르기" }));
+    expect(within(screen.getByRole("listbox", { name: "참조자 고르기" })).getByRole("option", { name: "최관리 · 부서 없음" })).toBeInTheDocument();
+  });
+
+  it("결재함을 불러오지 못하면 다시 시도할 수 있다", async () => {
+    api.fetchApprovalBox.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(page([summary()]));
+    render(
+      <MemoryRouter initialEntries={["/intranet/approval?box=DRAFTED"]}>
+        <ApprovalBoxPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("list", { name: "기안함" })).toBeInTheDocument();
   });
 });

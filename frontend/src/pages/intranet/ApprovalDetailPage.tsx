@@ -16,6 +16,7 @@ import {
   type ApprovalStep,
 } from "../../api/approvals";
 import { ApiError, downloadFile } from "../../api/client";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Header } from "../../components/Header";
 import { LogoLoader } from "../../components/LogoLoader";
 import { formatBytes, formatDate, formatDateTime } from "../../lib/format";
@@ -35,6 +36,8 @@ export function ApprovalDetailPage() {
   const [doc, setDoc] = useState<ApprovalDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState<string | null>(null);
+  // 권한이 없거나(403) 없는 문서(404)가 아니면 다시 시도할 수 있다 (일시적인 끊김 등)
+  const [retryable, setRetryable] = useState(false);
   const [deciding, setDeciding] = useState<{ action: "approve" | "reject"; comment: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -44,7 +47,10 @@ export function ApprovalDetailPage() {
         setDoc(d);
         setNotFound(null);
       })
-      .catch((err) => setNotFound(message(err, "문서를 불러오지 못했습니다.")));
+      .catch((err) => {
+        setRetryable(!(err instanceof ApiError && (err.status === 403 || err.status === 404)));
+        setNotFound(message(err, "문서를 불러오지 못했습니다."));
+      });
   }, [docId]);
 
   useEffect(() => {
@@ -72,7 +78,17 @@ export function ApprovalDetailPage() {
       <div>
         <Header />
         <div style={{ maxWidth: 860, margin: "0 auto", padding: "40px 24px" }}>
-          <p style={{ color: "var(--color-danger)" }}>{notFound}</p>
+          {retryable ? (
+            <ErrorRetry
+              message={notFound}
+              onRetry={() => {
+                setNotFound(null);
+                void load();
+              }}
+            />
+          ) : (
+            <p style={{ color: "var(--color-danger)" }}>{notFound}</p>
+          )}
           <Link to="/intranet/approval">결재함으로</Link>
         </div>
       </div>

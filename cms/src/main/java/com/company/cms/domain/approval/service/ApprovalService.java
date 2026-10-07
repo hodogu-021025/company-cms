@@ -171,6 +171,13 @@ public class ApprovalService {
         String note = comment(comment);
         boolean finished = doc.approveCurrent(decider.getId(), decider.getFullName(), note, now);
         record(doc, ApprovalAction.APPROVE, decider, note, now);
+        // 팀장 단계를 관리자가 대신 결재했는데 다음 관리자 단계를 결재할 다른 관리자가 없으면(관리자 1명) 문서가 영원히 멈춘다.
+        // 그때는 대신 결재한 관리자의 승인으로 최종 승인까지 끝낸다 (이력에 그 사실을 남긴다)
+        if (!finished && me.isAdmin() && nextIsAdminStepWithoutOtherAdmin(doc, decider.getId())) {
+            String autoNote = "결재할 다른 관리자가 없어 대신 결재와 함께 최종 승인";
+            finished = doc.approveCurrent(decider.getId(), decider.getFullName(), autoNote, now);
+            record(doc, ApprovalAction.APPROVE, decider, autoNote, now);
+        }
         Set<Long> notified = new LinkedHashSet<>();
         if (finished) {
             notificationService.notify(doc.getDrafterId(), NotificationType.APPROVAL_APPROVED, "결재 완료 · " + doc.getForm().label(),
@@ -286,6 +293,42 @@ public class ApprovalService {
         return line;
     }
 
+    // 지금 단계가 관리자 단계이고, 결재할 수 있는 관리자가 방금 결재한 사람뿐인지 (기안자·이미 결재한 사람은 결재하지 못한다)
+    private boolean nextIsAdminStepWithoutOtherAdmin(ApprovalDocument doc, Long deciderId) {
+        ApprovalStep step = doc.current().orElse(null);
+        if (step == null || step.getRole() != ApprovalStepRole.ADMIN) return false;
+        return documentRepository.findActiveAdminIds().stream()
+                .noneMatch(adminId -> !adminId.equals(deciderId) && !adminId.equals(doc.getDrafterId()) && !doc.decidedBy(adminId));
+    }
+
+    // 그 부서의 팀장이 빠졌을 때(잠김·권한 회수·부서 이동, LeadLeftEvent): 그 부서의 팀장 단계에서 기다리는 문서 중
+    // 결재할 팀장이 이제 없는 것을 관리자에게 "대신 결재" 요청으로 알린다. 결재함에는 이미 보이지만 알림이 없어 놓쳤다.
+    // 이벤트를 보낸 트랜잭션이 끝난 뒤에 불리므로 새 트랜잭션에서 한다
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public int handOverToAdmins(String department) {
+        if (department == null) return 0;
+        Set<Long> notified = new LinkedHashSet<>();
+        int handed = 0;
+        for (ApprovalDocument doc : documentRepository.findWaitingAtLeadStep(department)) {
+            if (userRepository.existsActiveManagerInDepartment(department, doc.getDrafterId())) continue;
+            String title = "결재 요청 · " + doc.getForm().label() + " (팀장 대신)";
+            String body = doc.getDrafterName() + ": " + excerpt(doc.getTitle());
+            for (Long adminId : documentRepository.findActiveAdminIds()) {
+                if (adminId.equals(doc.getDrafterId())) continue;
+                notificationService.notify(adminId, NotificationType.APPROVAL_REQUESTED, title, body, link(doc));
+                notified.add(adminId);
+            }
+            handed++;
+        }
+        refreshCards(notified);
+        return handed;
+    }
+
+    // 참조자로 고를 수 있는 사람: 사용 중인 직원·팀장·관리자 (나는 뺀다). 부서가 없는 직원(관리자 등)도 넣는다
+    public List<com.company.cms.domain.approval.dto.ApprovalCcCandidate> ccCandidates(AuthenticatedUser me) {
+        return documentRepository.findCcCandidates().stream().filter(c -> !c.id().equals(me.userId())).toList();
+    }
+
     // 지금 단계를 결재할 사람들에게 "결재 요청" 알림
     private void notifyApprovers(ApprovalDocument doc, Set<Long> notified) {
         ApprovalStep step = doc.current().orElse(null);
@@ -293,6 +336,10 @@ public class ApprovalService {
         List<Long> approvers = step.getRole() == ApprovalStepRole.TEAM_LEAD
                 ? documentRepository.findActiveManagerIds(step.getDepartment(), doc.getDrafterId())
                 : documentRepository.findActiveAdminIds();
+        // 팀장 단계인데 그 부서에 결재할 팀장이 없으면(상신 뒤 퇴사·이동) 관리자가 대신 결재하므로 관리자에게 알린다
+        if (approvers.isEmpty() && step.getRole() == ApprovalStepRole.TEAM_LEAD) {
+            approvers = documentRepository.findActiveAdminIds();
+        }
         String title = "결재 요청 · " + doc.getForm().label();
         String body = doc.getDrafterName() + ": " + excerpt(doc.getTitle());
         for (Long approverId : approvers) {

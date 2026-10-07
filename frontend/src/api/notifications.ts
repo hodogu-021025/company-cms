@@ -81,6 +81,8 @@ export interface AlertSummary {
   myPendingLeaves: LeaveRequest[];
   careerPending: CareerPendingSummary | null;
   correctionApprovals: AttendanceCorrection[];
+  // 팀장·관리자: 결재할 차례인 결재 문서 수 (직원이면 0)
+  approvalPending: number;
 }
 
 export function fetchAlertSummary(): Promise<AlertSummary> {

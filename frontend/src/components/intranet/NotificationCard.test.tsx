@@ -32,6 +32,8 @@ vi.mock("../../api/attendance", async (importOriginal) => {
 });
 // 카드는 요약 API 하나(/intranet/notifications/summary)만 부른다. 테스트는 서버가 하는 대로 흉내 낸다:
 // 결정함·채용 요약은 팀장·관리자에게만 채우고, 부가 정보(내 휴가 현황·채용 요약·정정 결정함)는 못 읽어도 나머지는 보낸다
+// 결재할 차례인 결재 문서 수 (서버는 팀장·관리자에게만 센다)
+const approvalPending = vi.hoisted(() => ({ value: 0 }));
 const fetchAlertSummary = vi.hoisted(() =>
   vi.fn(async () => {
     const canDecide = !!auth.user && (auth.user.roles.includes("ROLE_MANAGER") || auth.user.roles.includes("ROLE_ADMIN"));
@@ -42,6 +44,7 @@ const fetchAlertSummary = vi.hoisted(() =>
       myPendingLeaves: await api.fetchMyPendingLeaves().catch(() => []),
       careerPending: canDecide ? await careersApi.fetchPendingSummary().catch(() => null) : null,
       correctionApprovals: canDecide ? await attendanceApi.fetchCorrectionApprovals().catch(() => []) : [],
+      approvalPending: canDecide ? approvalPending.value : 0,
     };
   }),
 );
@@ -156,6 +159,23 @@ describe("NotificationCard", () => {
     expect(row).toHaveTextContent("채용 관리 필요");
     expect(row).toHaveTextContent("홍지원 · 백엔드 개발자 (Spring Boot) 외 1건");
     expect(screen.getByLabelText("2건")).toBeInTheDocument();
+  });
+
+  it("팀장·관리자에게 결재할 문서가 있으면 결재함으로 가는 '결재 필요' 줄이 남고 배지에 센다", async () => {
+    auth.user = { userId: 1, username: "lead", roles: ["ROLE_EMPLOYEE", "ROLE_MANAGER"] };
+    api.fetchLeaveApprovals.mockResolvedValue([]);
+    api.fetchNotifications.mockResolvedValue([]);
+    careersApi.fetchPendingSummary.mockResolvedValue({ count: 0, latestApplicantName: null, latestPostingTitle: null });
+    approvalPending.value = 2;
+    try {
+      renderCard();
+      const row = await screen.findByRole("link", { name: "결재 대기 문서 2건 보기" });
+      expect(row).toHaveAttribute("href", "/intranet/approval?box=PENDING");
+      expect(row).toHaveTextContent("결재 필요");
+      expect(screen.getByLabelText("2건")).toBeInTheDocument();
+    } finally {
+      approvalPending.value = 0;
+    }
   });
 
   it("팀장·관리자에게 결정할 근태 정정 요청이 있으면 팀 근태로 가는 알림이 뜨고 배지에 센다", async () => {

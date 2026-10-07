@@ -33,6 +33,7 @@ public class AlertSummaryController {
     private final LeaveService leaveService;
     private final CareerApplicationService careerApplicationService;
     private final AttendanceCorrectionService correctionService;
+    private final com.company.cms.domain.approval.service.ApprovalService approvalService;
 
     public record AlertSummary(
             List<NotificationResponse> notifications,
@@ -43,7 +44,9 @@ public class AlertSummaryController {
             // 팀장·관리자: 검토를 기다리는 지원서 요약 (직원이면 null)
             CareerPendingSummary careerPending,
             // 팀장·관리자: 결정할 근태 정정 요청
-            List<CorrectionDtos.Response> correctionApprovals
+            List<CorrectionDtos.Response> correctionApprovals,
+            // 팀장·관리자: 결재할 차례인 결재 문서 수 (알림을 읽어도 처리할 때까지 카드에 남는다)
+            long approvalPending
     ) {
     }
 
@@ -55,7 +58,8 @@ public class AlertSummaryController {
                 canDecide ? leaveService.approvals(me) : List.of(),
                 optional("내 휴가 현황", () -> leaveService.myPending(me.userId()), List.of()),
                 canDecide ? optional("채용 대기 요약", () -> careerApplicationService.pendingSummary(careerApplicationService.scopeFor(me)), null) : null,
-                canDecide ? optional("근태 정정 결정함", () -> correctionService.approvals(me), List.of()) : List.of()));
+                canDecide ? optional("근태 정정 결정함", () -> correctionService.approvals(me), List.of()) : List.of(),
+                canDecide ? optional("결재 대기 수", () -> approvalService.pendingCount(me), 0L) : 0L));
     }
 
     private static <T> T optional(String what, Supplier<T> read, T fallback) {

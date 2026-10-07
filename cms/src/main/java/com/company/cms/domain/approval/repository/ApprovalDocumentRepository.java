@@ -99,6 +99,24 @@ public interface ApprovalDocumentRepository extends JpaRepository<ApprovalDocume
             WHERE ur.role.roleName = 'ROLE_ADMIN' AND u.status = com.company.cms.domain.user.entity.UserStatus.ACTIVE""")
     List<Long> findActiveAdminIds();
 
+    // 그 부서의 팀장 단계에서 결재를 기다리는 진행 중 문서 (팀장이 빠졌을 때 관리자에게 넘길 것)
+    @Query("""
+            SELECT d FROM ApprovalDocument d JOIN d.steps s
+            WHERE d.status = com.company.cms.domain.approval.entity.ApprovalStatus.IN_PROGRESS
+              AND s.stepOrder = d.currentStep
+              AND s.role = com.company.cms.domain.approval.entity.ApprovalStepRole.TEAM_LEAD
+              AND s.department = :department""")
+    List<ApprovalDocument> findWaitingAtLeadStep(@Param("department") String department);
+
+    // 참조자 후보 목록 (작성 화면): 사용 중인 직원·팀장·관리자 전부, 부서 없는 사람도. 부서·이름 순
+    @Query("""
+            SELECT DISTINCT new com.company.cms.domain.approval.dto.ApprovalCcCandidate(u.id, u.fullName, u.department)
+            FROM User u JOIN u.userRoles ur
+            WHERE ur.role.roleName IN ('ROLE_EMPLOYEE', 'ROLE_MANAGER', 'ROLE_ADMIN')
+              AND u.status = com.company.cms.domain.user.entity.UserStatus.ACTIVE
+            ORDER BY u.department, u.fullName""")
+    List<com.company.cms.domain.approval.dto.ApprovalCcCandidate> findCcCandidates();
+
     // 참조자로 붙일 수 있는 사람: 사용 중인 직원·팀장·관리자
     @Query("""
             SELECT DISTINCT new com.company.cms.domain.approval.dto.ApprovalPerson(u.id, u.fullName)
