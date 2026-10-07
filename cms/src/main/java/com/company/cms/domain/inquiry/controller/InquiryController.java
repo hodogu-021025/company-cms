@@ -108,8 +108,9 @@ public class InquiryController {
 
     @GetMapping("/my")
     public ResponseEntity<List<InquirySummary>> myAssigned(@AuthenticationPrincipal AuthenticatedUser currentUser) {
+        // 문의자 이름은 다른 목록과 같은 기준으로 가린다 (답변한 직원이라도 관리자나 문의한 본인이 아니면 "비공개")
         List<InquirySummary> summaries = inquiryService.listMyAssignedInquiries(currentUser.userId()).stream()
-                .map(inquiry -> InquirySummary.from(inquiry, true))
+                .map(inquiry -> InquirySummary.from(inquiry, canViewContact(currentUser, inquiry.isSubmittedBy(currentUser.userId()))))
                 .toList();
         return ResponseEntity.ok(summaries);
     }

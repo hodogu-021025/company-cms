@@ -19,11 +19,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findByIdAndUserId(Long id, Long userId);
 
     // 관리자 결제 관리 (최신이 먼저). kind 가 null 이면 전부, q 는 주문번호·구매자 이름·이메일 일부
+    // (q 는 FulltextQuery.escapeLike 로 %·_ 를 이스케이프해 넘긴다)
     @Query("""
             SELECT p FROM Payment p
             WHERE (:kind IS NULL OR p.kind = :kind)
-              AND (:q IS NULL OR p.orderId LIKE CONCAT('%', :q, '%') OR p.buyerName LIKE CONCAT('%', :q, '%')
-                   OR p.buyerEmail LIKE CONCAT('%', :q, '%'))
+              AND (:q IS NULL OR p.orderId LIKE CONCAT('%', :q, '%') ESCAPE '!' OR p.buyerName LIKE CONCAT('%', :q, '%') ESCAPE '!'
+                   OR p.buyerEmail LIKE CONCAT('%', :q, '%') ESCAPE '!')
             ORDER BY p.id DESC""")
     Page<Payment> search(@Param("kind") Payment.Kind kind, @Param("q") String q, Pageable pageable);
 

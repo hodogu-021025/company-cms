@@ -24,6 +24,8 @@ public class JwtTokenProvider {
     public static final String PERSISTENT_CLAIM = "rm";
     // 로그인 유지 토큰의 계열(한 번의 로그인에서 이어지는 토큰들). 토큰 번호는 표준 jti 에 둔다 (RefreshTokenService)
     public static final String FAMILY_CLAIM = "fam";
+    // 그 계열(처음 로그인)이 시작된 시각 (epoch 초). 갱신해도 그대로 이어 실어, 로그인 유지의 최대 기간을 잰다
+    public static final String FAMILY_START_CLAIM = "fst";
 
     // 자동 로그인으로 받은 로그인 유지 토큰인지 (표시가 없는 옛 토큰은 모두 7일짜리였다)
     public static boolean isPersistent(Claims claims) {
@@ -59,15 +61,22 @@ public class JwtTokenProvider {
 
     // persistent: 자동 로그인 여부. 로그인 유지를 이어 갈 때(refresh) 같은 종류의 쿠키로 다시 주려고 토큰에 적어 둔다
     public String createRefreshToken(Long userId, boolean persistent, String familyId, String tokenId) {
+        return createRefreshToken(userId, persistent, familyId, tokenId, java.time.Instant.now(), refreshTokenExpirationMs);
+    }
+
+    // familyStartedAt: 그 계열의 처음 로그인 시각, lifetimeMs: 이 토큰의 수명 (최대 기간 끝에 맞춰 줄어들 수 있다)
+    public String createRefreshToken(Long userId, boolean persistent, String familyId, String tokenId,
+                                     java.time.Instant familyStartedAt, long lifetimeMs) {
         Date now = new Date();
         return Jwts.builder()
                 .id(tokenId)
                 .subject(String.valueOf(userId))
                 .claim(FAMILY_CLAIM, familyId)
+                .claim(FAMILY_START_CLAIM, familyStartedAt.getEpochSecond())
                 .claim(TYPE_CLAIM, REFRESH)
                 .claim(PERSISTENT_CLAIM, persistent)
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + refreshTokenExpirationMs))
+                .expiration(new Date(now.getTime() + lifetimeMs))
                 .signWith(key)
                 .compact();
     }

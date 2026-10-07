@@ -99,6 +99,39 @@ class AccountRecoveryTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // 아이디·이메일이 맞는 조합도 곧바로 다시 요청하면 429 가 아니라 같은 200 (안 맞는 조합과 구별되지 않게). 새 코드는 보내지 않는다
+    @Test
+    void 비밀번호_재설정_코드를_곧바로_다시_요청해도_같은_답을_준다() throws Exception {
+        String body = "{\"username\": \"" + USERNAME + "\", \"email\": \"" + EMAIL + "\"}";
+        mockMvc.perform(post("/api/auth/password/send-code").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        String code = mailer.lastResetCodeFor(EMAIL);
+        assertNotNull(code);
+        mockMvc.perform(post("/api/auth/password/send-code").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("아이디와 이메일이 맞으면 인증코드를 보냈습니다.\n메일함을 확인해주세요."));
+        assertEquals(code, mailer.lastResetCodeFor(EMAIL), "60초 안에는 새 코드를 보내지 않는다");
+    }
+
+    // 코드 확인은 같은 IP 에서 한 시간에 30번까지 (여러 이메일에 걸쳐 코드를 맞혀 보는 것을 늦춘다)
+    @Test
+    void 인증코드_확인은_같은_IP에서_한_시간에_30번까지다() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            mockMvc.perform(post("/api/auth/password/verify").with(request -> {
+                                request.setRemoteAddr("10.66.0.1");
+                                return request;
+                            }).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\": \"nobody" + i + "@example.com\", \"code\": \"123456\"}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/auth/email/verify").with(request -> {
+                            request.setRemoteAddr("10.66.0.1");
+                            return request;
+                        }).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"nobody@example.com\", \"code\": \"123456\"}"))
+                .andExpect(status().isTooManyRequests());
+    }
+
     @Test
     void 비밀번호_재설정은_아이디와_이메일이_맞을_때만_코드를_보내고_토큰으로_한_번만_바꾼다() throws Exception {
         org.junit.jupiter.api.Assertions.assertFalse(userRepository.findByUsername(USERNAME).orElseThrow().isEmailVerified());

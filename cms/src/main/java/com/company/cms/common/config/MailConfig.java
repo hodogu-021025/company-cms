@@ -12,7 +12,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 
 // 회원가입 인증 메일을 어디로 보낼지 고른다.
 //  - spring.mail.password(MAIL_PASSWORD) 가 있으면 SMTP 로 실제 발송 (Resend: smtp.resend.com:465, 사용자명 resend, 비밀번호 = API 키)
-//  - 없으면(로컬 기본, 테스트) 메일 대신 로그에 코드를 찍는다
+//  - 없으면(로컬 기본, 테스트) 메일 대신 로그에 코드를 찍는다. 운영(prod)에서는 비어 있으면 서버를 띄우지 않는다
+//    (예전에는 조용히 로그 쪽으로 바뀌어 회원가입·비밀번호 재설정 코드가 서버 로그에 그대로 남았다)
 @Configuration
 public class MailConfig {
 
@@ -24,7 +25,10 @@ public class MailConfig {
 
     @Bean
     @ConditionalOnExpression("'${spring.mail.password:}'.isBlank()")
-    public LoggingVerificationMailer loggingVerificationMailer() {
+    public LoggingVerificationMailer loggingVerificationMailer(org.springframework.core.env.Environment environment) {
+        if (environment.matchesProfiles("prod")) {
+            throw new IllegalStateException("운영(prod)에서는 MAIL_PASSWORD 가 필요합니다. 비어 있으면 인증코드가 메일 대신 로그에 남습니다.");
+        }
         return new LoggingVerificationMailer();
     }
 

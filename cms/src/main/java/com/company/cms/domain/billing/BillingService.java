@@ -182,7 +182,8 @@ public class BillingService {
     // ── 관리자 ────────────────────────────────────────────
 
     public PageResponse<PaymentResponse> adminPayments(Payment.Kind kind, String q, int page) {
-        String query = q == null || q.isBlank() ? null : q.strip();
+        // 검색어의 %·_ 는 글자 그대로 찾는다 ("_" 만 넣어도 모든 결제가 걸리지 않게)
+        String query = q == null || q.isBlank() ? null : com.company.cms.common.search.FulltextQuery.escapeLike(q.strip());
         Page<Payment> result = paymentRepository.search(kind, query, PageRequest.of(Math.max(page, 0), PAGE_SIZE));
         Set<Long> userIds = result.getContent().stream().map(Payment::getUserId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, User> users = userRepository.findAllById(userIds).stream().collect(Collectors.toMap(User::getId, Function.identity()));

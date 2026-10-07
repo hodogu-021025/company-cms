@@ -84,4 +84,35 @@ class LoginThrottleTest {
         assertNotNull(throttle.blockedFor("anyone", "9.9.9.9"));
         assertNull(throttle.blockedFor("anyone", "8.8.8.8"));
     }
+
+    // IP 를 바꿔 가며 한 계정을 두드려도 한 시간에 50번이면 그 계정의 로그인을 15분 막는다.
+    // 그 계정으로 로그인에 성공한 적이 있는 IP(주인)는 막지 않는다
+    @Test
+    void IP를_바꿔_가며_한_계정을_많이_틀리면_처음_보는_IP에서는_그_계정을_막는다() {
+        throttle.recordSuccess("choi", "7.7.7.7");
+        for (int i = 0; i < 49; i++) throttle.recordFailure("choi", "10.0.0." + i);
+        assertNull(throttle.blockedFor("choi", "6.6.6.6"));
+        assertEquals(0, throttle.recordFailure("choi", "10.0.1.1"));
+
+        assertEquals(Duration.ofMinutes(15), throttle.blockedFor("choi", "6.6.6.6"));
+        assertNull(throttle.blockedFor("choi", "7.7.7.7"), "로그인에 성공했던 IP 는 막지 않는다");
+        assertNull(throttle.blockedFor("other", "6.6.6.6"), "다른 계정은 그대로");
+        clock.advance(Duration.ofMinutes(15));
+        assertNull(throttle.blockedFor("choi", "6.6.6.6"));
+    }
+
+    // 로그인된 화면에서 현재 비밀번호 다시 확인: 사용자마다 5번 틀리면 15분 동안 맞는 비밀번호로도 막힌다
+    @Test
+    void 현재_비밀번호_다시_확인은_5번_틀리면_15분_막힌다() {
+        for (int i = 0; i < 4; i++) assertEquals(false, throttle.recheckPassword(1L, () -> false));
+        // 맞히면 횟수를 지운다
+        assertEquals(true, throttle.recheckPassword(1L, () -> true));
+        for (int i = 0; i < 5; i++) throttle.recheckPassword(1L, () -> false);
+
+        org.junit.jupiter.api.Assertions.assertThrows(com.company.cms.common.exception.TooManyRequestsException.class,
+                () -> throttle.recheckPassword(1L, () -> true));
+        assertEquals(true, throttle.recheckPassword(2L, () -> true), "다른 사용자는 그대로");
+        clock.advance(Duration.ofMinutes(15));
+        assertEquals(true, throttle.recheckPassword(1L, () -> true));
+    }
 }

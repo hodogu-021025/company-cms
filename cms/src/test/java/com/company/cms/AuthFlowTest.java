@@ -441,6 +441,60 @@ class AuthFlowTest {
         assertEquals(0, streamRegistry.connectionCount(userId));
     }
 
+    // 갱신을 되풀이해도 처음 로그인한 때부터 30일이 지나면 다시 로그인해야 한다 (시작 시각은 갱신해도 그대로 이어진다)
+    @Test
+    void 로그인_유지는_처음_로그인부터_30일이_지나면_끝난다() throws Exception {
+        String first = refreshCookieOf(loginFrom("10.77.8.1", USERNAME, RAW_PASSWORD).andExpect(status().isOk()).andReturn());
+        String second = refreshCookieOf(refreshWith(first).andExpect(status().isOk()).andReturn());
+        javax.crypto.SecretKey key = io.jsonwebtoken.security.Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        io.jsonwebtoken.Claims firstClaims = io.jsonwebtoken.Jwts.parser().verifyWith(key).build().parseSignedClaims(first).getPayload();
+        io.jsonwebtoken.Claims secondClaims = io.jsonwebtoken.Jwts.parser().verifyWith(key).build().parseSignedClaims(second).getPayload();
+        assertEquals(firstClaims.get("fst", Long.class), secondClaims.get("fst", Long.class));
+
+        // 같은 토큰(번호·계열)인데 계열이 31일 전에 시작된 것으로 바꿔 서명한다
+        java.util.Date now = new java.util.Date();
+        String old = io.jsonwebtoken.Jwts.builder().id(secondClaims.getId()).subject(secondClaims.getSubject())
+                .claim("fam", secondClaims.get("fam", String.class)).claim("typ", "refresh").claim("rm", true)
+                .claim("fst", java.time.Instant.now().minus(java.time.Duration.ofDays(31)).getEpochSecond())
+                .issuedAt(now).expiration(new java.util.Date(now.getTime() + 3_600_000)).signWith(key).compact();
+        refreshWith(old)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("로그인한 지 오래되어 다시 로그인해 주세요."));
+        // 그 계열은 폐기된다
+        refreshWith(second).andExpect(status().isUnauthorized());
+    }
+
+    // 현재 비밀번호를 5번 틀리면 15분 동안은 맞는 비밀번호로도 바꿀 수 없다 (훔친 화면으로 끝없이 맞혀 보지 못하게)
+    @Test
+    void 비밀번호_변경에서_현재_비밀번호를_5번_틀리면_잠시_막힌다() throws Exception {
+        String accessToken = login();
+        for (int i = 0; i < 5; i++) {
+            mockMvc.perform(put("/api/users/me/password").header("Authorization", "Bearer " + accessToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"currentPassword\": \"wrong-password\", \"newPassword\": \"newpass1234!\"}"))
+                    .andExpect(status().is4xxClientError());
+        }
+        mockMvc.perform(put("/api/users/me/password").header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\": \"" + RAW_PASSWORD + "\", \"newPassword\": \"newpass1234!\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith("비밀번호를 여러 번 틀렸습니다.")));
+        assertTrue(passwordEncoder.matches(RAW_PASSWORD, userRepository.findByUsername(USERNAME).orElseThrow().getPasswordHash()));
+    }
+
+    // 아이디 중복은 이메일 인증을 통과한 뒤에 본다: 가짜 토큰으로는 그 아이디가 있는지 알 수 없다
+    @Test
+    void 이메일_인증_없이는_아이디가_이미_있는지_알_수_없다() throws Exception {
+        mockMvc.perform(post("/api/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username": "%s", "password": "test1234!", "fullName": "중복", "phoneNumber": "01012345678",
+                                 "email": "dup_probe@example.com", "emailVerificationToken": "fake"}
+                                """.formatted(USERNAME)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이메일 인증이 필요합니다. 인증코드를 다시 확인해주세요."));
+    }
+
     private org.springframework.test.web.servlet.ResultActions refreshWith(String refreshToken) throws Exception {
         return mockMvc.perform(post("/api/auth/refresh").cookie(new jakarta.servlet.http.Cookie("refreshToken", refreshToken)));
     }

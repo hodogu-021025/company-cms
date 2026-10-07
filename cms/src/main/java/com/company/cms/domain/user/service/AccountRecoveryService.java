@@ -58,21 +58,19 @@ public class AccountRecoveryService {
     @Transactional
     public void sendPasswordResetCode(String username, String rawEmail, String clientIp) {
         String email = EmailVerificationService.normalize(rawEmail);
+        // IP 한도는 아이디·이메일이 맞든 안 맞든 같은 기준으로 먼저 센다 (응답으로 조합이 맞는지 드러나지 않게)
+        if (!ipLimiter.tryAcquire(clientIp)) {
+            throw new TooManyRequestsException("요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
+        }
         Optional<User> user = userRepository.findByUsername(username == null ? "" : username.strip())
                 .filter(found -> EmailVerificationService.normalize(found.getEmail()).equals(email));
-        if (user.isEmpty()) {
-            // 아이디·이메일이 안 맞으면 조용히 넘어간다 (IP 한도는 센다)
-            if (!ipLimiter.tryAcquire(clientIp)) {
-                throw new TooManyRequestsException("요청이 너무 많습니다. 한 시간 뒤에 다시 시도해주세요.");
-            }
-            return;
-        }
-        verificationService.sendCode(email, clientIp, VerificationPurpose.PASSWORD_RESET);
+        // 안 맞으면 조용히 넘어가고, 맞아도 재발송 간격·하루 상한에 걸리면 조용히 넘어간다 (화면 답은 늘 같다)
+        user.ifPresent(found -> verificationService.sendPasswordResetCodeQuietly(email));
     }
 
     // 2단계: 코드 확인 → 재설정 토큰
-    public String verifyPasswordResetCode(String email, String code) {
-        return verificationService.verify(email, code, VerificationPurpose.PASSWORD_RESET);
+    public String verifyPasswordResetCode(String email, String code, String clientIp) {
+        return verificationService.verify(email, code, VerificationPurpose.PASSWORD_RESET, clientIp);
     }
 
     // 3단계: 토큰과 새 비밀번호로 바꾼다. 다른 곳에서 살아 있던 로그인은 passwordChangedAt 검사로 끊긴다

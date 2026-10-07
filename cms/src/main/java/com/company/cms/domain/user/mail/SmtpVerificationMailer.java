@@ -38,7 +38,8 @@ public class SmtpVerificationMailer implements VerificationMailer {
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다. 코드를 다른 사람에게 알려주지 마세요.</p>
                 </div>
                 """.formatted(minutes, code);
-        send(to, "[STAR] 회원가입 인증코드 " + code, html);
+        // 제목에는 코드를 넣지 않는다 (제목은 발송 로그·알림 미리보기에 그대로 남는다)
+        send(to, "[STAR] 회원가입 인증코드", html);
     }
 
     @Async
@@ -80,7 +81,7 @@ public class SmtpVerificationMailer implements VerificationMailer {
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 요청하지 않았다면 이 메일은 무시하셔도 됩니다. 비밀번호는 바뀌지 않습니다. 코드를 다른 사람에게 알려주지 마세요.</p>
                 </div>
                 """.formatted(minutes, code);
-        send(to, "[STAR] 비밀번호 재설정 인증코드 " + code, html);
+        send(to, "[STAR] 비밀번호 재설정 인증코드", html);
     }
 
     @Override

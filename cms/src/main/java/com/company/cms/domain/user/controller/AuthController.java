@@ -69,8 +69,9 @@ public class AuthController {
 
     // 2단계: 코드 확인. 맞으면 가입 요청에 실을 토큰을 준다
     @PostMapping("/email/verify")
-    public ResponseEntity<Map<String, String>> verifyEmailCode(@Valid @RequestBody EmailVerifyRequest request) {
-        return ResponseEntity.ok(Map.of("token", emailVerificationService.verify(request.email(), request.code())));
+    public ResponseEntity<Map<String, String>> verifyEmailCode(@Valid @RequestBody EmailVerifyRequest request, HttpServletRequest http) {
+        return ResponseEntity.ok(Map.of("token", emailVerificationService.verify(request.email(), request.code(),
+                com.company.cms.domain.user.entity.VerificationPurpose.SIGNUP, http.getRemoteAddr())));
     }
 
     // 아이디 찾기: 가입된 이메일이면 아이디를 메일로 보낸다. 가입 여부는 답에 드러나지 않는다
@@ -89,8 +90,8 @@ public class AuthController {
 
     // 2단계: 코드 확인 → 재설정 토큰
     @PostMapping("/password/verify")
-    public ResponseEntity<Map<String, String>> verifyPasswordResetCode(@Valid @RequestBody EmailVerifyRequest request) {
-        return ResponseEntity.ok(Map.of("token", accountRecoveryService.verifyPasswordResetCode(request.email(), request.code())));
+    public ResponseEntity<Map<String, String>> verifyPasswordResetCode(@Valid @RequestBody EmailVerifyRequest request, HttpServletRequest http) {
+        return ResponseEntity.ok(Map.of("token", accountRecoveryService.verifyPasswordResetCode(request.email(), request.code(), http.getRemoteAddr())));
     }
 
     // 3단계: 새 비밀번호로 바꾼다
@@ -103,7 +104,8 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest request,
                                                      HttpServletRequest httpRequest, HttpServletResponse response) {
-        // 프록시 뒤의 실제 접속 IP (forward-headers-strategy: framework 가 X-Forwarded-For 로 바꿔 둔다)
+        // 프록시 뒤의 실제 접속 IP (forward-headers-strategy: framework 가 X-Forwarded-For 로 바꿔 둔다.
+        // 브라우저가 보낸 Forwarded·X-Forwarded-Host 등은 앞단 Caddy·nginx 가 지운다: deploy/Caddyfile, deploy/nginx.conf)
         TokenResponse tokens = authService.login(request, httpRequest.getRemoteAddr());
         setRefreshCookie(response, tokens.refreshToken(), tokens.persistent());
         return ResponseEntity.ok(Map.of("accessToken", tokens.accessToken(), "user", tokens.user()));

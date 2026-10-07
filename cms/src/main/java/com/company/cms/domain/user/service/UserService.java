@@ -43,6 +43,7 @@ public class UserService {
     private final InquiryAnswerRepository inquiryAnswerRepository;
     private final IntranetStreamRegistry streamRegistry;
     private final EmailVerificationService emailVerificationService;
+    private final LoginThrottle loginThrottle;
     private final UserDepartmentLookup departmentLookup;
     private final RefreshTokenService refreshTokenService;
     // 계정을 지우거나 직원 이상으로 바꿀 때 구독을 끝내고 남은 기간을 환불한다
@@ -66,13 +67,14 @@ public class UserService {
         if (rawPassword == null || rawPassword.length() < 8) {
             throw new IllegalArgumentException("비밀번호는 8자 이상이어야 합니다.");
         }
+        // 인증코드를 맞힌 이메일만 가입할 수 있다. 토큰은 여기서 한 번 쓰고 지워진다 (아래 검사에 걸려 되돌려지면 토큰은 남는다).
+        // 아이디·이메일 중복은 인증을 통과한 뒤에 본다 — 먼저 보면 가짜 토큰으로도(횟수 제한 없이) 그 아이디나 이메일이
+        // 가입돼 있는지 알아낼 수 있었다
+        String normalizedEmail = EmailVerificationService.normalize(email);
+        emailVerificationService.consume(normalizedEmail, emailVerificationToken);
         if (userRepository.existsByUsername(username)) {
             throw new IllegalArgumentException("이미 사용 중인 아이디입니다: " + username);
         }
-        // 인증코드를 맞힌 이메일만 가입할 수 있다. 토큰은 여기서 한 번 쓰고 지워진다.
-        // 이메일 중복은 인증을 통과한 뒤에 본다 — 먼저 보면 가짜 토큰으로도 그 이메일이 가입돼 있는지 알아낼 수 있었다
-        String normalizedEmail = EmailVerificationService.normalize(email);
-        emailVerificationService.consume(normalizedEmail, emailVerificationToken);
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException("이미 사용 중인 이메일입니다: " + normalizedEmail);
         }
@@ -121,7 +123,8 @@ public class UserService {
         String oldEmail = user.getEmail();
         boolean emailChanged = !normalizedEmail.equalsIgnoreCase(oldEmail);
         if (emailChanged) {
-            if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            // 틀린 횟수는 사용자마다 센다 (5번 틀리면 15분 막힘, LoginThrottle.recheckPassword)
+            if (!loginThrottle.recheckPassword(userId, () -> currentPassword != null && passwordEncoder.matches(currentPassword, user.getPasswordHash()))) {
                 throw new IllegalArgumentException("이메일을 바꾸려면 현재 비밀번호를 정확히 입력해주세요.");
             }
             // 중복은 인증을 통과한 뒤에 본다 (가짜 토큰으로 다른 사람의 가입 여부를 알아낼 수 없게)
@@ -274,7 +277,7 @@ public class UserService {
             throw new IllegalArgumentException("직원·관리자 계정은 스스로 탈퇴할 수 없습니다. 관리자에게 요청해주세요.");
         }
         User user = findUser(userId);
-        if (rawPassword == null || !passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+        if (!loginThrottle.recheckPassword(userId, () -> rawPassword != null && passwordEncoder.matches(rawPassword, user.getPasswordHash()))) {
             throw new IllegalArgumentException("비밀번호가 일치하지 않습니다.");
         }
         if (hasRecords(userId)) {

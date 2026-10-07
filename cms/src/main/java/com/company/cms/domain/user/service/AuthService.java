@@ -89,8 +89,7 @@ public class AuthService {
     }
 
     private static String blockedMessage(Duration left) {
-        long minutes = left == null ? 1 : Math.max(1, (left.toSeconds() + 59) / 60);
-        return "로그인 시도가 너무 많습니다. %d분 뒤에 다시 시도하거나 비밀번호 찾기로 재설정해 주세요.".formatted(minutes);
+        return "로그인 시도가 너무 많습니다. %d분 뒤에 다시 시도하거나 비밀번호 찾기로 재설정해 주세요.".formatted(LoginThrottle.minutes(left));
     }
 
     // 갱신에 실패해 던지는 예외에서도 재사용 탐지(계열 폐기)는 남아야 하므로 인증 예외는 되돌리지 않는다
@@ -146,7 +145,8 @@ public class AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BadCredentialsException("사용자를 찾을 수 없습니다."));
 
-        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+        // 사용자마다 5번 틀리면 15분 막는다 (LoginThrottle.recheckPassword)
+        if (!loginThrottle.recheckPassword(userId, () -> currentPassword != null && passwordEncoder.matches(currentPassword, user.getPasswordHash()))) {
             throw new BadCredentialsException("현재 비밀번호가 일치하지 않습니다.");
         }
         if (newPassword == null || newPassword.length() < 8) {

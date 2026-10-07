@@ -61,12 +61,13 @@ USER app
 #  - 빌드 중에는 DB 가 없으므로 Flyway 를 끄고 Hibernate 가 JDBC 메타데이터를 읽지 않게 한다 (DB 에 한 번도 붙지 않는다).
 #    그 때문에 Flyway·스키마 검증 쪽 클래스 일부는 아카이브에 빠지지만, 나머지만으로도 효과가 난다.
 #  - 값들은 학습 실행용 가짜다 (이미지에 비밀값이 남지 않는다). 실제 값은 실행 때 .env 로 들어온다.
+#    MAIL_PASSWORD 도 가짜를 넣는다: 운영 프로필은 메일 설정이 비면 뜨지 않는다(MailConfig). 기동 중에 메일 서버에 붙지는 않는다.
 #  - 아카이브는 JVM·아키텍처·클래스패스별이라 이 런타임 단계(목표 플랫폼별)에서 만든다. 맞지 않으면 JVM 이 조용히 무시하고 평소처럼 뜬다.
 #  - "Skipping ... Unsupported location" 경고(프록시·런타임 생성 클래스)는 정상이라 버린다.
 RUN SPRING_PROFILES_ACTIVE=prod \
     DB_URL="jdbc:mysql://127.0.0.1:1/cds_training" DB_USERNAME=cds DB_PASSWORD=cds \
     JWT_SECRET="cds-training-only-not-a-real-secret-0123456789" ADMIN_BOOTSTRAP_PASSWORD=cds-training-only \
-    CORS_ALLOWED_ORIGINS=https://example.invalid FILE_STORAGE=local FILE_UPLOAD_DIR=/tmp/cds-uploads MAIL_PASSWORD= \
+    CORS_ALLOWED_ORIGINS=https://example.invalid FILE_STORAGE=local FILE_UPLOAD_DIR=/tmp/cds-uploads MAIL_PASSWORD=cds-training-only \
     java -XX:ArchiveClassesAtExit=app.jsa -Xlog:cds=error \
       -Dspring.context.exit=onRefresh \
       -Dspring.flyway.enabled=false \
