@@ -252,13 +252,14 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   # (되돌리기 --redeploy sha-xxxxxxx 는 GHCR 에서 다시 받으므로 지워도 된다)
   _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps"
 
-  # 새 백엔드가 실제로 떴는지 확인한다: 컨테이너 healthcheck 가 healthy 가 될 때까지 최대 3분 (DB 연결·Flyway 마이그레이션 포함).
-  # 예전에는 여기서 바로 ✓ 를 찍어, 새 버전이 뜨다 죽어도 성공으로 보였다
-  say "백엔드가 정상(healthy)이 될 때까지 기다리는 중 (최대 3분)..."
+  # 새 백엔드가 실제로 떴는지 확인한다: 컨테이너 healthcheck 가 healthy 가 될 때까지 최대 5분 (DB 연결·Flyway 마이그레이션 포함).
+  # 예전에는 여기서 바로 ✓ 를 찍어, 새 버전이 뜨다 죽어도 성공으로 보였다.
+  # 1GB 웹 VM 에서는 기동에 3분 남짓 걸린다(2026-10-07 배포 184초). 기동 중에도 healthcheck 가 unhealthy 를 내므로 그 값으로 일찍 끝내지 않는다
+  say "백엔드가 정상(healthy)이 될 때까지 기다리는 중 (최대 5분, 보통 3분 남짓)..."
   status=""
-  for _ in $(seq 1 36); do
+  for _ in $(seq 1 60); do
     status=$(_ssh "cd $REMOTE_DIR && docker inspect -f '{{.State.Health.Status}}' \$(docker compose ps -q backend) 2>/dev/null" 2>/dev/null || true)
-    [[ "$status" == "healthy" || "$status" == "unhealthy" ]] && break
+    [[ "$status" == "healthy" ]] && break
     sleep 5
   done
   site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/careers/postings" || true)
