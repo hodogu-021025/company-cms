@@ -55,6 +55,7 @@ public class AttendanceService {
     private final ApplicationEventPublisher eventPublisher;
     private final UserJoinDateLookup joinDateLookup;
     private final NotificationService notificationService;
+    private final com.company.cms.domain.attendance.repository.AttendanceCorrectionRepository correctionRepository;
 
     public TodayAttendanceResponse today(Long userId) {
         return today(userId, LocalDateTime.now(clock));
@@ -92,6 +93,10 @@ public class AttendanceService {
         // 어제 기록은 한 번만 읽어 두 가지를 본다: 퇴근이 안 찍혔으면 막고,
         // 초과 근무가 아직 열려 있으면(자정 자동 종료가 건너뛰어진 경우) 어제 24:00 으로 끝내 두고 출근한다
         AttendanceRecord yesterday = recordRepository.findByUserIdAndWorkDate(userId, today.minusDays(1)).orElse(null);
+        // 어제 근무 종료 전에 출근했는데 퇴근이 비어 있으면 18:00 자동 퇴근을 놓친 것(서버가 그때 꺼져 있었음)이라 그날 18:00 으로 마감하고 출근한다
+        if (yesterday != null && missedAutoClose(yesterday)) {
+            yesterday.closeAtWorkEnd(AttendanceRules.workEndOf(yesterday.getWorkDate()), AUTO_CLOCK_OUT_NOTE);
+        }
         if (yesterday != null && !yesterday.isClockedOut()) {
             throw new IllegalArgumentException("어제 퇴근 기록이 없습니다. 먼저 퇴근을 눌러 마감해 주세요.");
         }
@@ -127,6 +132,13 @@ public class AttendanceService {
                 ? todayRecord
                 : openRecordOf(userId, today.minusDays(1))
                         .orElseThrow(() -> new IllegalArgumentException("먼저 출근을 눌러주세요."));
+        // 어제 근무 종료 전에 출근한 기록이면 18:00 자동 퇴근을 놓친 것이다: 다음 날 누른 시각이 아니라 그날 18:00 으로 마감한다
+        // (예전에는 다음 날 아침 시각으로 닫혀 근무 시간이 15시간 넘게 잡혔다)
+        if (record != todayRecord && missedAutoClose(record)) {
+            record.closeAtWorkEnd(AttendanceRules.workEndOf(record.getWorkDate()), AUTO_CLOCK_OUT_NOTE);
+            changed(userId);
+            return AttendanceRecordResponse.from(record);
+        }
         // 조퇴 판정은 그 기록의 근무일 기준이다 (다음 날 새벽 퇴근은 조퇴가 아니다)
         record.clockOut(now, AttendanceRules.isEarlyLeave(record.getWorkDate(), now, approvedHalfDay(userId, record.getWorkDate())));
         changed(userId);
@@ -191,19 +203,44 @@ public class AttendanceService {
     }
 
     // 매일 근무 종료 시각(18:00)에 아직 퇴근하지 않은 기록을 자동으로 마감한다.
-    // 더 일할 사람은 "초과 근무" 버튼을 눌러 따로 기록한다. 18시 뒤에 출근한 기록은 건드리지 않는다
-    // 쿼리 2개: 대상 사용자 id 조회 + 벌크 UPDATE (기록 수와 무관)
+    // 더 일할 사람은 "초과 근무" 버튼을 눌러 따로 기록한다. 18시 뒤에 출근한 기록은 건드리지 않는다.
+    // 18:00 에 서버가 꺼져 있었던 날(배포·재부팅)도 남지 않게 지난 AUTO_CLOSE_CATCH_UP_DAYS 일을 되짚어 그날 18:00 으로 마감한다
+    // (서버가 켜질 때도 한 번 부른다, BatchJobs). 쿼리: 열린 날짜 조회 1번 + 날짜마다 대상 조회·벌크 UPDATE (보통 오늘 하루)
     @Transactional
     public int autoClockOut() {
-        LocalDate today = LocalDate.now(clock);
-        LocalDateTime at = AttendanceRules.workEndOf(today);
-        Set<Long> closedUsers = Set.copyOf(recordRepository.findUserIdsToAutoClose(today, at));
+        return autoClockOut(LocalDateTime.now(clock));
+    }
+
+    // 시각을 받는 버전 (테스트용)
+    @Transactional
+    public int autoClockOut(LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        Set<Long> closedUsers = new HashSet<>();
+        int closed = 0;
+        for (LocalDate day : recordRepository.findOpenWorkDatesBetween(today.minusDays(AUTO_CLOSE_CATCH_UP_DAYS), today)) {
+            LocalDateTime at = AttendanceRules.workEndOf(day);
+            // 오늘은 18:00 이 지난 뒤에만
+            if (at.isAfter(now)) continue;
+            List<Long> users = recordRepository.findUserIdsToAutoClose(day, at);
+            if (users.isEmpty()) continue;
+            closed += recordRepository.autoClose(day, at, AUTO_CLOCK_OUT_NOTE, now);
+            closedUsers.addAll(users);
+            if (!day.equals(today)) log.warn("{} 18:00 자동 퇴근이 빠져 있어 {}건을 그날 18:00 으로 마감했습니다.", day, users.size());
+        }
         if (closedUsers.isEmpty()) return 0;
-        recordRepository.autoClose(today, at, AUTO_CLOCK_OUT_NOTE, LocalDateTime.now(clock));
         // 페이지를 켜 둔 사람의 카드가 곧바로 "퇴근 완료"로 바뀌도록
         eventPublisher.publishEvent(IntranetStreamEvent.attendance(closedUsers));
-        log.info("{} 근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", today, closedUsers.size());
-        return closedUsers.size();
+        log.info("근무 종료로 퇴근하지 않은 기록 {}건을 자동 마감했습니다.", closed);
+        return closed;
+    }
+
+    // 18:00 자동 퇴근을 되짚어 보는 기간 (자정 초과 근무 종료와 같다)
+    static final int AUTO_CLOSE_CATCH_UP_DAYS = 7;
+
+    // 지난 날짜의 기록인데 그날 근무 종료(18:00) 전에 출근했고 퇴근이 비어 있다: 자동 퇴근을 놓친 기록
+    private boolean missedAutoClose(AttendanceRecord record) {
+        LocalDateTime workEnd = AttendanceRules.workEndOf(record.getWorkDate());
+        return !record.isClockedOut() && !record.getClockIn().isAfter(workEnd) && LocalDateTime.now(clock).isAfter(workEnd);
     }
 
     // 매일 자정에 아직 끝내지 않은 초과 근무를 그 근무일의 24:00 으로 끝낸다. 초과 근무가 날짜를 넘기지 않으니
@@ -277,6 +314,7 @@ public class AttendanceService {
                 records.stream().map(AttendanceRecordResponse::from).toList(),
                 AttendanceSummary.of(records).withAbsentDays(absent),
                 leaves,
-                joinedOn);
+                joinedOn,
+                correctionRepository.findPendingDates(userId, month.atDay(1), month.atEndOfMonth()));
     }
 }

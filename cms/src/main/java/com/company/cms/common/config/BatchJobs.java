@@ -38,10 +38,21 @@ public class BatchJobs {
     private final com.company.cms.domain.billing.BillingService billingService;
     private final com.company.cms.domain.log.service.AccessLogService accessLogService;
 
-    // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다)
+    // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다).
+    // 서버가 꺼져 있던 동안(배포·재부팅) 지나간 18:00 자동 퇴근과 자정 초과 근무 종료를 켜자마자 되짚는다
     @EventListener(ApplicationReadyEvent.class)
     public void announce() {
         log.info("예약 작업(BatchJobs)이 켜져 있습니다. 끄려면 app.batch-jobs.enabled=false");
+        catchUpAttendance();
+    }
+
+    void catchUpAttendance() {
+        try {
+            attendanceService.autoClockOut();
+            attendanceService.autoEndOvertime();
+        } catch (RuntimeException e) {
+            log.warn("켜질 때 근태 자동 처리를 되짚지 못했습니다: {}", e.getMessage());
+        }
     }
 
     // 근무일 18:00: 아직 퇴근하지 않은 사람을 18:00 으로 퇴근 처리

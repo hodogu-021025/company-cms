@@ -93,6 +93,15 @@ public class TeamAttendanceService {
                 ? recordsByUser.values().stream().flatMap(List::stream).filter(r -> r.workDate().equals(today)).toList()
                 : recordRepository.findRowsBetween(ids, today, today))
                 .forEach(r -> todayRecords.put(r.userId(), r));
+        // 오늘 기록이 없는데 어제 기록이 아직 열려 있으면(자정을 넘겨 일하는 중, 끝나지 않은 초과 근무) 그 기록으로 오늘 상태를 보인다.
+        // 어제가 보고 있는 달에 들어 있으면 위에서 읽은 것을, 아니면 따로 읽는다
+        LocalDate yesterday = today.minusDays(1);
+        (YearMonth.from(yesterday).equals(month)
+                ? recordsByUser.values().stream().flatMap(List::stream).filter(r -> r.workDate().equals(yesterday)).toList()
+                : recordRepository.findRowsBetween(ids, yesterday, yesterday))
+                .stream()
+                .filter(r -> !r.isClockedOut() || r.isOvertimeRunning())
+                .forEach(r -> todayRecords.putIfAbsent(r.userId(), r));
         // 오늘 휴가 중인 사람과 그 종류 (같은 날 휴가가 둘이면 먼저 읽은 것)
         Map<Long, LeaveType> leaveToday = (todayInMonth ? monthLeaves : leaveRepository.findApprovedBetweenForUsers(ids, today, today)).stream()
                 .filter(l -> !l.getStartDate().isAfter(today) && !l.getEndDate().isBefore(today))

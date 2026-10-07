@@ -90,6 +90,12 @@ public class AttendanceRecord extends BaseTimeEntity implements AttendanceDay {
         this.status = AttendanceStatus.of(status.isLate(), earlyLeave);
     }
 
+    // 근무 종료(18:00) 자동 퇴근을 놓친 지난 기록을 그날 18:00 으로 마감한다 (벌크 자동 마감과 같이 판정은 그대로 두고 메모를 남긴다)
+    public void closeAtWorkEnd(LocalDateTime at, String note) {
+        this.clockOut = at;
+        this.note = note;
+    }
+
     // 근무 분·초과 근무 분·퇴근 여부·초과 근무 진행 여부는 AttendanceDay 의 기본 메서드가 계산한다
 
     public void startOvertime(LocalDateTime at) {

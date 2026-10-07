@@ -192,6 +192,27 @@ describe("AttendancePage", () => {
     await waitFor(() => expect(api.cancelCorrection).toHaveBeenCalledWith(7));
   });
 
+  // 대기 중 표시는 서버가 월 기록에 실어 주는 날짜로 한다 (내 요청 목록 첫 쪽에 없는 요청도)
+  it("월 기록에 실린 대기 중 날짜는 내 요청 목록에 없어도 정정 대기로 보인다", async () => {
+    api.fetchMonthlyAttendance.mockResolvedValue({ ...emptyMonth, records: [done], pendingCorrectionDates: [todayIso] });
+    renderPage();
+    expect(await screen.findByText("정정 대기")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `${now.getMonth() + 1}월 ${now.getDate()}일 정정 요청` })).toBeNull();
+  });
+
+  it("월 기록이나 오늘 근무를 못 읽으면 로딩이 멈추지 않고 다시 시도할 수 있다", async () => {
+    api.fetchMonthlyAttendance.mockRejectedValueOnce(new Error("down")).mockResolvedValue({ ...emptyMonth, records: [done] });
+    api.fetchTodayAttendance.mockRejectedValueOnce(new Error("down")).mockResolvedValue(before);
+    renderPage();
+    const retries = await screen.findAllByRole("button", { name: "다시 시도" });
+    expect(retries).toHaveLength(2);
+    expect(screen.getByText("근태 기록을 불러오지 못했습니다.")).toBeInTheDocument();
+    expect(screen.getByText("오늘 근태를 불러오지 못했습니다.")).toBeInTheDocument();
+    for (const button of retries) await userEvent.click(button);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "다시 시도" })).toBeNull());
+    expect(await screen.findByRole("button", { name: `${now.getMonth() + 1}월 ${now.getDate()}일 정정 요청` })).toBeInTheDocument();
+  });
+
   it("공휴일은 오늘 줄과 기록 표에 이름으로 나온다", async () => {
     // 공휴일은 서버에서 받는다. 테스트에서는 표를 직접 채운다 (오늘을 공휴일로 둔다)
     primeHolidays([{ date: todayIso, name: "테스트공휴일" }]);

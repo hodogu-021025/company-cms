@@ -180,8 +180,8 @@ class AttendanceControllerTest {
     void 자정을_넘겨_일해도_어제의_열린_기록을_마감할_수_있다() throws Exception {
         String token = login(employee.getUsername());
         LocalDate yesterday = LocalDate.now(clock).minusDays(1);
-        // 어제 09:00 에 출근하고 아직 퇴근하지 않은 상태 (자동 퇴근도 놓친 기록)
-        recordRepository.save(new AttendanceRecord(employee, yesterday, yesterday.atTime(9, 0), false));
+        // 어제 근무 종료 뒤(19:00, 주말·공휴일처럼 18시 뒤에도 출근할 수 있는 날)에 출근해 자정을 넘겨 일하는 중
+        recordRepository.save(new AttendanceRecord(employee, yesterday, yesterday.atTime(19, 0), false));
 
         // 오늘 카드에는 어제의 열린 기록이 그대로 보인다 (그래야 퇴근을 찍을 수 있다)
         mockMvc.perform(get("/api/intranet/attendance/today").header("Authorization", "Bearer " + token))
@@ -207,7 +207,7 @@ class AttendanceControllerTest {
         LocalDate today = LocalDate.now(clock);
         recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
 
-        int closed = attendanceService.autoClockOut();
+        int closed = attendanceService.autoClockOut(today.atTime(18, 0));
 
         assertTrue(closed >= 1);
         mockMvc.perform(get("/api/intranet/attendance/today").header("Authorization", "Bearer " + token))
@@ -387,7 +387,9 @@ class AttendanceControllerTest {
         recordRepository.save(new AttendanceRecord(employee, today, today.atTime(9, 0), false));
         recordRepository.save(new AttendanceRecord(member, today, today.atTime(18, 30), false));
 
-        int closed = attendanceService.autoClockOut();
+        // 18:00 전에는 오늘 기록을 닫지 않는다 (서버가 켜질 때도 부르므로)
+        assertEquals(0, attendanceService.autoClockOut(today.atTime(17, 59)));
+        int closed = attendanceService.autoClockOut(at);
 
         assertTrue(closed >= 1);
         AttendanceRecord closedRecord = recordRepository.findByUserIdAndWorkDate(employee.getId(), today).orElseThrow();
@@ -397,7 +399,36 @@ class AttendanceControllerTest {
         AttendanceRecord evening = recordRepository.findByUserIdAndWorkDate(member.getId(), today).orElseThrow();
         assertFalse(evening.isClockedOut());
         // 다시 돌리면 마감할 것이 없다
-        assertEquals(0, attendanceService.autoClockOut());
+        assertEquals(0, attendanceService.autoClockOut(at));
+    }
+
+    // 18:00 에 서버가 꺼져 있어 자동 퇴근을 놓친 날: 다음 날 출근하면 그날 18:00 으로 마감되고(출근이 막히지 않는다),
+    // 퇴근을 눌러도 다음 날 시각이 아니라 그날 18:00 으로 마감된다 (근무 시간이 부풀지 않는다)
+    @Test
+    void 자동_퇴근을_놓친_어제_기록은_출근하거나_퇴근을_누르면_그날_18시로_마감된다() throws Exception {
+        String token = login(employee.getUsername());
+        LocalDate yesterday = LocalDate.now(clock).minusDays(1);
+        recordRepository.save(new AttendanceRecord(employee, yesterday, yesterday.atTime(9, 0), false));
+
+        mockMvc.perform(post("/api/intranet/attendance/clock-out").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.workDate").value(yesterday.toString()))
+                .andExpect(jsonPath("$.clockOut").value(yesterday + "T18:00:00"))
+                .andExpect(jsonPath("$.workedMinutes").value(480));
+        assertEquals(AttendanceService.AUTO_CLOCK_OUT_NOTE, recordRepository.findByUserIdAndWorkDate(employee.getId(), yesterday).orElseThrow().getNote());
+    }
+
+    @Test
+    void 자동_퇴근은_놓친_지난_날도_그날_18시로_되짚어_마감한다() {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate threeDaysAgo = today.minusDays(3);
+        recordRepository.save(new AttendanceRecord(employee, threeDaysAgo, threeDaysAgo.atTime(9, 30), true));
+
+        assertTrue(attendanceService.autoClockOut(today.atTime(10, 0)) >= 1);
+        AttendanceRecord closedRecord = recordRepository.findByUserIdAndWorkDate(employee.getId(), threeDaysAgo).orElseThrow();
+        assertEquals(AttendanceRules.workEndOf(threeDaysAgo), closedRecord.getClockOut());
+        // 판정(지각)은 그대로
+        assertEquals(AttendanceStatus.LATE, closedRecord.getStatus());
     }
 
     private String login(String username) throws Exception {

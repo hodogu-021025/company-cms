@@ -16,6 +16,7 @@ import {
 } from "../../api/attendance";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
 import { Header } from "../../components/Header";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { LogoLoader } from "../../components/LogoLoader";
 import { Pagination } from "../../components/Pagination";
 import { SelectMenu } from "../../components/SelectMenu";
@@ -151,7 +152,7 @@ export function TeamAttendancePage() {
     <div>
       <Header />
       <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 48px" }}>
-        {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
+        {error && <ErrorRetry message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
         {/* 오늘: 전체 상태별 인원, 그 아래 팀별 카드 (출근 인원·상태 막대·아직 출근 전인 사람) */}
         {data && assigned.length > 0 && (
@@ -436,18 +437,22 @@ function MemberRow({
 function MemberDetail({ userId, month, today }: { userId: number; month: Date; today: string }) {
   const [monthly, setMonthly] = useState<MonthlyAttendance | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useHolidays([month.getFullYear()]);
   const key = monthKey(month);
   useEffect(() => {
     let cancelled = false;
+    // 달을 옮기거나 다시 시도하면 지난 오류와 기록을 지운다 (예전에는 오류가 다른 달에도 그대로 남았다)
+    setError(null);
+    setMonthly(null);
     fetchTeamMemberAttendance(userId, key)
       .then((m) => !cancelled && setMonthly(m))
       .catch((err) => !cancelled && setError(errorMessage(err, "기록을 불러오지 못했습니다.")));
     return () => {
       cancelled = true;
     };
-  }, [userId, key]);
-  if (error) return <p style={{ margin: 0, padding: 16, fontSize: 13, color: "var(--color-danger)" }}>{error}</p>;
+  }, [userId, key, attempt]);
+  if (error) return <ErrorRetry message={error} onRetry={() => setAttempt((n) => n + 1)} style={{ margin: 0, padding: 16 }} />;
   if (!monthly) return <LogoLoader size={24} style={{ padding: "20px 0" }} />;
   return (
     <div style={{ padding: "4px 0 12px" }}>

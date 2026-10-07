@@ -211,6 +211,30 @@ class AttendanceCorrectionTest {
                 .andExpect(jsonPath("$.content[0].before.clockOut").value(pastWorkday + "T18:00:00"));
     }
 
+    // 월 기록에 그 달의 처리 중인 정정 요청 날짜가 실린다 (표의 "정정 대기 중" 표시는 이것으로, 내 요청 목록의 쪽과 무관하게)
+    @Test
+    void 월_기록에_처리_중인_정정_요청_날짜가_실린다() throws Exception {
+        String token = login(worker);
+        create(token, pastWorkday, "09:00", "18:00", "출근 누락");
+        mockMvc.perform(get("/api/intranet/attendance/records").param("month", java.time.YearMonth.from(pastWorkday).toString())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pendingCorrectionDates[0]").value(pastWorkday.toString()));
+    }
+
+    // 결정이 끝난 요청을 다시 결정하면 "이미 처리된 요청" (팀장과 관리자가 거의 동시에 눌러도 요청을 잠가 한 번만 처리된다)
+    @Test
+    void 이미_결정한_정정은_다시_결정할_수_없다() throws Exception {
+        long id = create(login(worker), pastWorkday, "09:00", "18:00", "출근 누락");
+        mockMvc.perform(post(BASE + "/" + id + "/approve").header("Authorization", "Bearer " + login(lead))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post(BASE + "/" + id + "/reject").header("Authorization", "Bearer " + login(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"note\": \"늦게 누름\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("이미 처리된 요청입니다."));
+    }
+
     @Test
     void 지난달_이전_날짜는_정정할_수_없고_같은_날짜의_대기_요청은_DB도_하나만_받는다() throws Exception {
         LocalDate tooOld = AttendanceCorrectionService.oldestCorrectable(LocalDate.now(clock)).minusDays(1);

@@ -30,6 +30,10 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
     List<com.company.cms.domain.attendance.dto.TeamRecordRow> findRowsBetween(@Param("userIds") java.util.Collection<Long> userIds,
                                                                             @Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    // 퇴근이 찍히지 않은 기록이 있는 날짜들 (자동 퇴근을 놓친 날을 되짚는다)
+    @Query("SELECT DISTINCT r.workDate FROM AttendanceRecord r WHERE r.workDate BETWEEN :from AND :to AND r.clockOut IS NULL")
+    List<LocalDate> findOpenWorkDatesBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
     // 자동 퇴근 처리 대상(그날 근무 종료 전에 출근했고 아직 퇴근 전)의 사용자 id. 실시간 신호를 보낼 사람을 알기 위해 id 만 읽는다
     @Query("SELECT r.user.id FROM AttendanceRecord r WHERE r.workDate = :date AND r.clockOut IS NULL AND r.clockIn <= :at")
     List<Long> findUserIdsToAutoClose(@Param("date") LocalDate date, @Param("at") LocalDateTime at);

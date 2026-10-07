@@ -185,6 +185,28 @@ describe("TeamAttendancePage", () => {
     expect(screen.queryByRole("row", { name: "김개발 날짜별 기록" })).toBeNull();
   });
 
+  it("펼친 사람의 기록을 못 읽으면 다시 시도할 수 있다", async () => {
+    api.fetchTeamMemberAttendance.mockRejectedValueOnce(new Error("down")).mockResolvedValue({
+      month: monthIso,
+      records: [
+        {
+          id: 1, workDate: todayIso, clockIn: `${todayIso}T09:25:00`, clockOut: null, status: "LATE", workedMinutes: null,
+          overtimeStart: null, overtimeEnd: null, overtimeMinutes: 0, overtimeOnly: false,
+        },
+      ],
+      summary,
+      leaves: [],
+      joinedOn: "2020-01-01",
+    });
+    renderPage();
+    const table = await screen.findByRole("table");
+    await userEvent.click(within(table).getByRole("row", { name: "김개발" }));
+    const detail = await screen.findByRole("row", { name: "김개발 날짜별 기록" });
+    await userEvent.click(await within(detail).findByRole("button", { name: "다시 시도" }));
+    expect(await within(detail).findByText("09:25")).toBeInTheDocument();
+    expect(api.fetchTeamMemberAttendance).toHaveBeenCalledTimes(2);
+  });
+
   it("관리자는 부서를 골라 볼 수 있다", async () => {
     api.fetchTeamAttendance.mockResolvedValue({ ...team, all: true, departments: ["개발팀", "영업팀"] });
     renderPage();

@@ -227,7 +227,7 @@ class IntranetStreamSignalTest {
         assertNull(pollQuietly(bobFrames));
 
         // 18:00 자동 퇴근도 페이지를 켜 둔 본인에게 알린다
-        attendanceService.autoClockOut();
+        attendanceService.autoClockOut(today.atTime(18, 0));
         assertEquals("event:attendance data:{\"broadcast\":false}", poll(aliceFrames));
         assertNull(pollQuietly(bobFrames));
     }

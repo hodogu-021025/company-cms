@@ -232,7 +232,7 @@ public class AttendanceCorrectionService {
     }
 
     private AttendanceCorrection loadForDecision(AuthenticatedUser me, Long id) {
-        AttendanceCorrection correction = correctionRepository.findDetail(id)
+        AttendanceCorrection correction = correctionRepository.findDetailForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("정정 요청을 찾을 수 없습니다."));
         if (correction.getUser().getId().equals(me.userId())) {
             throw new AccessDeniedException("본인이 요청한 정정은 직접 처리할 수 없습니다.");

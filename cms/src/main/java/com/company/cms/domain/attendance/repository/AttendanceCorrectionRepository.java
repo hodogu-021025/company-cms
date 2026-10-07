@@ -42,4 +42,17 @@ public interface AttendanceCorrectionRepository extends JpaRepository<Attendance
 
     @Query("SELECT c FROM AttendanceCorrection c JOIN FETCH c.user WHERE c.id = :id")
     java.util.Optional<AttendanceCorrection> findDetail(@Param("id") Long id);
+
+    // 승인·반려는 요청을 잠그고 읽는다: 팀장과 관리자가 동시에 눌러도 한 번만 처리된다 (나중 요청은 "이미 처리된 요청")
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM AttendanceCorrection c JOIN FETCH c.user WHERE c.id = :id")
+    java.util.Optional<AttendanceCorrection> findDetailForUpdate(@Param("id") Long id);
+
+    // 그 달에 처리 중인 내 정정 요청 날짜
+    @Query("""
+        SELECT c.workDate FROM AttendanceCorrection c
+        WHERE c.user.id = :userId AND c.status = com.company.cms.domain.attendance.entity.CorrectionStatus.PENDING
+          AND c.workDate BETWEEN :from AND :to
+        ORDER BY c.workDate""")
+    java.util.List<LocalDate> findPendingDates(@Param("userId") Long userId, @Param("from") LocalDate from, @Param("to") LocalDate to);
 }

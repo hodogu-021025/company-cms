@@ -23,6 +23,7 @@ import { onAttendanceChanged } from "../../lib/intranetStream";
 import { onNotificationsChanged } from "../../api/notifications";
 import { useStreamConnected } from "../../lib/useIntranetStream";
 import { Header } from "../../components/Header";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { LogoLoader } from "../../components/LogoLoader";
 import { panelCardStyle } from "../../styles/shared";
 import type { PageResponse } from "../../api/types";
@@ -64,6 +65,9 @@ export function AttendancePage() {
   useHolidays([month.getFullYear()]);
   const [monthly, setMonthly] = useState<MonthlyAttendance | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 오늘 카드·월 기록을 못 읽었을 때 (다시 시도 버튼을 붙인다. 버튼 오류와 따로 둔다)
+  const [todayError, setTodayError] = useState<string | null>(null);
+  const [monthError, setMonthError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const key = monthKey(month);
 
@@ -71,19 +75,21 @@ export function AttendancePage() {
     return loadTodayAttendance()
       .then((t) => {
         setToday(t);
-        setError(null);
+        setTodayError(null);
       })
-      .catch((err) => setError(errorMessage(err, "오늘 근태를 불러오지 못했습니다.")));
+      .catch((err) => setTodayError(errorMessage(err, "오늘 근태를 불러오지 못했습니다.")));
   }, []);
 
   const loadMonth = useCallback(() => {
     let cancelled = false;
+    setMonthError(null);
     fetchMonthlyAttendance(key)
       .then((m) => {
         if (!cancelled) setMonthly(m);
       })
       .catch((err) => {
-        if (!cancelled) setError(errorMessage(err, "근태 기록을 불러오지 못했습니다."));
+        // 예전에는 위에 오류만 뜨고 표는 로딩 표시가 끝없이 돌았다
+        if (!cancelled) setMonthError(errorMessage(err, "근태 기록을 불러오지 못했습니다."));
       });
     return () => {
       cancelled = true;
@@ -205,10 +211,10 @@ export function AttendancePage() {
         {error && <p style={{ margin: "0 0 12px", color: "var(--color-danger)", fontSize: 14 }}>{error}</p>}
         {notice && <p role="status" style={{ margin: "0 0 12px", color: "var(--color-primary)", fontSize: 14 }}>{notice}</p>}
 
-        {today === null && !error ? (
-          <LogoLoader />
+        {today === null ? (
+          todayError ? <ErrorRetry message={todayError} onRetry={() => void loadToday()} /> : <LogoLoader />
         ) : (
-          today && <TodayCard key={today.now} today={today} busy={busy} onPunch={punch} onStale={reloadAfterWorkEnd} />
+          <TodayCard key={today.now} today={today} busy={busy} onPunch={punch} onStale={reloadAfterWorkEnd} />
         )}
 
         <div style={{ ...panelCardStyle, marginTop: 20, padding: 0, overflow: "hidden" }}>
@@ -223,7 +229,9 @@ export function AttendancePage() {
             </div>
           </div>
           {/* 보고 있는 달의 응답이 아직 없으면(달을 막 옮겼을 때 포함) 로딩 */}
-          {monthly === null || monthly.month !== key ? (
+          {monthError ? (
+            <ErrorRetry message={monthError} onRetry={() => loadMonth()} style={{ margin: 0, padding: "20px" }} />
+          ) : monthly === null || monthly.month !== key ? (
             <LogoLoader size={28} style={{ padding: "28px 0" }} />
           ) : (
             <>
@@ -239,6 +247,8 @@ export function AttendancePage() {
                     setCorrecting(null);
                     setNotice("정정 요청을 보냈습니다.");
                     loadCorrections();
+                    // 표의 "정정 대기 중" 표시는 월 기록에 실려 오므로 다시 읽는다
+                    loadMonth();
                   }}
                 />
               )}
@@ -249,7 +259,11 @@ export function AttendancePage() {
                 monthly={monthly}
                 todayDate={today?.date ?? null}
                 correction={{
-                  pendingDates: new Set((corrections?.content ?? []).filter((c) => c.status === "PENDING").map((c) => c.workDate)),
+                  // 그 달의 대기 중 날짜는 서버가 월 기록에 함께 준다 (내 요청 목록의 첫 쪽에 없는 요청도 빠지지 않게)
+                  pendingDates: new Set([
+                    ...(monthly.pendingCorrectionDates ?? []),
+                    ...(corrections?.content ?? []).filter((c) => c.status === "PENDING").map((c) => c.workDate),
+                  ]),
                   onRequest: (date, record, isToday) => {
                     setNotice(null);
                     setCorrecting({ date, record, isToday });
@@ -260,7 +274,15 @@ export function AttendancePage() {
           )}
         </div>
 
-        <MyCorrections data={corrections} onPage={setCorrectionPage} onChanged={loadCorrections} />
+        <MyCorrections
+          data={corrections}
+          onPage={setCorrectionPage}
+          onChanged={() => {
+            loadCorrections();
+            // 요청을 취소하면 표의 "정정 대기 중"도 빠지도록
+            loadMonth();
+          }}
+        />
       </div>
     </div>
   );

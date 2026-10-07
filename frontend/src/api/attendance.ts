@@ -75,6 +75,8 @@ export interface MonthlyAttendance {
   leaves: ApprovedLeave[];
   // 입사일(계정 생성일, YYYY-MM-DD). 그 전 날짜는 결근으로 보지 않는다
   joinedOn: string;
+  // 그 달에 처리 중인 내 정정 요청 날짜 (표의 "정정 대기 중"). 팀 근태에서 펼친 다른 사람의 기록에도 실린다
+  pendingCorrectionDates?: string[];
 }
 
 export function fetchTodayAttendance(): Promise<TodayAttendance> {

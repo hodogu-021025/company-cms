@@ -113,6 +113,19 @@ class TeamAttendanceTest {
     }
 
     @Test
+    void 자정을_넘겨_일하는_사람은_오늘_칸에_근무_중으로_보인다() throws Exception {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate yesterday = today.minusDays(1);
+        // 어제 19:00 에 출근해(주말·공휴일처럼) 아직 퇴근하지 않았다. 오늘 기록은 없다
+        recordRepository.save(new AttendanceRecord(worker, yesterday, yesterday.atTime(19, 0), false));
+        mockMvc.perform(get("/api/intranet/attendance/team").param("month", YearMonth.from(today).toString())
+                        .header("Authorization", "Bearer " + login(lead.getUsername())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members[?(@.userId == " + worker.getId() + ")].today.state").value("WORKING"))
+                .andExpect(jsonPath("$.members[?(@.userId == " + worker.getId() + ")].today.clockIn").value(yesterday + "T19:00:00"));
+    }
+
+    @Test
     void 관리자는_모든_부서를_보고_부서로_거르며_휴가자는_휴가로_보인다() throws Exception {
         LocalDate today = LocalDate.now(clock);
         LeaveRequest leave = new LeaveRequest(other, LeaveType.SICK, today, today, BigDecimal.ONE, "테스트", LeaveStep.ADMIN);
