@@ -3,6 +3,7 @@
 #   1) 웹 VM 에서 Aiven 을 mysqldump (TLS) 해 DB VM 으로 보내 가져온다   2) 행 수를 양쪽에서 비교
 #   3) 웹 VM .env 의 DB_URL/DB_PASSWORD 를 새 MySQL 로 바꾸고 백엔드만 재기동   4) 확인
 # Aiven 은 건드리지 않는다 (문제가 있으면 .env.aiven-backup 으로 되돌린다). 확인이 끝나면 Aiven 서비스는 콘솔에서 직접 삭제.
+# (기록용: 이전은 2026-09 에 끝났고 .env.aiven-backup 은 2026-10-07 에 지웠다. 다시 돌릴 일은 없다)
 # 사용: bash deploy/scripts/migrate-db.sh <DB VM 사설 IP>
 set -euo pipefail
 DB_IP="${1:?DB VM 사설 IP 를 주세요}"

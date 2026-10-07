@@ -42,6 +42,6 @@ src/main/resources/application-local.yml.bak
 uploads/
 # bootRun을 백그라운드로 띄울 때 남기는 로그
 *.log
-# scripts/setup-aiven-db.sh 가 남기는 파일: 접속 정보 메모리와 개인정보가 든 DB 덤프
+# (예전 scripts/setup-aiven-db.sh 가 남기던 파일: 접속 정보 메모리와 개인정보가 든 DB 덤프. 스크립트는 지웠지만 다른 PC 에 남아 있을 수 있어 그대로 막아 둔다)
 .aiven-wizard.env
 .aiven-migration-*.sql

@@ -30,7 +30,7 @@ bash deploy/scripts/setup-db-vm.sh 10.0.0.236     # Docker, 방화벽, MySQL 8.4
 bash deploy/scripts/migrate-db.sh 10.0.0.236      # Aiven 덤프 → 가져오기 → 행 수 비교 → 웹 VM 전환 (다운타임 ~2분)
 ```
 
-되돌리기: 웹 VM 에서 `cp ~/company-cms/.env.aiven-backup ~/company-cms/.env && docker compose up -d --force-recreate backend`.
+이전은 2026-09 에 끝났다. 되돌리기용으로 웹 VM 에 남겨 두었던 `.env.aiven-backup` 은 2026-10-07 에 지웠고, Aiven 서비스도 정리 대상이라 이제 Aiven 으로 되돌리는 길은 없다 (복구는 아래 백업으로).
 
 ## 3. 그 뒤
 
