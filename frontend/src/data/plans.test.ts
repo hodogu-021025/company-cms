@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { PLANS, describeLimits, firstPlanWith, monthlyPriceFor, nextBillingDate, planById, priceSummary, queriesText, teamText } from "./plans";
+import contract from "./planPrices.json";
+import { PLANS, YEARLY_DISCOUNT, describeLimits, firstPlanWith, monthlyPriceFor, nextBillingDate, planById, priceSummary, queriesText, teamText } from "./plans";
 
 describe("plans", () => {
+  // 백엔드 PlanPricing 도 같은 파일로 검사한다 (BillingRulesTest). 한쪽만 바꾸면 요금제 화면과 실제 청구액이 달라진다
+  it("가격은 백엔드와 함께 쓰는 요금표 계약(planPrices.json)과 같다", () => {
+    expect(YEARLY_DISCOUNT).toBe(contract.yearlyDiscount);
+    for (const plan of PLANS) {
+      const key = plan.id.toUpperCase() as keyof typeof contract.monthly;
+      expect(monthlyPriceFor(plan, "monthly"), `${key} 월간`).toBe(contract.monthly[key]);
+      expect(monthlyPriceFor(plan, "yearly"), `${key} 연간(월)`).toBe(contract.yearlyMonthly[key]);
+    }
+  });
+
   it("요금제 페이지에 보이는 features 문구가 챗봇이 읽는 limits 와 어긋나지 않는다", () => {
     for (const plan of PLANS) {
       const text = plan.features.join(" / ");

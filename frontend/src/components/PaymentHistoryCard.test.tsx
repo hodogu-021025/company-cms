@@ -37,7 +37,8 @@ describe("PaymentHistoryCard", () => {
     const links = await screen.findAllByRole("link");
     expect(api.fetchMyPayments).toHaveBeenCalledWith(0);
     expect(links[0]).toHaveAttribute("href", "/mypage/payments/3");
-    expect(links[0]).toHaveTextContent("환불 24,910원");
+    // 환불은 영수증·관리자 화면과 같이 "- 금액"
+    expect(links[0]).toHaveTextContent("- 24,910원");
     expect(links[1]).toHaveTextContent("신규 구독 · 환불됨");
   });
 

@@ -34,6 +34,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     // 이 결제를 이미 환불했는지
     boolean existsByOriginalPaymentId(Long originalPaymentId);
 
+    // 이 결제의 환불 (결제마다 환불은 하나뿐: uk_payments_original)
+    Optional<Payment> findByOriginalPaymentId(Long originalPaymentId);
+
     // 목록에 "환불됨" 을 표시하려고 한 페이지의 결제 중 환불된 것을 한 번에 찾는다
     @Query("SELECT p.originalPaymentId FROM Payment p WHERE p.originalPaymentId IN :ids")
     List<Long> findRefundedIds(@Param("ids") Collection<Long> ids);

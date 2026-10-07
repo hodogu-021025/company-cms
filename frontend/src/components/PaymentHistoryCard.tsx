@@ -5,6 +5,7 @@ import type { PageResponse } from "../api/types";
 import { planById, type PlanId } from "../data/plans";
 import { formatDateTime } from "../lib/format";
 import { panelCardStyle } from "../styles/shared";
+import { ErrorRetry } from "./ErrorRetry";
 import { LogoLoader } from "./LogoLoader";
 import { Pagination } from "./Pagination";
 
@@ -13,6 +14,7 @@ export function PaymentHistoryCard() {
   const [page, setPage] = useState(0);
   const [data, setData] = useState<PageResponse<Payment> | null>(null);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -23,13 +25,13 @@ export function PaymentHistoryCard() {
     return () => {
       cancelled = true;
     };
-  }, [page]);
+  }, [page, attempt]);
 
   return (
     <section aria-label="결제 내역" style={{ ...panelCardStyle, marginBottom: 16 }}>
       <h2 style={{ margin: "0 0 12px", fontSize: 16 }}>결제 내역</h2>
       {error ? (
-        <p style={{ margin: 0, fontSize: 14, color: "var(--color-danger)" }}>결제 내역을 불러오지 못했습니다.</p>
+        <ErrorRetry message="결제 내역을 불러오지 못했습니다." onRetry={() => setAttempt((n) => n + 1)} style={{ margin: 0 }} />
       ) : data === null ? (
         <LogoLoader size={24} style={{ padding: "12px 0" }} />
       ) : data.content.length === 0 ? (
@@ -56,7 +58,7 @@ export function PaymentHistoryCard() {
                     <span style={{ display: "block", fontSize: 12, color: "var(--color-text-muted)" }}>{formatDateTime(p.createdAt)}</span>
                   </span>
                   <span style={{ fontWeight: 700, whiteSpace: "nowrap", color: p.kind === "REFUND" ? "var(--color-danger)" : "var(--color-text)" }}>
-                    {p.kind === "REFUND" ? "환불 " : ""}
+                    {p.kind === "REFUND" ? "- " : ""}
                     {formatWon(p.amount)}
                   </span>
                 </Link>

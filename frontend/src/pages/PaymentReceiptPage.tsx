@@ -20,6 +20,11 @@ export function PaymentReceiptPage({ admin = false }: { admin?: boolean }) {
     let cancelled = false;
     setPayment(null);
     setError(null);
+    // 주소의 번호가 숫자가 아니면 묻지 않고 "찾을 수 없음" (예전에는 /payments/NaN 을 물어 "불러오지 못했습니다"가 떴다)
+    if (!/^\d+$/.test(id ?? "")) {
+      setError("결제 내역을 찾을 수 없습니다.");
+      return;
+    }
     const paymentId = Number(id);
     (admin ? fetchAdminPayment(paymentId) : fetchMyPayment(paymentId))
       .then((p) => !cancelled && setPayment(p))
@@ -31,6 +36,7 @@ export function PaymentReceiptPage({ admin = false }: { admin?: boolean }) {
 
   const intranet = location.pathname.startsWith("/intranet");
   const backTo = admin ? `${intranet ? "/intranet" : ""}/admin/payments` : "/mypage";
+  const receiptPath = (paymentId: number) => (admin ? `${intranet ? "/intranet" : ""}/admin/payments/${paymentId}` : `/mypage/payments/${paymentId}`);
   const refund = payment?.kind === "REFUND";
 
   return (
@@ -52,7 +58,7 @@ export function PaymentReceiptPage({ admin = false }: { admin?: boolean }) {
 
         {state.justPaid && payment && (
           <p role="status" className="no-print" style={{ margin: "0 0 12px", padding: "12px 14px", borderRadius: 10, backgroundColor: "var(--color-button-bg)", color: "var(--color-primary)", fontWeight: 600, fontSize: 14 }}>
-            결제가 완료되었습니다. {planById(payment.plan.toLowerCase() as PlanId).name} 플랜을 바로 이용할 수 있습니다.
+            결제가 완료되었습니다. {planById(payment.plan.toLowerCase() as PlanId).name}을 바로 이용할 수 있습니다.
             {state.refundId && (
               <>
                 {" "}
@@ -77,7 +83,27 @@ export function PaymentReceiptPage({ admin = false }: { admin?: boolean }) {
                 {refund ? "- " : ""}
                 {formatWon(payment.amount)}
               </div>
-              {payment.refunded && <div style={{ marginTop: 6, fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>환불된 결제</div>}
+              {/* 환불 영수증 ↔ 원래 결제 영수증을 서로 잇는다 */}
+              {payment.refunded && (
+                <div style={{ marginTop: 6, fontSize: 13, fontWeight: 600, color: "var(--color-danger)" }}>
+                  환불된 결제
+                  {payment.refundId != null && (
+                    <>
+                      {" · "}
+                      <Link className="no-print" to={receiptPath(payment.refundId)} style={{ color: "var(--color-primary)" }}>
+                        환불 영수증
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+              {refund && payment.originalPaymentId != null && (
+                <div className="no-print" style={{ marginTop: 6, fontSize: 13 }}>
+                  <Link to={receiptPath(payment.originalPaymentId)} style={{ color: "var(--color-primary)", fontWeight: 600 }}>
+                    원래 결제 영수증
+                  </Link>
+                </div>
+              )}
             </div>
             <dl style={{ margin: 0 }}>
               <Item label="주문번호" value={payment.orderId} />
@@ -85,7 +111,7 @@ export function PaymentReceiptPage({ admin = false }: { admin?: boolean }) {
               <Item label="상품" value={`${planById(payment.plan.toLowerCase() as PlanId).name} · ${payment.billingCycle === "YEARLY" ? "연간" : "월간"} 구독`} />
               {payment.periodStart && payment.periodEnd && <Item label="이용 기간" value={`${formatDate(payment.periodStart)} ~ ${formatDate(payment.periodEnd)}`} />}
               <Item label={refund ? "환불 일시" : "결제 일시"} value={formatDateTime(payment.createdAt)} />
-              <Item label="카드" value={cardLabel(payment)} />
+              <Item label="결제 수단" value={cardLabel(payment)} />
               <Item label="승인번호" value={payment.approvalNo} />
               <Item label="구매자" value={`${payment.buyerName} (${payment.buyerEmail})`} />
             </dl>

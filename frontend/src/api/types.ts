@@ -36,6 +36,12 @@ export function isMember(user: CurrentUser | null): boolean {
   return user !== null && user.roles.includes("ROLE_MEMBER");
 }
 
+// 구독(결제·해지)을 하는 고객 계정: 회원이면서 직원·팀장·관리자가 아닌 계정. 회원이 직원으로 바뀌어도 ROLE_MEMBER 는
+// 남으므로 isMember 만 보면 직원에게도 구독 버튼이 나왔다 (서버 BillingController.assertCustomer 와 같은 기준)
+export function isCustomer(user: CurrentUser | null): boolean {
+  return isMember(user) && !isEmployee(user) && !isManager(user);
+}
+
 export type CategoryAccessLevel = "PUBLIC" | "EMPLOYEE" | "ADMIN";
 
 export interface Category {

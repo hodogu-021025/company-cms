@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
@@ -7,6 +7,7 @@ import {
   isTestCardNumber,
   checkout,
   detectBrand,
+  expiryProblem,
   fetchQuote,
   formatCardNumber,
   formatExpiry,
@@ -14,8 +15,9 @@ import {
   type PaymentMethod,
   type Quote,
 } from "../api/billing";
-import { isMember, type BillingCycle, type SubscriptionPlan } from "../api/types";
+import { isCustomer, type BillingCycle, type SubscriptionPlan } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { ErrorRetry } from "../components/ErrorRetry";
 import { Header } from "../components/Header";
 import { LineIcon } from "../components/LineIcon";
 import { LogoLoader } from "../components/LogoLoader";
@@ -55,20 +57,29 @@ export function CheckoutPage() {
   const [approving, setApproving] = useState<EasyPay | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 견적(결제 금액)을 못 읽었을 때: 결제 실패 안내와 따로 두고, 권한·없는 플랜(403·404)이 아니면 다시 시도할 수 있게 한다
+  const [quoteError, setQuoteError] = useState<{ message: string; retryable: boolean } | null>(null);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
 
-  const member = !!user && isMember(user);
+  // 서버(BillingController)와 같은 기준: 직원·팀장·관리자는 회원 권한이 남아 있어도 구독하지 않는다
+  const member = !!user && isCustomer(user);
   const samePlan = !!user?.subscribed && user.plan === apiPlan && user.billingCycle === cycle;
 
   useEffect(() => {
     if (!valid || !member || samePlan) return;
     let cancelled = false;
+    setQuoteError(null);
     fetchQuote(apiPlan, cycle)
       .then((q) => !cancelled && setQuote(q))
-      .catch((err) => !cancelled && setError(err instanceof ApiError && err.message ? err.message : "결제 금액을 불러오지 못했습니다."));
+      .catch((err) => {
+        if (cancelled) return;
+        const fixed = err instanceof ApiError && (err.status === 403 || err.status === 404);
+        setQuoteError({ message: err instanceof ApiError && err.message ? err.message : "결제 금액을 불러오지 못했습니다.", retryable: !fixed });
+      });
     return () => {
       cancelled = true;
     };
-  }, [valid, member, samePlan, apiPlan, cycle]);
+  }, [valid, member, samePlan, apiPlan, cycle, quoteAttempt]);
 
   if (!valid) return <Navigate to="/pricing" replace />;
 
@@ -77,7 +88,9 @@ export function CheckoutPage() {
   // 16자리를 다 넣었는데 테스트 카드가 아니면 결제 버튼을 막고 칸 아래에 알린다
   const cardComplete = cardNumber.replace(/\D/g, "").length === 16;
   const notTestCard = cardComplete && !isTestCardNumber(cardNumber);
-  const cardReady = cardComplete && !notTestCard && expiry.length === 5 && cvc.length === 3 && holderName.trim() !== "";
+  // 유효기간은 다 넣으면 바로 확인한다 (13월·지난 날짜는 결제 버튼을 막고 칸 아래에 알린다)
+  const expiryError = expiryProblem(expiry);
+  const cardReady = cardComplete && !notTestCard && expiry.length === 5 && !expiryError && cvc.length === 3 && holderName.trim() !== "";
   const canPay = !submitting && quote !== null && agreed && (method !== "CARD" || cardReady);
   // 연간은 월 정가 × 12 와 실제 결제 금액의 차이가 할인
   const listTotal = cycle === "YEARLY" ? plan.price * 12 : plan.price;
@@ -85,22 +98,31 @@ export function CheckoutPage() {
   const easy = method === "CARD" ? null : EASY_PAY[method];
 
   async function pay() {
+    // 승인 창이 떠 있는 동안 뒤 화면이 바뀌었을 수도 있으니 결제 직전에 한 번 더 본다
+    if (!canPay) return;
     setError(null);
     setSubmitting(true);
+    let result: Awaited<ReturnType<typeof checkout>>;
     try {
-      const result = await checkout(
+      result = await checkout(
         method === "CARD"
           ? { plan: apiPlan, billingCycle: cycle, method, cardNumber, expiry, cvc, holderName: holderName.trim() }
           : { plan: apiPlan, billingCycle: cycle, method },
       );
-      await refreshUser();
-      navigate(`/mypage/payments/${result.payment.id}`, { replace: true, state: { justPaid: true, refundId: result.refund?.id ?? null } });
     } catch (err) {
       setError(err instanceof ApiError && err.message ? err.message : "결제에 실패했습니다. 잠시 후 다시 시도해주세요.");
-    } finally {
       setSubmitting(false);
       setApproving(null);
+      return;
     }
+    // 결제는 끝났다. 내 정보(플랜 표시)를 다시 읽다 실패해도 결제 실패로 알리지 않고 영수증으로 간다
+    // (예전에는 이 실패가 "결제에 실패했습니다"로 보여, 다시 누르면 "이미 이용 중인 플랜"이 떴다)
+    try {
+      await refreshUser();
+    } catch {
+      // 다음 화면 이동·새로고침 때 다시 읽힌다
+    }
+    navigate(`/mypage/payments/${result.payment.id}`, { replace: true, state: { justPaid: true, refundId: result.refund?.id ?? null } });
   }
 
   function submit(e: FormEvent) {
@@ -113,6 +135,8 @@ export function CheckoutPage() {
 
   return (
     <div>
+      {/* 간편결제 승인 창이 떠 있는 동안 뒤 화면은 누르거나 Tab 으로 갈 수 없다 */}
+      <div inert={approving !== null ? true : undefined}>
       <Header />
       <div style={{ maxWidth: 1040, margin: "32px auto 56px", padding: "0 16px" }}>
         <Link to="/pricing" style={{ fontSize: 14, color: "var(--color-text-muted)", textDecoration: "none" }}>
@@ -147,11 +171,7 @@ export function CheckoutPage() {
             {/* 왼쪽: 결제 수단 */}
             <section aria-label="결제 수단" style={{ ...panelCardStyle, padding: 24 }}>
               <h2 style={sectionTitle}>결제 수단</h2>
-              <div role="radiogroup" aria-label="결제 수단 선택" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 20 }}>
-                {METHODS.map((m) => (
-                  <MethodTile key={m} method={m} selected={method === m} onSelect={() => setMethod(m)} />
-                ))}
-              </div>
+              <MethodPicker method={method} onChange={setMethod} />
 
               {method === "CARD" ? (
                 <>
@@ -176,7 +196,22 @@ export function CheckoutPage() {
                       )}
                     </Field>
                     <Field label="유효기간 (MM/YY)" id="card-expiry">
-                      <input id="card-expiry" inputMode="numeric" autoComplete="off" value={expiry} onChange={(e) => setExpiry(formatExpiry(e.target.value))} placeholder="12/30" style={inputStyle} />
+                      <input
+                        id="card-expiry"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={expiry}
+                        onChange={(e) => setExpiry(formatExpiry(e.target.value))}
+                        aria-invalid={expiryError ? true : undefined}
+                        aria-describedby={expiryError ? "card-expiry-error" : undefined}
+                        placeholder="12/30"
+                        style={inputStyle}
+                      />
+                      {expiryError && (
+                        <p id="card-expiry-error" role="alert" style={{ margin: "6px 0 0", fontSize: 12, color: "var(--color-danger)" }}>
+                          {expiryError}
+                        </p>
+                      )}
                     </Field>
                     <Field label="CVC" id="card-cvc">
                       <input
@@ -228,7 +263,17 @@ export function CheckoutPage() {
               <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--color-text-muted)" }}>{plan.tagline}</p>
 
               {quote === null ? (
-                error ? null : <LogoLoader size={24} style={{ padding: "16px 0" }} />
+                quoteError ? (
+                  quoteError.retryable ? (
+                    <ErrorRetry message={quoteError.message} onRetry={() => setQuoteAttempt((n) => n + 1)} style={{ margin: "8px 0" }} />
+                  ) : (
+                    <p role="alert" style={{ margin: "8px 0", fontSize: 14, color: "var(--color-danger)", wordBreak: "keep-all" }}>
+                      {quoteError.message}
+                    </p>
+                  )
+                ) : (
+                  <LogoLoader size={24} style={{ padding: "16px 0" }} />
+                )
               ) : (
                 <>
                   {quote.periodStart && quote.periodEnd && <Row label="이용 기간" value={`${formatDate(quote.periodStart)} ~ ${formatDate(quote.periodEnd)}`} />}
@@ -279,6 +324,7 @@ export function CheckoutPage() {
           </form>
         )}
       </div>
+      </div>
 
       {approving && quote && (
         <EasyPayDialog
@@ -294,12 +340,42 @@ export function CheckoutPage() {
   );
 }
 
-function MethodTile({ method, selected, onSelect }: { method: PaymentMethod; selected: boolean; onSelect: () => void }) {
+// 결제 수단 라디오 그룹: 고른 칸만 Tab 으로 들어가고, 화살표 키로 옮겨 고른다 (ARIA radio 방식)
+function MethodPicker({ method, onChange }: { method: PaymentMethod; onChange: (m: PaymentMethod) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const next = (METHODS.indexOf(method) + step + METHODS.length) % METHODS.length;
+    onChange(METHODS[next]);
+    refs.current[next]?.focus();
+  }
+  return (
+    <div role="radiogroup" aria-label="결제 수단 선택" onKeyDown={onKeyDown} style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10, marginBottom: 20 }}>
+      {METHODS.map((m, i) => (
+        <MethodTile
+          key={m}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          method={m}
+          selected={method === m}
+          onSelect={() => onChange(m)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function MethodTile({ method, selected, onSelect, ref }: { method: PaymentMethod; selected: boolean; onSelect: () => void; ref?: (el: HTMLButtonElement | null) => void }) {
   return (
     <button
+      ref={ref}
       type="button"
       role="radio"
       aria-checked={selected}
+      tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       style={{
         display: "flex",
@@ -401,6 +477,8 @@ function EasyPayDialog({
   onCancel: () => void;
 }) {
   const colors = EASY_PAY[method];
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const approveRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !busy) onCancel();
@@ -408,10 +486,35 @@ function EasyPayDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onCancel]);
+  // 열리면 "결제 승인"에 포커스를 두고, 닫히면 창을 연 버튼(결제하기)으로 돌려준다
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    approveRef.current?.focus();
+    return () => opener?.focus();
+  }, []);
+
+  // Tab 이 창 밖(뒤 화면)으로 나가지 않게 처음·끝 버튼 사이에서 돈다
+  function trapTab(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "Tab" || !dialogRef.current) return;
+    const buttons = Array.from(dialogRef.current.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+    if (buttons.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   return (
     <div style={overlayStyle} onClick={() => !busy && onCancel()}>
-      <div role="dialog" aria-modal="true" aria-label={`${METHOD_LABELS[method]} 결제`} onClick={(e) => e.stopPropagation()} style={dialogStyle}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${METHOD_LABELS[method]} 결제`} onKeyDown={trapTab} onClick={(e) => e.stopPropagation()} style={dialogStyle}>
         <div style={{ padding: "16px 20px", backgroundColor: colors.bg, color: colors.fg, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 16, fontWeight: 800 }}>{colors.mark}</span>
           <span style={{ fontSize: 11, fontWeight: 700, opacity: 0.8 }}>모의 결제창</span>
@@ -426,7 +529,7 @@ function EasyPayDialog({
             <button type="button" onClick={onCancel} disabled={busy} style={{ ...dialogButtonStyle, backgroundColor: "var(--color-button-bg)", color: "var(--color-text)" }}>
               취소
             </button>
-            <button type="button" onClick={onApprove} disabled={busy} style={{ ...dialogButtonStyle, backgroundColor: colors.bg, color: colors.fg }}>
+            <button ref={approveRef} type="button" onClick={onApprove} disabled={busy} style={{ ...dialogButtonStyle, backgroundColor: colors.bg, color: colors.fg }}>
               {busy ? <LogoLoader inline label="승인 중" /> : "결제 승인"}
             </button>
           </div>

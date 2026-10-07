@@ -6,6 +6,7 @@ import {
   adminRefund,
   cardLabel,
   fetchAdminPaymentSummary,
+  fetchAdminRefundQuote,
   fetchAdminPayments,
   formatWon,
   type AdminPaymentSummary,
@@ -14,6 +15,7 @@ import {
 } from "../../api/billing";
 import type { PageResponse } from "../../api/types";
 import { EmptyStateCard } from "../../components/EmptyStateCard";
+import { ErrorRetry } from "../../components/ErrorRetry";
 import { Header } from "../../components/Header";
 import { ListSearchForm } from "../../components/ListSearchForm";
 import { LogoLoader } from "../../components/LogoLoader";
@@ -40,6 +42,8 @@ export function PaymentAdminPage() {
   const [page, setPage] = useState(0);
   const [kind, setKind] = useState<PaymentKind | "">("");
   const [query, setQuery] = useState("");
+  // loadError: 목록을 못 읽음 (다시 시도) / error: 환불 같은 작업 실패
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,9 +52,12 @@ export function PaymentAdminPage() {
   useEffect(() => {
     let cancelled = false;
     setData(null);
+    // 다른 구분·쪽을 읽으면 지난 오류는 지운다 (예전에는 다시 잘 읽혀도 빨간 오류 문구가 남았다)
+    setLoadError(null);
+    setError(null);
     fetchAdminPayments(page, kind, query)
       .then((result) => !cancelled && setData(result))
-      .catch((err) => !cancelled && setError(errorMessage(err, "결제 내역을 불러오지 못했습니다.")));
+      .catch((err) => !cancelled && setLoadError(errorMessage(err, "결제 내역을 불러오지 못했습니다.")));
     fetchAdminPaymentSummary()
       .then((result) => !cancelled && setSummary(result))
       .catch(() => undefined);
@@ -60,11 +67,14 @@ export function PaymentAdminPage() {
   }, [page, kind, query, reloadKey]);
 
   async function refund(p: Payment) {
-    if (!window.confirm(`${p.buyerName}님의 ${planName(p)} 결제(${p.orderId})를 환불할까요?\n남은 기간을 일할 계산해 환불하고, 그 계정의 구독은 바로 해지됩니다.`)) return;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
+      // 확인창에 지금 환불하면 돌려줄 금액을 보여 준다 (실제 환불액은 누르는 순간 다시 계산해 몇 원 적을 수 있다)
+      const { amount } = await fetchAdminRefundQuote(p.id);
+      const refundText = amount > 0 ? `남은 기간 약 ${formatWon(amount)}을 환불하고` : "남은 기간이 없어 환불 없이";
+      if (!window.confirm(`${p.buyerName}님의 ${planName(p)} 결제(${p.orderId})를 환불할까요?\n${refundText} 그 계정의 구독은 바로 해지됩니다.`)) return;
       const result = await adminRefund(p.id);
       setNotice(result.refund ? `${formatWon(result.refund.amount)}을 환불하고 구독을 해지했습니다.` : "남은 기간이 없어 환불 없이 구독을 해지했습니다.");
       setReloadKey((k) => k + 1);
@@ -121,7 +131,11 @@ export function PaymentAdminPage() {
           />
         </div>
 
-        {error && <p style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>{error}</p>}
+        {error && (
+          <p role="alert" style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-danger)" }}>
+            {error}
+          </p>
+        )}
         {notice && (
           <p role="status" style={{ margin: "0 0 12px", fontSize: 14, color: "var(--color-primary)" }}>
             {notice}
@@ -130,7 +144,11 @@ export function PaymentAdminPage() {
 
         <section style={{ ...panelCardStyle, padding: 0, overflowX: "auto" }} aria-label="결제 내역">
           {data === null ? (
-            <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            loadError ? (
+              <ErrorRetry message={loadError} onRetry={() => setReloadKey((k) => k + 1)} style={{ margin: 0, padding: 20 }} />
+            ) : (
+              <LogoLoader size={28} style={{ padding: "28px 0" }} />
+            )
           ) : data.content.length === 0 ? (
             <EmptyStateCard style={{ border: "none" }}>{query ? "검색 결과가 없습니다." : "아직 결제 내역이 없습니다."}</EmptyStateCard>
           ) : (
@@ -143,7 +161,7 @@ export function PaymentAdminPage() {
                   <th style={thStyle}>상품</th>
                   <th style={thStyle}>구분</th>
                   <th style={{ ...thStyle, textAlign: "right" }}>금액</th>
-                  <th style={thStyle}>카드</th>
+                  <th style={thStyle}>결제 수단</th>
                   <th style={thStyle}></th>
                 </tr>
               </thead>

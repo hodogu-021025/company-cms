@@ -39,11 +39,21 @@ public class BatchJobs {
     private final com.company.cms.domain.log.service.AccessLogService accessLogService;
 
     // 서버 로그로 켜져 있는지 알 수 있게 (꺼져 있으면 이 빈이 없어 아무것도 찍히지 않는다).
-    // 서버가 꺼져 있던 동안(배포·재부팅) 지나간 18:00 자동 퇴근과 자정 초과 근무 종료를 켜자마자 되짚는다
+    // 서버가 꺼져 있던 동안(배포·재부팅) 지나간 18:00 자동 퇴근과 자정 초과 근무 종료, 05:00 구독 자동 갱신을 켜자마자 되짚는다
     @EventListener(ApplicationReadyEvent.class)
     public void announce() {
         log.info("예약 작업(BatchJobs)이 켜져 있습니다. 끄려면 app.batch-jobs.enabled=false");
         catchUpAttendance();
+        catchUpRenewals();
+    }
+
+    // 05:00 에 꺼져 있었으면 다음 날 05:00 까지 기다리지 않고 바로 갱신한다 (이미 갱신된 구독은 건너뛴다)
+    void catchUpRenewals() {
+        try {
+            billingService.renewDue();
+        } catch (RuntimeException e) {
+            log.warn("켜질 때 구독 자동 갱신을 되짚지 못했습니다: {}", e.getMessage());
+        }
     }
 
     void catchUpAttendance() {

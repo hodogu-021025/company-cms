@@ -43,6 +43,12 @@ public class AdminPaymentController {
         return ResponseEntity.ok(billingService.adminPayment(id));
     }
 
+    // 환불 확인창의 예상 금액 (지금 환불하면 돌려줄 남은 기간 금액)
+    @GetMapping("/{id}/refund-quote")
+    public ResponseEntity<Map<String, Integer>> refundQuote(@PathVariable Long id) {
+        return ResponseEntity.ok(Map.of("amount", billingService.adminRefundQuote(id)));
+    }
+
     // 남은 기간을 환불하고 그 계정의 구독을 해지한다
     @PostMapping("/{id}/refund")
     public ResponseEntity<Map<String, Object>> refund(@PathVariable Long id, @AuthenticationPrincipal AuthenticatedUser me) {

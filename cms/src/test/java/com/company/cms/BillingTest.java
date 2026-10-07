@@ -257,16 +257,29 @@ class BillingTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paidAmount").value(org.hamcrest.Matchers.greaterThanOrEqualTo(29_900)));
 
-        mockMvc.perform(post("/api/admin/payments/" + payment.get("id").asLong() + "/refund").header("Authorization", "Bearer " + adminToken))
+        // 확인창의 예상 환불액: 방금 결제했으니 거의 전액 (아무것도 바뀌지 않는다)
+        mockMvc.perform(get("/api/admin/payments/" + payment.get("id").asLong() + "/refund-quote").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refund.reason").value("ADMIN"));
+                .andExpect(jsonPath("$.amount").value(org.hamcrest.Matchers.greaterThanOrEqualTo(29_800)));
+        mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.plan").value("PRO"));
+
+        long refundId = json(mockMvc.perform(post("/api/admin/payments/" + payment.get("id").asLong() + "/refund").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refund.reason").value("ADMIN"))).get("refund").get("id").asLong();
         mockMvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
                 .andExpect(jsonPath("$.plan").value("FREE"));
         mockMvc.perform(post("/api/admin/payments/" + payment.get("id").asLong() + "/refund").header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/admin/payments/" + payment.get("id").asLong()).header("Authorization", "Bearer " + adminToken))
                 .andExpect(jsonPath("$.refunded").value(true))
-                .andExpect(jsonPath("$.refundable").value(false));
+                .andExpect(jsonPath("$.refundable").value(false))
+                .andExpect(jsonPath("$.refundId").value(refundId));
+        // 고객 영수증에서도 환불 영수증으로 이어진다. 환불한 결제는 다시 견적을 낼 수 없다
+        mockMvc.perform(get("/api/users/me/billing/payments/" + payment.get("id").asLong()).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.refundId").value(refundId));
+        mockMvc.perform(get("/api/admin/payments/" + payment.get("id").asLong() + "/refund-quote").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
     }
 
     // 결제 기능 이전부터 유료 플랜이던 계정(결제 기록 없음)과 직원 계정은 기간이 끝나도 갱신 결제를 하지 않고 Free 로 돌린다

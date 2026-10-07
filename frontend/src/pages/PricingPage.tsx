@@ -1,8 +1,8 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { cancelSubscription, fetchQuote, formatWon } from "../api/billing";
-import { isMember } from "../api/types";
+import { isCustomer } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
@@ -89,13 +89,25 @@ const billingToggleButton = (active: boolean): CSSProperties => ({
 });
 
 export function PricingPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [billing, setBilling] = useState<Billing>(() => (user?.billingCycle === "YEARLY" ? "yearly" : "monthly"));
+  // 새로고침하면 로그인 정보가 화면보다 늦게 들어온다. 그때까지 토글을 직접 누르지 않았으면 이용 중인 결제 주기로 맞춘다
+  // (예전에는 연간 구독자가 새로고침하면 월간 가격과 "월간 결제로 변경" 버튼이 나왔다)
+  const billingTouched = useRef(false);
+  const userCycle = user?.billingCycle;
+  useEffect(() => {
+    if (!billingTouched.current && userCycle) setBilling(userCycle === "YEARLY" ? "yearly" : "monthly");
+  }, [userCycle]);
+  function chooseBilling(next: Billing) {
+    billingTouched.current = true;
+    setBilling(next);
+  }
 
-  const member = !!user && isMember(user);
+  // 서버(BillingController)와 같은 기준: 직원·팀장·관리자는 회원 권한이 남아 있어도 구독하지 않는다
+  const member = !!user && isCustomer(user);
   const subscribed = !!user?.subscribed;
   const currentPlan: PlanId = user ? (user.plan.toLowerCase() as PlanId) : "free";
   const currentBilling: Billing = user?.billingCycle === "YEARLY" ? "yearly" : "monthly";
@@ -116,10 +128,11 @@ export function PricingPage() {
     setSubmitting(true);
     try {
       const quote = await fetchQuote("FREE", "MONTHLY");
-      const refundText = quote.refund > 0 ? `남은 기간 ${formatWon(quote.refund)}이 결제한 카드로 환불됩니다.` : "환불할 남은 기간이 없습니다.";
+      const refundText = quote.refund > 0 ? `남은 기간 ${formatWon(quote.refund)}이 결제한 수단으로 환불됩니다.` : "환불할 남은 기간이 없습니다.";
       if (!window.confirm(`구독을 해지할까요?\n${planById(currentPlan).name}에서 Free 플랜으로 바로 바뀌고, ${refundText}\n\n데모 결제라 실제 금액은 오가지 않습니다.`)) return;
       const { refund } = await cancelSubscription();
-      await refreshUser();
+      // 해지는 끝났다. 내 정보를 다시 읽다 실패해도 "처리에 실패했습니다"로 알리지 않는다
+      await refreshUser().catch(() => undefined);
       if (refund) navigate(`/mypage/payments/${refund.id}`);
     } catch (err) {
       setError(err instanceof ApiError && err.message ? err.message : "처리에 실패했습니다. 잠시 후 다시 시도해주세요.");
@@ -129,6 +142,14 @@ export function PricingPage() {
   }
 
   function renderAction(plan: Plan) {
+    // 새로고침 직후 로그인 정보를 읽는 동안에는 "회원가입하고 시작하기"를 잠깐 보여 주지 않는다
+    if (!user && loading) {
+      return (
+        <div style={disabledButton}>
+          <LogoLoader inline label="불러오는 중" />
+        </div>
+      );
+    }
     if (!user) {
       return (
         <Link to="/signup" style={plan.highlighted ? primaryButton : secondaryButton}>
@@ -213,10 +234,10 @@ export function PricingPage() {
               transition: "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
             }}
           />
-          <button type="button" onClick={() => setBilling("monthly")} style={billingToggleButton(billing === "monthly")}>
+          <button type="button" aria-pressed={billing === "monthly"} onClick={() => chooseBilling("monthly")} style={billingToggleButton(billing === "monthly")}>
             월간 결제
           </button>
-          <button type="button" onClick={() => setBilling("yearly")} style={billingToggleButton(billing === "yearly")}>
+          <button type="button" aria-pressed={billing === "yearly"} onClick={() => chooseBilling("yearly")} style={billingToggleButton(billing === "yearly")}>
             연간 결제
             <span
               style={{

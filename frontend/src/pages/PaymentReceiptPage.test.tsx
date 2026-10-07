@@ -55,7 +55,8 @@ describe("PaymentReceiptPage", () => {
     expect(screen.getByText("304,800원")).toBeInTheDocument();
     expect(screen.getByText("VISA •••• 4242")).toBeInTheDocument();
     expect(screen.getByText("2026-10-06 ~ 2027-10-06")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("결제가 완료되었습니다");
+    expect(screen.getByRole("status")).toHaveTextContent("결제가 완료되었습니다. PRO 플랜을 바로 이용할 수 있습니다.");
+    expect(screen.getByText("결제 수단")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "기존 구독 환불 영수증" })).toHaveAttribute("href", "/mypage/payments/4");
     expect(screen.getByRole("button", { name: "인쇄" })).toBeInTheDocument();
   });
@@ -74,8 +75,30 @@ describe("PaymentReceiptPage", () => {
     expect(screen.getByText("구독 해지")).toBeInTheDocument();
     unmount();
 
+    // 환불 영수증 ↔ 원래 결제 영수증
+    api.fetchMyPayment.mockResolvedValueOnce({ ...payment, id: 9, kind: "REFUND", reason: "CANCEL", amount: 24_910, originalPaymentId: 5, periodStart: null, periodEnd: null });
+    const second = renderAt();
+    expect(await screen.findByRole("link", { name: "원래 결제 영수증" })).toHaveAttribute("href", "/mypage/payments/5");
+    second.unmount();
+    api.fetchMyPayment.mockResolvedValueOnce({ ...payment, refunded: true, refundId: 9 });
+    const third = renderAt();
+    expect(await screen.findByRole("link", { name: "환불 영수증" })).toHaveAttribute("href", "/mypage/payments/9");
+    third.unmount();
+
     api.fetchMyPayment.mockRejectedValueOnce(new ApiError("결제 내역을 찾을 수 없습니다.", 404));
     renderAt();
     expect(await screen.findByText("결제 내역을 찾을 수 없습니다.")).toBeInTheDocument();
+  });
+
+  it("주소의 번호가 숫자가 아니면 묻지 않고 찾을 수 없다고 보여 준다", async () => {
+    render(
+      <MemoryRouter initialEntries={["/mypage/payments/abc"]}>
+        <Routes>
+          <Route path="/mypage/payments/:id" element={<PaymentReceiptPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("결제 내역을 찾을 수 없습니다.")).toBeInTheDocument();
+    expect(api.fetchMyPayment).not.toHaveBeenCalled();
   });
 });

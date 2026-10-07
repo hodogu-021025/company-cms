@@ -84,11 +84,17 @@ public class BillingService {
                                   LocalDateTime periodStart, LocalDateTime periodEnd, Long originalPaymentId, LocalDateTime createdAt,
                                   String buyerName, String buyerEmail,
                                   // 결제를 환불했는지 / (관리자 화면) 지금 이용 중인 기간의 결제라 환불할 수 있는지
-                                  boolean refunded, boolean refundable) {
+                                  boolean refunded, boolean refundable,
+                                  // 환불된 결제의 환불 영수증 번호 (영수증 화면에서만 채운다. 목록은 null)
+                                  Long refundId) {
         static PaymentResponse of(Payment p, boolean refunded, boolean refundable) {
+            return of(p, refunded, refundable, null);
+        }
+
+        static PaymentResponse of(Payment p, boolean refunded, boolean refundable, Long refundId) {
             return new PaymentResponse(p.getId(), p.getOrderId(), p.getKind(), p.getReason(), p.getPlan(), p.getBillingCycle(),
                     p.getAmount(), p.getMethod(), p.getCardBrand(), p.getCardLast4(), p.getApprovalNo(), p.getPeriodStart(), p.getPeriodEnd(),
-                    p.getOriginalPaymentId(), p.getCreatedAt(), p.getBuyerName(), p.getBuyerEmail(), refunded, refundable);
+                    p.getOriginalPaymentId(), p.getCreatedAt(), p.getBuyerName(), p.getBuyerEmail(), refunded, refundable, refundId);
         }
     }
 
@@ -176,7 +182,8 @@ public class BillingService {
     public PaymentResponse myPayment(Long userId, Long paymentId) {
         Payment p = paymentRepository.findByIdAndUserId(paymentId, userId)
                 .orElseThrow(() -> new EntityNotFoundException("결제 내역을 찾을 수 없습니다."));
-        return PaymentResponse.of(p, isRefunded(p), false);
+        Long refundId = refundIdOf(p);
+        return PaymentResponse.of(p, refundId != null, false, refundId);
     }
 
     // ── 관리자 ────────────────────────────────────────────
@@ -193,8 +200,19 @@ public class BillingService {
     public PaymentResponse adminPayment(Long paymentId) {
         Payment p = findPayment(paymentId);
         User user = p.getUserId() == null ? null : userRepository.findById(p.getUserId()).orElse(null);
-        boolean refunded = isRefunded(p);
-        return PaymentResponse.of(p, refunded, !refunded && isCurrent(p, user));
+        Long refundId = refundIdOf(p);
+        return PaymentResponse.of(p, refundId != null, refundId == null && isCurrent(p, user), refundId);
+    }
+
+    // 관리자 환불 확인창에 보여 줄 금액: 지금 환불하면 돌려줄 남은 기간 금액 (아무것도 바꾸지 않는다)
+    public int adminRefundQuote(Long paymentId) {
+        Payment p = findPayment(paymentId);
+        User user = p.getUserId() == null ? null : userRepository.findById(p.getUserId()).orElse(null);
+        if (p.getKind() != Payment.Kind.PAYMENT || user == null || !isCurrent(p, user) || isRefunded(p)) {
+            throw new IllegalArgumentException("지금 이용 중인 기간의 결제만 환불할 수 있습니다.");
+        }
+        LocalDateTime now = now();
+        return currentPayment(user).map(current -> refundAmount(current, now)).orElse(0);
     }
 
     // 이번 달(한국 시간) 결제·환불 합계
@@ -255,7 +273,7 @@ public class BillingService {
         int count = 0;
         LocalDateTime start = user.getSubscriptionEndsAt();
         while (!start.isAfter(now) && count < MAX_RENEWALS_PER_RUN) {
-            LocalDateTime end = start.plusMonths(PlanPricing.periodMonths(user.getBillingCycle()));
+            LocalDateTime end = nextPeriodEnd(user.getSubscribedAt(), start, PlanPricing.periodMonths(user.getBillingCycle()));
             paymentRepository.save(Payment.charge(orderId(now), userId, user.getFullName(), user.getEmail(), Payment.Reason.RENEWAL,
                     user.getPlan(), user.getBillingCycle(), PlanPricing.chargeAmount(user.getPlan(), user.getBillingCycle()),
                     last.getMethod(), last.getCardBrand(), last.getCardLast4(), approvalNo(), start, end, now));
@@ -267,6 +285,19 @@ public class BillingService {
     }
 
     // ── 내부 ──────────────────────────────────────────────
+
+    // 갱신한 이용 기간이 끝나는 시각: 처음 결제한 날(anchor)에서 주기의 배수만큼 지난 시각 중 start 다음 것.
+    // start 에서 한 달을 더해 가면 31일에 결제한 구독이 2/28 → 3/28 … 로 밀린 채 굳었다 (이제 2/28 → 3/31 → 4/30)
+    static LocalDateTime nextPeriodEnd(LocalDateTime anchor, LocalDateTime start, int periodMonths) {
+        if (anchor == null || anchor.isAfter(start)) return start.plusMonths(periodMonths);
+        long periods = ChronoUnit.MONTHS.between(anchor, start) / periodMonths;
+        LocalDateTime end = anchor.plusMonths(periods * periodMonths);
+        while (!end.isAfter(start)) {
+            periods++;
+            end = anchor.plusMonths(periods * periodMonths);
+        }
+        return end;
+    }
 
     // 서버 시각은 초 단위로 맞춘다 (DB 에서 다시 읽은 값과 그대로 비교할 수 있게)
     private LocalDateTime now() {
@@ -360,6 +391,11 @@ public class BillingService {
 
     private boolean isRefunded(Payment p) {
         return p.getKind() == Payment.Kind.PAYMENT && paymentRepository.existsByOriginalPaymentId(p.getId());
+    }
+
+    private Long refundIdOf(Payment p) {
+        if (p.getKind() != Payment.Kind.PAYMENT) return null;
+        return paymentRepository.findByOriginalPaymentId(p.getId()).map(Payment::getId).orElse(null);
     }
 
     private PageResponse<PaymentResponse> toPage(Page<Payment> page, java.util.function.Predicate<Payment> current) {

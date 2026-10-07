@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type FormEvent, type MouseEvent } from "r
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { isIntranetPath } from "../data/navMenus";
 import { ApiError, apiJson } from "../api/client";
-import { isAdmin, isEmployee, isMember, type CurrentUser } from "../api/types";
+import { isAdmin, isCustomer, isEmployee, isMember, type CurrentUser } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
 import { inputStyle as sharedInputStyle, panelCardStyle, verifyButtonStyle } from "../styles/shared";
@@ -502,7 +502,7 @@ export function MyPage() {
             <ProfileCard user={user} onSaved={refreshUser} onWithdrawn={handleWithdrawn} showPlan={!intranet} />
             <PasswordCard onChanged={handlePasswordChanged} />
             {/* 고객 계정의 구독 결제·환불 내역 (직원·관리자는 구독하지 않는다) */}
-            {!intranet && isMember(user) && <PaymentHistoryCard />}
+            {!intranet && isCustomer(user) && <PaymentHistoryCard />}
 
             {!intranet && (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>

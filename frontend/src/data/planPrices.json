@@ -1,0 +1,16 @@
+{
+  "_comment": "요금표 계약: 프론트 data/plans.ts 와 백엔드 PlanPricing 이 이 값과 같은지 양쪽 테스트(plans.test.ts, BillingRulesTest)가 확인한다. 가격을 바꾸면 세 곳을 함께 고친다",
+  "yearlyDiscount": 0.15,
+  "monthly": {
+    "FREE": 0,
+    "LITE": 9900,
+    "PRO": 29900,
+    "SUPER": 149000
+  },
+  "yearlyMonthly": {
+    "FREE": 0,
+    "LITE": 8400,
+    "PRO": 25400,
+    "SUPER": 126700
+  }
+}

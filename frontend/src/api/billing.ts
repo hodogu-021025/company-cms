@@ -31,6 +31,8 @@ export interface Payment {
   // 이 결제를 환불했는지 / (관리자 화면) 지금 이용 중인 기간의 결제라 환불할 수 있는지
   refunded: boolean;
   refundable: boolean;
+  // 환불된 결제의 환불 영수증 번호 (영수증 화면에서만 실린다)
+  refundId?: number | null;
 }
 
 export interface Quote {
@@ -119,6 +121,11 @@ export function fetchAdminPaymentSummary(): Promise<AdminPaymentSummary> {
   return apiJson<AdminPaymentSummary>(`/admin/payments/summary`);
 }
 
+// 관리자 환불 확인창의 예상 환불액 (지금 환불하면 돌려줄 남은 기간 금액)
+export function fetchAdminRefundQuote(id: number): Promise<{ amount: number }> {
+  return apiJson(`/admin/payments/${id}/refund-quote`);
+}
+
 export function adminRefund(id: number): Promise<{ refund: Payment | null }> {
   return apiJson(`/admin/payments/${id}/refund`, { method: "POST" });
 }
@@ -132,6 +139,18 @@ export function formatCardNumber(input: string): string {
 export function formatExpiry(input: string): string {
   const digits = input.replace(/\D/g, "").slice(0, 4);
   return digits.length > 2 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : digits;
+}
+
+// 유효기간(MM/YY) 확인: 문제가 있으면 안내 문구, 괜찮으면 null. 서버(BillingService.verifyCard)와 같은 기준이며,
+// 다 입력하기 전(5글자 미만)에는 묻지 않는다
+export function expiryProblem(expiry: string, today: Date = new Date()): string | null {
+  const m = /^(\d{2})\/(\d{2})$/.exec(expiry);
+  if (!m) return null;
+  const month = Number(m[1]);
+  if (month < 1 || month > 12) return "유효기간의 월은 01~12로 입력해주세요.";
+  const year = 2000 + Number(m[2]);
+  if (year * 12 + month < today.getFullYear() * 12 + today.getMonth() + 1) return "유효기간이 지난 카드입니다.";
+  return null;
 }
 
 // 영수증·목록의 결제 수단 표시: "VISA •••• 4242" / "카카오페이"

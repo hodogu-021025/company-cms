@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../components/Header", () => ({ Header: () => null }));
 vi.mock("../../components/LogoLoader", () => ({ LogoLoader: () => null }));
-const api = vi.hoisted(() => ({ fetchAdminPayments: vi.fn(), fetchAdminPaymentSummary: vi.fn(), adminRefund: vi.fn() }));
+const api = vi.hoisted(() => ({ fetchAdminPayments: vi.fn(), fetchAdminPaymentSummary: vi.fn(), adminRefund: vi.fn(), fetchAdminRefundQuote: vi.fn() }));
 vi.mock("../../api/billing", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/billing")>();
   return { ...actual, ...api };
@@ -52,6 +52,16 @@ describe("PaymentAdminPage", () => {
       ]),
     );
     api.adminRefund.mockResolvedValue({ refund: { amount: 24_910 } });
+    api.fetchAdminRefundQuote.mockResolvedValue({ amount: 24_920 });
+  });
+
+  it("목록을 못 읽으면 다시 시도할 수 있고, 다시 읽히면 오류가 사라진다", async () => {
+    const { ApiError } = await import("../../api/client");
+    api.fetchAdminPayments.mockRejectedValueOnce(new ApiError("일시적인 오류", 500));
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.queryByText("일시적인 오류")).toBeNull();
   });
 
   it("이번 달 합계와 거래 목록을 보여 주고, 0원도 0원으로 쓴다", async () => {
@@ -78,6 +88,9 @@ describe("PaymentAdminPage", () => {
     const table = await screen.findByRole("table");
     await userEvent.click(within(table).getByRole("button", { name: "환불" }));
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("STAR-B"));
+    // 확인창에 예상 환불액을 보여 준다
+    expect(api.fetchAdminRefundQuote).toHaveBeenCalledWith(2);
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("남은 기간 약 24,920원을 환불하고"));
     expect(api.adminRefund).toHaveBeenCalledWith(2);
     expect(await screen.findByRole("status")).toHaveTextContent("24,910원을 환불하고 구독을 해지했습니다.");
     confirm.mockRestore();
