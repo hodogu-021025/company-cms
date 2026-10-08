@@ -107,8 +107,14 @@ export function CareersPage() {
         {/* 직군 버튼과 소개 이미지 사이 구분선. TEAM 제목 아래 선과 같은 굵기·색. 위아래 간격은 목록 간격(12)+12 로 같게 */}
         <hr style={{ width: "100%", margin: "12px 0 0", border: "none", borderTop: "1px solid var(--color-text)" }} />
 
-        {/* 직군 버튼 아래 소개 이미지. 가로는 버튼과 같은 폭에 맞추고 비율은 원본대로 */}
-        <img src={careersImage} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "auto", marginTop: 100, borderRadius: 10 }} />
+        {/* 직군 버튼 아래 소개 이미지. 가로는 버튼과 같은 폭에 맞추고 비율은 원본대로.
+            키워드(GROW.)는 아래 WORK·TEAM·REST 카드처럼 코드에서 얹는다 — 사진에 글자를 박아 두면 사진을 바꿀 때마다 다시 만들어야 해서 */}
+        <figure style={{ position: "relative", margin: "100px 0 0", borderRadius: 10, overflow: "hidden" }}>
+          <img src={careersImage} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "auto" }} />
+          {/* 사진이 밝은 연두색이라 흰 글자가 묻힌다. 글자가 놓이는 왼쪽만 살짝 어둡게 깐다 */}
+          <div aria-hidden style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg, rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0) 60%)", pointerEvents: "none" }} />
+          <figcaption style={{ ...photoWordStyle, fontSize: "clamp(40px, 7vw, 96px)" }}>GROW.</figcaption>
+        </figure>
 
         <h3 style={{ margin: "28px 0 0", fontSize: "clamp(20px, 2.6vw, 28px)", fontWeight: 700, color: "var(--color-text)" }}>항상 성장하는 기업</h3>
 
@@ -122,23 +128,7 @@ export function CareersPage() {
           ].map(({ src, word }) => (
             <figure key={src} style={{ position: "relative", margin: 0, borderRadius: 10, overflow: "hidden" }}>
               <img src={src} alt="" loading="lazy" style={{ display: "block", width: "100%", height: "auto" }} />
-              <figcaption
-                style={{
-                  position: "absolute",
-                  left: "8%",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  fontSize: "clamp(28px, 4vw, 48px)",
-                  fontWeight: 400,
-                  letterSpacing: "0.02em",
-                  lineHeight: 1,
-                  color: "#ffffff",
-                  textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
-                  pointerEvents: "none",
-                }}
-              >
-                {word}
-              </figcaption>
+              <figcaption style={{ ...photoWordStyle, fontSize: "clamp(28px, 4vw, 48px)" }}>{word}</figcaption>
             </figure>
           ))}
         </div>
@@ -146,6 +136,20 @@ export function CareersPage() {
     </div>
   );
 }
+
+// 소개 사진 왼쪽에 얹는 흰 키워드(GROW.·WORK·TEAM·REST). 글자 크기만 사진마다 다르다
+const photoWordStyle: CSSProperties = {
+  position: "absolute",
+  left: "8%",
+  top: "50%",
+  transform: "translateY(-50%)",
+  fontWeight: 400,
+  letterSpacing: "0.02em",
+  lineHeight: 1,
+  color: "#ffffff",
+  textShadow: "0 2px 10px rgba(0, 0, 0, 0.6)",
+  pointerEvents: "none",
+};
 
 const jobButtonStyle: CSSProperties = {
   display: "flex",
