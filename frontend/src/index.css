@@ -2997,18 +2997,38 @@ body:has(.hx-page) .site-footer {
   }
 }
 
-/* 오른쪽 위 플로팅 버튼(문의·STAR ChatBot): 휴대폰 폭에서는 본문 글자·버튼을 가리지 않게 작게 줄여 오른쪽 아래(엄지 닿는 곳)로 옮긴다.
-   위치·크기는 컴포넌트의 인라인 스타일이라 여기서는 !important 로 덮는다. ChatBot 창도 버튼 위로 올라오게 아래에서 연다 */
-@media (max-width: 640px) {
+/* 오른쪽 위 플로팅 버튼(문의·STAR ChatBot). 버튼은 오른쪽 끝에서 20px, 지름 60px 라 화면 오른쪽 80px 를 차지한다.
+   본문(최대 1080px + 좌우 여백)의 오른쪽 여백이 그보다 좁은 폭(1240px 미만: 노트북·태블릿·휴대폰)에서는 오른쪽 위에 두면
+   본문 오른쪽의 정렬 메뉴·상태 글자를 가렸다. 그런 폭에서는 오른쪽 아래(엄지 닿는 곳)로 옮기고, ChatBot 창도 버튼 위로 열린다.
+   위치·크기는 컴포넌트의 인라인 스타일이라 여기서는 !important 로 덮는다 */
+@media (max-width: 1239px) {
   .fab-ai,
   .fab-inquiry {
     top: auto !important;
     right: 16px !important;
-    width: 48px !important;
-    height: 48px !important;
   }
   .fab-ai {
     bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+  .fab-inquiry {
+    bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  }
+  /* ChatBot 창은 두 버튼(아래 ChatBot, 그 위 문의) 모두의 위에서 열린다 (문의 버튼을 덮지 않게) */
+  .ai-chat-panel {
+    top: auto !important;
+    right: 16px !important;
+    bottom: calc(160px + env(safe-area-inset-bottom)) !important;
+    height: min(560px, calc(100dvh - 232px)) !important;
+    transform-origin: bottom right;
+  }
+}
+
+/* 휴대폰 폭: 버튼을 작게 줄인다 */
+@media (max-width: 640px) {
+  .fab-ai,
+  .fab-inquiry {
+    width: 48px !important;
+    height: 48px !important;
   }
   .fab-inquiry {
     bottom: calc(72px + env(safe-area-inset-bottom)) !important;
@@ -3019,10 +3039,8 @@ body:has(.hx-page) .site-footer {
     height: 38px !important;
   }
   .ai-chat-panel {
-    top: auto !important;
     right: 12px !important;
-    bottom: calc(72px + env(safe-area-inset-bottom)) !important;
-    height: min(560px, calc(100dvh - 140px)) !important;
-    transform-origin: bottom right;
+    bottom: calc(128px + env(safe-area-inset-bottom)) !important;
+    height: min(560px, calc(100dvh - 196px)) !important;
   }
 }

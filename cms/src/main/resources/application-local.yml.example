@@ -11,6 +11,11 @@ spring:
   # Resend → API Keys 에서 만든 키(re_...)를 넣는다. 저장소에 올라가지 않는 이 파일에만 둔다.
   mail:
     password: ""
+# 로컬에서는 메일 비밀번호가 있어도 실제로 보내지 않고 로그로만 남긴다 (application.yml 의 local 기본값).
+# 실제 발송을 시험할 때만 아래 주석을 푼다
+# app:
+#   mail:
+#     send: true
 
 jwt:
   # 로컬 개발용 시크릿(32바이트 이상). 다른 PC·서버(.env)와 같은 값을 써야 토큰이 서로 호환된다.

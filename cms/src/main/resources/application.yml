@@ -143,3 +143,15 @@ admin:
     # TODO: 최초 기동 후 반드시 로그인해서 비밀번호 변경.
     username: admin
     password: ${ADMIN_BOOTSTRAP_PASSWORD}
+
+---
+# 로컬 개발(local 프로필): 메일 비밀번호(MAIL_PASSWORD)가 있어도 실제 메일을 보내지 않고 로그로만 남긴다 (MailConfig).
+# 개발 PC 는 운영 DB 를 함께 써서, 지원·결제 같은 흐름을 시험하면 실제 사람에게 메일이 나갔다.
+# 로컬에서 실제 발송을 꼭 시험해야 할 때만 application-local.yml 에 app.mail.send: true 를 넣는다
+spring:
+  config:
+    activate:
+      on-profile: local
+app:
+  mail:
+    send: false
