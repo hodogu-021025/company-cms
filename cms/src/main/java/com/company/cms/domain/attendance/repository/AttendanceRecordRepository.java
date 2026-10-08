@@ -34,6 +34,23 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
     @Query("SELECT DISTINCT r.workDate FROM AttendanceRecord r WHERE r.workDate BETWEEN :from AND :to AND r.clockOut IS NULL")
     List<LocalDate> findOpenWorkDatesBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
+    // 퇴근이 비어 있는 날짜 전부 (오늘까지). 열린 기록은 몇 건뿐이라 날짜 제한 없이 본다
+    @Query("SELECT DISTINCT r.workDate FROM AttendanceRecord r WHERE r.workDate <= :to AND r.clockOut IS NULL")
+    List<LocalDate> findOpenWorkDatesUpTo(@Param("to") LocalDate to);
+
+    // 근무 종료 뒤(:workEnd 이후)에 출근해 아직 퇴근하지 않은 기록의 사용자 (자정 마감 대상)
+    @Query("SELECT r.user.id FROM AttendanceRecord r WHERE r.workDate = :date AND r.clockOut IS NULL AND r.clockIn > :workEnd")
+    List<Long> findUserIdsOpenAfterWorkEnd(@Param("date") LocalDate date, @Param("workEnd") LocalDateTime workEnd);
+
+    // 위 기록을 그 근무일 24:00(:cutoff)으로 한 번에 마감한다
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        UPDATE AttendanceRecord r SET r.clockOut = :cutoff, r.note = :note, r.updatedAt = :now
+        WHERE r.workDate = :date AND r.clockOut IS NULL AND r.clockIn > :workEnd
+        """)
+    int closeOpenAfterWorkEnd(@Param("date") LocalDate date, @Param("workEnd") LocalDateTime workEnd, @Param("cutoff") LocalDateTime cutoff,
+                              @Param("note") String note, @Param("now") LocalDateTime now);
+
     // 자동 퇴근 처리 대상(그날 근무 종료 전에 출근했고 아직 퇴근 전)의 사용자 id. 실시간 신호를 보낼 사람을 알기 위해 id 만 읽는다
     @Query("SELECT r.user.id FROM AttendanceRecord r WHERE r.workDate = :date AND r.clockOut IS NULL AND r.clockIn <= :at")
     List<Long> findUserIdsToAutoClose(@Param("date") LocalDate date, @Param("at") LocalDateTime at);

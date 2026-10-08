@@ -72,6 +72,8 @@ class AttendanceControllerTest {
     private AttendanceService attendanceService;
     @Autowired
     private com.company.cms.domain.leave.repository.LeaveRequestRepository leaveRepository;
+    @Autowired
+    private com.company.cms.domain.notification.repository.NotificationRepository notificationRepository;
 
     private User member;
     private User employee;
@@ -429,6 +431,38 @@ class AttendanceControllerTest {
         assertEquals(AttendanceRules.workEndOf(threeDaysAgo), closedRecord.getClockOut());
         // 판정(지각)은 그대로
         assertEquals(AttendanceStatus.LATE, closedRecord.getStatus());
+    }
+
+    // 7일보다 오래 빠진 자동 퇴근도 되짚는다 (예전에는 7일만 되짚어 오래된 기록이 "근무 중"으로 남았다)
+    @Test
+    void 자동_퇴근은_오래전에_놓친_날도_그날_18시로_마감한다() {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate longAgo = today.minusDays(20);
+        recordRepository.save(new AttendanceRecord(employee, longAgo, longAgo.atTime(9, 0), false));
+
+        attendanceService.autoClockOut(today.atTime(10, 0));
+        assertEquals(AttendanceRules.workEndOf(longAgo), recordRepository.findByUserIdAndWorkDate(employee.getId(), longAgo).orElseThrow().getClockOut());
+    }
+
+    // 근무 종료 뒤(19:00)에 출근한 기록: 자정을 넘겨 일할 수 있으니 다음 날까지는 두고, 그 뒤에도 열려 있으면 그날 24:00 으로 마감하고
+    // 정정 요청 알림을 남긴다 (예전에는 자동 퇴근 대상이 아니라 영영 "근무 중"이었다)
+    @Test
+    void 근무_종료_뒤_출근한_기록은_다음_날이_지나도_열려_있으면_그날_24시로_마감한다() {
+        LocalDate today = LocalDate.now(clock);
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate twoDaysAgo = today.minusDays(2);
+        recordRepository.save(new AttendanceRecord(employee, twoDaysAgo, twoDaysAgo.atTime(19, 0), false));
+        recordRepository.save(new AttendanceRecord(member, yesterday, yesterday.atTime(19, 0), false));
+
+        attendanceService.autoClockOut(today.atTime(10, 0));
+
+        AttendanceRecord old = recordRepository.findByUserIdAndWorkDate(employee.getId(), twoDaysAgo).orElseThrow();
+        assertEquals(today.minusDays(1).atStartOfDay(), old.getClockOut());
+        assertEquals(AttendanceService.MIDNIGHT_CLOCK_OUT_NOTE, old.getNote());
+        assertEquals(1, notificationRepository.countUnreadOfTypes(employee.getId(),
+                java.util.List.of(com.company.cms.domain.notification.entity.NotificationType.CLOCK_OUT_AUTO_CLOSED)));
+        // 어제 저녁에 출근한 사람은 아직 자정을 넘겨 일하는 중일 수 있어 그대로 둔다
+        assertNull(recordRepository.findByUserIdAndWorkDate(member.getId(), yesterday).orElseThrow().getClockOut());
     }
 
     private String login(String username) throws Exception {

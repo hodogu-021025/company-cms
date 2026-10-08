@@ -19,6 +19,9 @@ public enum NotificationType {
     CORRECTION_APPROVED, CORRECTION_REJECTED,
     // 끝내지 않은 초과 근무를 자정(24:00)에 자동 종료함. 누르면 그 날짜의 정정 요청 양식으로 간다
     OVERTIME_AUTO_ENDED,
+    // 근무 종료 뒤(18시 이후·주말 저녁)에 출근하고 다음 날이 지나도록 퇴근하지 않은 기록을 그 근무일 24:00 으로 자동 퇴근 처리함.
+    // 누르면 그 날짜의 정정 요청 양식으로 간다
+    CLOCK_OUT_AUTO_CLOSED,
     // 전자결재 (ApprovalService): 내 차례인 결재 요청 / 내 문서 최종 승인 / 내 문서 반려 / 참조자로 받은 문서
     APPROVAL_REQUESTED, APPROVAL_APPROVED, APPROVAL_REJECTED, APPROVAL_CC;
 

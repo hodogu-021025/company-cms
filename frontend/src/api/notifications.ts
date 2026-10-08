@@ -7,6 +7,8 @@ import type { LeaveRequest } from "./leaves";
 // 휴가 결정 결과(1차 승인·최종 승인·반려)가 신청자에게 쌓이고, 아직 열어 보지 않은 최근 공지(목록의 N 표시와 같은 기준)가
 // 새 공지 / 팀 공지로 보인다. 누르거나 "모두 읽음"을 하면 카드에서 빠진다.
 export type NotificationType = "LEAVE_TEAM_APPROVED" | "LEAVE_APPROVED" | "LEAVE_REJECTED" | "NOTICE" | "COMMENT" | "REPLY" | "CORRECTION_APPROVED" | "CORRECTION_REJECTED" | "OVERTIME_AUTO_ENDED"
+  // 근무 종료 뒤 출근해 다음 날까지 퇴근하지 않은 기록을 그 근무일 24:00 으로 자동 퇴근 처리함
+  | "CLOCK_OUT_AUTO_CLOSED"
   // 전자결재: 내 차례인 결재 요청 / 내 문서 최종 승인 / 반려 / 참조 문서
   | "APPROVAL_REQUESTED"
   | "APPROVAL_APPROVED"
@@ -39,6 +41,8 @@ export const NOTIFICATION_COLOR: Record<NotificationType, string> = {
   CORRECTION_REJECTED: "var(--color-danger)",
   // 자정(24:00)에 초과 근무를 자동 종료함 (초과 근무 색). 누르면 그 날짜의 정정 요청 양식이 열린다
   OVERTIME_AUTO_ENDED: "var(--color-warning)",
+  // 24:00 자동 퇴근 처리 (같은 경고 색). 누르면 그 날짜의 정정 요청 양식이 열린다
+  CLOCK_OUT_AUTO_CLOSED: "var(--color-warning)",
   // 전자결재
   APPROVAL_REQUESTED: "var(--color-primary)",
   APPROVAL_APPROVED: "var(--color-success)",
