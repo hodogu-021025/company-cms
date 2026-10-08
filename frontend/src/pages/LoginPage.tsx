@@ -1,5 +1,5 @@
 import { useState, type FocusEvent, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
@@ -11,7 +11,7 @@ import logoIcon from "../image/company_logo.webp";
 
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const { theme } = useTheme();
   const navigate = useNavigate();
   // 로그인이 필요한 화면(RequireAuth 등)에서 보내졌으면 로그인 뒤 그 화면으로 돌아간다. 이 사이트 안 주소만 받는다
@@ -42,6 +42,11 @@ export function LoginPage() {
   }
   function blurInput(e: FocusEvent<HTMLInputElement>) {
     e.currentTarget.style.borderColor = "var(--color-border)";
+  }
+
+  // 이미 로그인한 상태로 주소를 치거나 뒤로가기로 돌아오면 폼을 보여 주지 않고 돌려보낸다
+  if (user) {
+    return <Navigate to={returnTo} replace />;
   }
 
   return (

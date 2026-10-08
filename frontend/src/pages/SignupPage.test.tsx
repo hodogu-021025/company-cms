@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ login: vi.fn() }));
-vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: null, loading: false, login: auth.login }) }));
+const auth = vi.hoisted(() => ({ user: null as null | { userId: number }, login: vi.fn() }));
+vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: auth.user, loading: false, login: auth.login }) }));
 vi.mock("../theme/ThemeContext", () => ({ useTheme: () => ({ theme: "light", toggleTheme: () => {} }) }));
 vi.mock("../components/Header", () => ({ Header: () => null }));
 
@@ -222,5 +222,25 @@ describe("SignupPage 이메일 인증", () => {
     await userEvent.type(screen.getByLabelText("이메일"), "x");
     expect(screen.queryByRole("status", { name: "이메일 인증 완료" })).toBeNull();
     expect(screen.getByRole("button", { name: "인증코드 발송" })).toBeEnabled();
+  });
+});
+
+describe("SignupPage 로그인 상태", () => {
+  it("이미 로그인한 상태로 들어오면 가입 폼 없이 홈으로 보낸다", () => {
+    auth.user = { userId: 1 };
+    try {
+      render(
+        <MemoryRouter initialEntries={["/signup"]}>
+          <Routes>
+            <Route path="/signup" element={<SignupPage />} />
+            <Route path="/" element={<p>홈 화면</p>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole("heading", { name: "회원가입" })).not.toBeInTheDocument();
+      expect(screen.getByText("홈 화면")).toBeInTheDocument();
+    } finally {
+      auth.user = null;
+    }
   });
 });

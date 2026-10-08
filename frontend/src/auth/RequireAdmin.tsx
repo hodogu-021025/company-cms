@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { isAdmin } from "../api/types";
 import { LogoLoader } from "../components/LogoLoader";
+import { AccessDeniedPage } from "../pages/AccessDeniedPage";
 import { useAuth } from "./AuthContext";
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
@@ -15,7 +16,7 @@ export function RequireAdmin({ children }: { children: ReactNode }) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
   if (!isAdmin(user)) {
-    return <p style={{ margin: 40 }}>관리자만 접근할 수 있습니다.</p>;
+    return <AccessDeniedPage message="관리자만 접근할 수 있습니다." />;
   }
   return <>{children}</>;
 }

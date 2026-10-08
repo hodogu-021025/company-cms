@@ -65,4 +65,11 @@ describe("LoginPage", () => {
     await fillAndLogin();
     expect(await screen.findByText("지금 위치 /")).toBeInTheDocument();
   });
+
+  it("이미 로그인한 상태로 들어오면 폼 없이 홈으로 보낸다", () => {
+    auth.user = { userId: 1 };
+    renderAt("/login");
+    expect(screen.queryByRole("heading", { name: "로그인" })).not.toBeInTheDocument();
+    expect(screen.getByText("지금 위치 /")).toBeInTheDocument();
+  });
 });

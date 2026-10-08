@@ -1,5 +1,5 @@
 import { useState, type FocusEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError, apiJson } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { Header } from "../components/Header";
@@ -24,7 +24,7 @@ function fieldBorder(invalid: boolean, focused: boolean): string {
 }
 
 export function SignupPage() {
-  const { login } = useAuth();
+  const { user, login } = useAuth();
   const { theme } = useTheme();
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -92,6 +92,11 @@ export function SignupPage() {
   }
   function blurInput(e: FocusEvent<HTMLInputElement>) {
     e.currentTarget.style.borderColor = "var(--color-border)";
+  }
+
+  // 이미 로그인한 사람에게는 가입 폼을 보여 주지 않고 홈으로 돌려보낸다
+  if (user) {
+    return <Navigate to="/" replace />;
   }
 
   return (
