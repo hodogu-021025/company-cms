@@ -48,10 +48,10 @@ describe("StatsAdminPage", () => {
     renderPage();
     const summary = await screen.findByLabelText("요약");
     expect(within(summary).getByText("12명")).toBeInTheDocument();
-    expect(within(summary).getByText("페이지 열람 95회")).toBeInTheDocument();
+    expect(within(summary).getByText("페이지 열람 95회 · 중복 제외")).toBeInTheDocument();
     expect(within(summary).getByText("29,900원")).toBeInTheDocument();
     expect(within(summary).getByText("Pro 1 · Lite 2")).toBeInTheDocument();
-    expect(screen.getByText(/2026-09-08 ~ 2026-10-07/)).toBeInTheDocument();
+    expect(screen.getByText(/2026.09.08 ~ 2026.10.07/)).toBeInTheDocument();
 
     for (const title of ["방문자", "문의 접수", "가입", "순매출"]) {
       expect(screen.getByRole("region", { name: `${title} 추이` })).toBeInTheDocument();

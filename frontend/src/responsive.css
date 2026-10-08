@@ -61,3 +61,15 @@
     overflow-x: auto;
   }
 }
+
+/* 통계 요약 카드: 넓은 화면 3칸, 태블릿·휴대폰 2칸 (휴대폰에서 6장이 한 줄씩 쌓이면 너무 길다) */
+.stats-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 999px) {
+  .stats-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
