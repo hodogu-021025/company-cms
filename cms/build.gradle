@@ -6,6 +6,7 @@ plugins {
 
 group = 'com.company'
 version = '0.0.1-SNAPSHOT'
+description = 'company-cms backend: STAR 대외 홈페이지와 사내 인트라넷 API'
 
 java {
 	toolchain {

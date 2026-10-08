@@ -2,13 +2,26 @@
 # DB 전용 VM 준비 (PC 에서 실행). 웹 VM 을 점프 호스트로 거쳐 DB VM 에 들어가
 #   1) Docker 설치  2) 사설망에서 3306 을 여는 방화벽 규칙  3) deploy/db/ 를 ~/company-cms-db/ 로 복사
 #   4) 비밀번호를 만들어 .env 작성 (웹 VM .env 의 S3_* 는 그대로 가져온다)  5) MySQL 기동  6) 매일 04:10 백업 cron
-# 사용: bash deploy/scripts/setup-db-vm.sh <DB VM 사설 IP>
-# 전제: DB VM 은 웹 VM 과 같은 서브넷, 공인 IP 없음, 같은 SSH 키(~/.ssh/company-cms-oracle) 등록.
-#       서브넷 보안 목록에 "10.0.0.0/24 → TCP 3306" 수신 규칙이 있어야 한다 (README 참고).
+# 사용: bash deploy/scripts/setup-db-vm.sh [DB VM 사설 IP]
+# 전제: DB VM 은 웹 VM 과 같은 서브넷, 공인 IP 없음, 웹 VM 과 같은 SSH 키 등록.
+#       서브넷 보안 목록에 "<서브넷 CIDR> → TCP 3306" 수신 규칙이 있어야 한다 (README 참고).
 set -euo pipefail
-DB_IP="${1:?DB VM 사설 IP 를 주세요 (예: 10.0.0.236)}"
-WEB="ubuntu@168.138.43.184"
-KEY="$HOME/.ssh/company-cms-oracle"
+# 서버 접속 정보(SSH 키, 웹 VM 공인 IP, 도메인)는 deploy-oracle.sh 위저드가 남긴 deploy/.oracle-wizard.env 에서 읽는다.
+# DB VM 사설 IP 는 인자로 주거나 같은 파일에 DB_IP=... 로 적어 둔다. 저장소에는 서버 주소를 박아 두지 않는다.
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WIZARD_ENV="$ROOT_DIR/deploy/.oracle-wizard.env"
+[[ -f "$WIZARD_ENV" ]] || { echo "먼저 deploy-oracle.sh 위저드를 한 번 완주해야 합니다 ($WIZARD_ENV 없음)"; exit 1; }
+SSH_KEY=""; SSH_USER="ubuntu"; SERVER_IP=""; DOMAIN=""; DB_IP="${DB_IP:-}"
+while IFS='=' read -r k v; do
+  v="${v%$'\r'}"
+  case "$k" in SSH_KEY|SSH_USER|SERVER_IP|DOMAIN|DB_IP) printf -v "$k" '%s' "$v" ;; esac
+done < "$WIZARD_ENV"
+SSH_KEY="${SSH_KEY/#\~/$HOME}"
+[[ -n "$SERVER_IP" ]] || { echo "$WIZARD_ENV 에 SERVER_IP 가 없습니다"; exit 1; }
+DB_IP="${1:-$DB_IP}"
+[[ -n "$DB_IP" ]] || { echo "DB VM 사설 IP 를 인자로 주거나 $WIZARD_ENV 에 DB_IP=... 를 적어 두세요"; exit 1; }
+WEB="$SSH_USER@$SERVER_IP"
+KEY="$SSH_KEY"
 DB="ubuntu@$DB_IP"
 here="$(cd "$(dirname "$0")/.." && pwd)"
 

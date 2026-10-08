@@ -17,7 +17,7 @@ Compute → Instances → **Create instance**
 | SSH key | 웹 VM 에 등록된 것과 같은 공개키 (`company-cms-desktop`) |
 | Boot volume | 기본 (47GB) |
 
-만든 뒤 **Private IP** (예: `10.0.0.236`)를 적어 둔다.
+만든 뒤 **Private IP** 를 적어 둔다 (`deploy/.oracle-wizard.env` 에 `DB_IP=<사설 IP>` 로 두면 스크립트들이 읽는다).
 
 ### 보안 목록에 3306 열기
 Networking → Virtual cloud networks → 그 VCN → Security Lists → 서브넷의 목록 → **Add Ingress Rule**:
@@ -26,8 +26,8 @@ Source `10.0.0.0/24`, IP Protocol `TCP`, Destination port `3306`. (서브넷 안
 ## 2. 준비·이전 (PC 의 Git Bash 에서)
 
 ```bash
-bash deploy/scripts/setup-db-vm.sh 10.0.0.236     # Docker, 방화벽, MySQL 8.4 기동, 백업 cron
-bash deploy/scripts/migrate-db.sh 10.0.0.236      # Aiven 덤프 → 가져오기 → 행 수 비교 → 웹 VM 전환 (다운타임 ~2분)
+bash deploy/scripts/setup-db-vm.sh <DB VM 사설 IP>    # Docker, 방화벽, MySQL 8.4 기동, 백업 cron
+bash deploy/scripts/migrate-db.sh <DB VM 사설 IP>     # Aiven 덤프 → 가져오기 → 행 수 비교 → 웹 VM 전환 (다운타임 ~2분)
 ```
 
 이전은 2026-09 에 끝났다. 되돌리기용으로 웹 VM 에 남겨 두었던 `.env.aiven-backup` 은 2026-10-07 에 지웠고, Aiven 서비스도 정리 대상이라 이제 Aiven 으로 되돌리는 길은 없다 (복구는 아래 백업으로).
@@ -39,4 +39,4 @@ bash deploy/scripts/migrate-db.sh 10.0.0.236      # Aiven 덤프 → 가져오�
   다른 PC 를 새로 쓰면 같은 예약 작업을 등록한다.
 - **백업**: DB VM 이 매일 04:10 `backup.sh` 로 덤프해 버킷 `db-backups/` 에 올린다 (버킷 30일, 로컬 7일). 복구는 backup.sh 머리 주석.
 - **Aiven 삭제**: 며칠 지켜본 뒤 Aiven 콘솔에서 서비스 삭제 (무료 플랜이라 비용은 없지만 옛 비밀번호가 남아 있지 않게).
-- **DB VM 에 직접 들어가기**: `ssh -i ~/.ssh/company-cms-oracle -o ProxyCommand="ssh -i ~/.ssh/company-cms-oracle -W %h:%p ubuntu@168.138.43.184" ubuntu@10.0.0.236`
+- **DB VM 에 직접 들어가기**: `ssh -i ~/.ssh/company-cms-oracle -o ProxyCommand="ssh -i ~/.ssh/company-cms-oracle -W %h:%p ubuntu@<웹 VM 공인 IP>" ubuntu@<DB VM 사설 IP>`

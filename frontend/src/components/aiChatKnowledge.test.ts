@@ -4,6 +4,7 @@ import { OPENING_REPLY, canonicalize, findReply, matchTopic, setCustomRules, typ
 
 vi.mock("../api/client", () => ({ apiJson: vi.fn() }));
 import { apiJson } from "../api/client";
+import { COMPANY, COMPANY_FULL_ADDRESS } from "../data/company";
 
 const anonymous: ChatContext = { user: null, previousTopic: null };
 
@@ -328,10 +329,10 @@ describe("findReply", () => {
   it("연락처와 주소는 사이트 푸터와 같은 회사 정보로 답한다", async () => {
     const contact = await findReply("전화번호 알려줘", anonymous);
     expect(contact.topic).toBe("contact");
-    expect(contact.text).toContain("010-7527-3383");
-    expect(contact.text).toContain("tonytony1424@gmail.com");
+    expect(contact.text).toContain(COMPANY.phone);
+    expect(contact.text).toContain(COMPANY.email);
     const location = await findReply("회사 위치가 어디예요?", anonymous);
-    expect(location.text).toContain("테헤란로70길 12");
+    expect(location.text).toContain(COMPANY_FULL_ADDRESS);
   });
 
   it("로그인·해지·가입 안내는 지금 사이트 기능에 맞다 (아이디 찾기, 마이페이지 탈퇴, 이메일 인증)", async () => {

@@ -4,3 +4,13 @@
 .env
 # deploy/scripts/deploy-oracle.sh 가 재실행 편의를 위해 남기는 메모 (서버 IP, 도메인, 키 경로. 비밀값 없음)
 deploy/.oracle-wizard.env
+
+# IDE 설정은 사람마다 다르다
+.idea/
+*.iml
+# 코드 그래프 캐시, 편집기·Workbench 백업 파일
+.codegraph/
+*.bak
+
+# 루트에서 실행한 vitest 가 남기는 캐시. 패키지는 frontend/ 아래에만 있다
+node_modules/

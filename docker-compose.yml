@@ -40,6 +40,12 @@ services:
       args:
         # 로컬 리허설 빌드에서도 카카오맵을 보려면 .env 에 VITE_KAKAO_MAP_KEY 를 넣는다 (없으면 구글맵 임베드).
         VITE_KAKAO_MAP_KEY: ${VITE_KAKAO_MAP_KEY:-}
+        # 운영자 정보(푸터·오시는 길). 비우면 데모 값.
+        VITE_COMPANY_OWNER: ${VITE_COMPANY_OWNER:-}
+        VITE_COMPANY_ADDRESS: ${VITE_COMPANY_ADDRESS:-}
+        VITE_COMPANY_ADDRESS_DETAIL: ${VITE_COMPANY_ADDRESS_DETAIL:-}
+        VITE_COMPANY_PHONE: ${VITE_COMPANY_PHONE:-}
+        VITE_COMPANY_EMAIL: ${VITE_COMPANY_EMAIL:-}
     image: ghcr.io/hodogu-021025/company-cms-frontend:${IMAGE_TAG:-latest}
     ports:
       - "${HTTP_PORT:-80}:80"

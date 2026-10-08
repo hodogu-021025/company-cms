@@ -17,9 +17,14 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
-# 빌드 시점에 번들에 박히는 공개 설정값. 비어 있어도 빌드된다 (지도가 구글맵 임베드로 대체될 뿐).
+# 빌드 시점에 번들에 박히는 공개 설정값. 비어 있어도 빌드된다 (지도가 구글맵 임베드로, 운영자 정보가 데모 값으로 대체될 뿐).
 ARG VITE_KAKAO_MAP_KEY=""
-ENV VITE_KAKAO_MAP_KEY=$VITE_KAKAO_MAP_KEY
+ARG VITE_COMPANY_OWNER=""
+ARG VITE_COMPANY_ADDRESS=""
+ARG VITE_COMPANY_ADDRESS_DETAIL=""
+ARG VITE_COMPANY_PHONE=""
+ARG VITE_COMPANY_EMAIL=""
+ENV VITE_KAKAO_MAP_KEY=$VITE_KAKAO_MAP_KEY     VITE_COMPANY_OWNER=$VITE_COMPANY_OWNER     VITE_COMPANY_ADDRESS=$VITE_COMPANY_ADDRESS     VITE_COMPANY_ADDRESS_DETAIL=$VITE_COMPANY_ADDRESS_DETAIL     VITE_COMPANY_PHONE=$VITE_COMPANY_PHONE     VITE_COMPANY_EMAIL=$VITE_COMPANY_EMAIL
 RUN npm run build
 
 FROM nginx:1.27-alpine

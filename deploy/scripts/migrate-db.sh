@@ -4,11 +4,24 @@
 #   3) 웹 VM .env 의 DB_URL/DB_PASSWORD 를 새 MySQL 로 바꾸고 백엔드만 재기동   4) 확인
 # Aiven 은 건드리지 않는다 (문제가 있으면 .env.aiven-backup 으로 되돌린다). 확인이 끝나면 Aiven 서비스는 콘솔에서 직접 삭제.
 # (기록용: 이전은 2026-09 에 끝났고 .env.aiven-backup 은 2026-10-07 에 지웠다. 다시 돌릴 일은 없다)
-# 사용: bash deploy/scripts/migrate-db.sh <DB VM 사설 IP>
+# 사용: bash deploy/scripts/migrate-db.sh [DB VM 사설 IP]
 set -euo pipefail
-DB_IP="${1:?DB VM 사설 IP 를 주세요}"
-WEB="ubuntu@168.138.43.184"
-KEY="$HOME/.ssh/company-cms-oracle"
+# 서버 접속 정보(SSH 키, 웹 VM 공인 IP, 도메인)는 deploy-oracle.sh 위저드가 남긴 deploy/.oracle-wizard.env 에서 읽는다.
+# DB VM 사설 IP 는 인자로 주거나 같은 파일에 DB_IP=... 로 적어 둔다. 저장소에는 서버 주소를 박아 두지 않는다.
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+WIZARD_ENV="$ROOT_DIR/deploy/.oracle-wizard.env"
+[[ -f "$WIZARD_ENV" ]] || { echo "먼저 deploy-oracle.sh 위저드를 한 번 완주해야 합니다 ($WIZARD_ENV 없음)"; exit 1; }
+SSH_KEY=""; SSH_USER="ubuntu"; SERVER_IP=""; DOMAIN=""; DB_IP="${DB_IP:-}"
+while IFS='=' read -r k v; do
+  v="${v%$'\r'}"
+  case "$k" in SSH_KEY|SSH_USER|SERVER_IP|DOMAIN|DB_IP) printf -v "$k" '%s' "$v" ;; esac
+done < "$WIZARD_ENV"
+SSH_KEY="${SSH_KEY/#\~/$HOME}"
+[[ -n "$SERVER_IP" ]] || { echo "$WIZARD_ENV 에 SERVER_IP 가 없습니다"; exit 1; }
+DB_IP="${1:-$DB_IP}"
+[[ -n "$DB_IP" ]] || { echo "DB VM 사설 IP 를 인자로 주거나 $WIZARD_ENV 에 DB_IP=... 를 적어 두세요"; exit 1; }
+WEB="$SSH_USER@$SERVER_IP"
+KEY="$SSH_KEY"
 DB="ubuntu@$DB_IP"
 ssh_web() { ssh -o BatchMode=yes -i "$KEY" "$WEB" "$@"; }
 JUMP="ssh -i $KEY -o BatchMode=yes -W %h:%p $WEB"
@@ -41,12 +54,12 @@ ssh_web "cd ~/company-cms && cp .env .env.aiven-backup && chmod 600 .env.aiven-b
   sed -i -E 's#^DB_USERNAME=.*#DB_USERNAME=cms_app#' .env
   sed -i -E 's#^DB_PASSWORD=.*#DB_PASSWORD=$app_pw#' .env
   docker compose up -d --force-recreate backend >/dev/null && echo '  백엔드 재기동 중 (약 90초)'"
-for i in $(seq 1 24); do sleep 10; s=$(curl -s -o /dev/null -w '%{http_code}' https://hdg3383.com/api/categories); [ "$s" = "200" ] && break; done
+for i in $(seq 1 24); do sleep 10; s=$(curl -s -o /dev/null -w '%{http_code}' https://$DOMAIN/api/categories); [ "$s" = "200" ] && break; done
 echo "  /api/categories → $s"
 
 echo "▸ 4/4 확인"
 ssh_web 'docker compose -f ~/company-cms/docker-compose.yml logs backend --since 3m 2>/dev/null | grep -E "Database: jdbc|Started CmsApplication|ERROR" | tail -3'
-curl -s -o /dev/null -w "  공지 목록 API: %{time_total}s (이전 Aiven: ~0.6s)\n" "https://hdg3383.com/api/posts?categorySlug=notice&size=3"
+curl -s -o /dev/null -w "  공지 목록 API: %{time_total}s (이전 Aiven: ~0.6s)\n" "https://$DOMAIN/api/posts?categorySlug=notice&size=3"
 echo
 echo "✓ 전환 끝. 되돌리려면 웹 VM 에서: cp ~/company-cms/.env.aiven-backup ~/company-cms/.env && docker compose up -d --force-recreate backend"
 echo "  며칠 문제 없으면 Aiven 서비스를 콘솔에서 삭제하고, 이 PC 의 application-local.yml 은 deploy/scripts/db-tunnel.ps1 로 바꾼다 (README)"
