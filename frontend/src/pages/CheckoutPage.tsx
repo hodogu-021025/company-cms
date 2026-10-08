@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError } from "../api/client";
 import {
@@ -57,6 +58,14 @@ export function CheckoutPage() {
   const [approving, setApproving] = useState<EasyPay | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // 승인 창이 닫히면 포커스를 결제하기 버튼으로 돌려준다. 창이 열리는 순간 뒤 화면이 막히며(inert) 브라우저가 버튼의 포커스를
+  // 바로 빼 버려서, 창이 "누가 열었는지"를 기억하는 방식으로는 돌려줄 수 없었다
+  const payButtonRef = useRef<HTMLButtonElement>(null);
+  const wasApproving = useRef(false);
+  useEffect(() => {
+    if (approving === null && wasApproving.current) payButtonRef.current?.focus();
+    wasApproving.current = approving !== null;
+  }, [approving]);
   // 견적(결제 금액)을 못 읽었을 때: 결제 실패 안내와 따로 두고, 권한·없는 플랜(403·404)이 아니면 다시 시도할 수 있게 한다
   const [quoteError, setQuoteError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -308,6 +317,7 @@ export function CheckoutPage() {
                 </p>
               )}
               <button
+                ref={payButtonRef}
                 type="submit"
                 disabled={!canPay}
                 style={{ ...payButtonStyle, ...(easy ? { backgroundColor: easy.bg, color: easy.fg } : {}), opacity: canPay ? 1 : 0.45, cursor: canPay ? "pointer" : "default" }}
@@ -486,11 +496,9 @@ function EasyPayDialog({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onCancel]);
-  // 열리면 "결제 승인"에 포커스를 두고, 닫히면 창을 연 버튼(결제하기)으로 돌려준다
+  // 열리면 "결제 승인"에 포커스를 둔다 (닫히면 결제 화면이 결제하기 버튼으로 돌려준다)
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     approveRef.current?.focus();
-    return () => opener?.focus();
   }, []);
 
   // Tab 이 창 밖(뒤 화면)으로 나가지 않게 처음·끝 버튼 사이에서 돈다
@@ -512,7 +520,9 @@ function EasyPayDialog({
     }
   }
 
-  return (
+  // body 에 바로 그린다: 페이지 전환 애니메이션 상자 안에 두면 그 상자의 쌓임 순서에 갇혀,
+  // 화면 구석의 문의·챗봇 버튼이 어두운 덮개 위로 올라왔다
+  return createPortal(
     <div style={overlayStyle} onClick={() => !busy && onCancel()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={`${METHOD_LABELS[method]} 결제`} onKeyDown={trapTab} onClick={(e) => e.stopPropagation()} style={dialogStyle}>
         <div style={{ padding: "16px 20px", backgroundColor: colors.bg, color: colors.fg, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -535,7 +545,8 @@ function EasyPayDialog({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/client";
-import { TEST_FAIL_REASON_LABEL, fetchTest, submitTest, type AptitudeTest } from "../api/careers";
+import { TEST_FAIL_REASON_LABEL, fetchTest, submitTest, submitTestOnLeave, type AptitudeTest } from "../api/careers";
 import { ErrorRetry } from "../components/ErrorRetry";
 import { Header } from "../components/Header";
 import { LogoLoader } from "../components/LogoLoader";
@@ -9,8 +9,13 @@ import { panelCardStyle } from "../styles/shared";
 
 // 적성검사 (/careers/applications/:id/test). 로그인 필요, 본인 지원서만.
 //  이력서를 내는 순간 서버에서 30분 타이머가 시작돼 있다. 문항 풀이 → 제출 → 결과. 시간이 다 되면 저절로 제출한다.
-//  고른 답은 새로고침에 대비해 이 탭(sessionStorage)에 잠시 둔다. 채점·시간 판정은 서버가 한다
+//  푸는 중에 화면을 떠나면(다른 화면으로 이동·뒤로 가기·탭 닫기·새로고침) 검사는 그때까지 고른 답으로 제출되어 끝난다.
+//  다시 들어와 이어서 풀 수 없다. 떠나려 하면 먼저 그 사실을 알리고 묻는다 (탭 닫기·새로고침은 브라우저 기본 확인 창).
+//  채점·시간 판정은 서버가 한다
+const LEAVE_WARNING = "지금 나가면 적성검사가 이 상태로 끝납니다.\n지금까지 고른 답으로 바로 제출되고, 다시 들어와 이어서 풀 수 없습니다.\n\n나갈까요?";
+
 export function AptitudeTestPage() {
+  const navigate = useNavigate();
   const { id } = useParams();
   const applicationId = Number(id);
   const [test, setTest] = useState<AptitudeTest | null>(null);
@@ -34,17 +39,104 @@ export function AptitudeTestPage() {
     };
   }, [applicationId, loadAttempt]);
 
-  // 푸는 중에 탭을 닫거나 새로고침·다른 사이트로 가려 하면 브라우저가 한 번 묻는다
-  // (닫으면 고른 답이 사라지고, 시간이 지나면 답 없이 시간 초과로 처리된다)
   const inProgress = test?.state === "IN_PROGRESS";
+  // 떠날 때 쓰는 최신 값 (이벤트 처리기는 처음 등록한 때의 값을 들고 있으므로 ref 로 읽는다)
+  const answersRef = useRef(answers);
+  const inProgressRef = useRef(inProgress);
+  useEffect(() => {
+    answersRef.current = answers;
+    inProgressRef.current = inProgress;
+  }, [answers, inProgress]);
+  // 떠나며 이미 제출했는지 (두 번 내지 않게)
+  const leftRef = useRef(false);
+
+  // 떠나며 지금까지 고른 답으로 제출한다 (기다리지 않는다: 페이지가 닫히는 중에도 나가는 요청)
+  const submitOnLeave = useCallback(() => {
+    if (!inProgressRef.current || leftRef.current || inFlight.current) return;
+    leftRef.current = true;
+    submitTestOnLeave(applicationId, answersRef.current);
+    try {
+      sessionStorage.removeItem(storageKey(applicationId));
+    } catch {
+      // 무시
+    }
+  }, [applicationId]);
+
+  // 화면 안에서 떠나기(링크·뒤로 가기 링크): 묻고, 나가기로 하면 제출을 마친 뒤 그 화면으로 간다
+  const leaveTo = useCallback(
+    async (to: string) => {
+      if (!window.confirm(LEAVE_WARNING)) return;
+      leftRef.current = true;
+      inFlight.current = true;
+      try {
+        await submitTest(applicationId, answersRef.current);
+      } catch {
+        // 이미 제출됐거나 일시 오류: 떠나는 것은 그대로 (못 냈으면 시간이 지나 시간 초과로 끝난다)
+      }
+      try {
+        sessionStorage.removeItem(storageKey(applicationId));
+      } catch {
+        // 무시
+      }
+      navigate(to);
+    },
+    [applicationId, navigate],
+  );
+
   useEffect(() => {
     if (!inProgress) return;
+    // 1) 탭 닫기·새로고침·주소창 이동: 브라우저 기본 확인 창이 뜨고(문구는 브라우저가 정한다), 그래도 떠나면 제출한다
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
+    const onPageHide = () => submitOnLeave();
+    // 2) 화면 안의 링크(머리글 메뉴 포함): 누르는 순간 가로채 경고를 띄운다
+    const onClickCapture = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const anchor = (e.target as HTMLElement | null)?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void leaveTo(url.pathname + url.search + url.hash);
+    };
+    // 3) 브라우저 뒤로 가기: 같은 주소의 기록을 하나 끼워 두고, 뒤로 가면 묻는다. 남기로 하면 다시 끼운다
+    window.history.pushState({ aptitudeGuard: true }, "", window.location.href);
+    const onPopState = () => {
+      if (!inProgressRef.current || leftRef.current) return;
+      if (!window.confirm(LEAVE_WARNING)) {
+        window.history.pushState({ aptitudeGuard: true }, "", window.location.href);
+        return;
+      }
+      submitOnLeave();
+      window.history.back();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [inProgress]);
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("click", onClickCapture, true);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("click", onClickCapture, true);
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [inProgress, leaveTo, submitOnLeave]);
+
+  // 4) 그 밖의 이유로 화면이 사라질 때(로그아웃 버튼 등 링크가 아닌 이동): 묻지 못하지만 제출은 한다.
+  //    개발 모드(StrictMode)는 화면을 한 번 떼었다 다시 붙이므로, 정말 사라졌을 때만 낸다
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      window.setTimeout(() => {
+        if (!mountedRef.current) submitOnLeave();
+      }, 0);
+    };
+  }, [submitOnLeave]);
 
   useEffect(() => {
     try {
@@ -93,14 +185,8 @@ export function AptitudeTestPage() {
     <div>
       <Header />
       <div className="page-fade-up" style={{ maxWidth: 800, margin: "0 auto", padding: "40px 24px", minHeight: "calc(100vh - 73px)" }}>
-        <Link
-          to="/careers/applications"
-          onClick={(e) => {
-            // 푸는 중에 나가면 한 번 묻는다. 고른 답은 이 탭에 남아 다시 들어오면 이어 풀 수 있지만, 시간은 계속 흐른다
-            if (inProgress && !window.confirm("적성검사를 푸는 중입니다. 나가도 시간은 계속 흐르고, 시간이 지나면 시간 초과로 처리됩니다. 나갈까요?")) e.preventDefault();
-          }}
-          style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}
-        >
+        {/* 푸는 중에 누르면 위의 링크 가로채기가 경고를 띄우고, 나가기로 하면 제출한 뒤 지원현황으로 간다 */}
+        <Link to="/careers/applications" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
           ‹ 지원현황
         </Link>
         <h1 style={{ margin: "12px 0 4px", fontSize: 24, color: "var(--color-text)" }}>적성검사</h1>
@@ -108,6 +194,11 @@ export function AptitudeTestPage() {
 
         {error && <p role="alert" style={{ margin: "0 0 16px", color: "var(--color-danger)" }}>{error}</p>}
         {test === null && (loadError ? <ErrorRetry message={loadError} onRetry={() => setLoadAttempt((n) => n + 1)} /> : <LogoLoader />)}
+        {test?.state === "IN_PROGRESS" && (
+          <p role="note" style={{ margin: "0 0 16px", padding: "10px 14px", borderRadius: 10, fontSize: 13, fontWeight: 600, color: "var(--color-warning)", backgroundColor: "color-mix(in srgb, var(--color-warning) 10%, transparent)", wordBreak: "keep-all" }}>
+            검사 화면을 나가면(다른 메뉴로 이동·뒤로 가기·탭 닫기·새로고침) 그때까지 고른 답으로 제출되어 검사가 끝납니다. 다시 들어와 이어서 풀 수 없습니다.
+          </p>
+        )}
         {test?.state === "IN_PROGRESS" && (
           <InProgress test={test} answers={answers} busy={busy} onAnswer={(q, c) => setAnswers((prev) => ({ ...prev, [q]: c }))} onSubmit={submit} />
         )}

@@ -208,6 +208,12 @@ export function submitTest(applicationId: number, answers: Record<number, number
   return apiJson<AptitudeTest>(`/careers/applications/${applicationId}/test/submit`, { method: "POST", body: JSON.stringify({ answers }) });
 }
 
+// 검사 화면을 떠날 때(탭 닫기·새로고침·다른 화면으로 이동) 지금까지 고른 답으로 제출한다.
+// keepalive: 페이지가 닫히는 중에도 요청이 끝까지 나간다. 결과는 기다리지 않는다
+export function submitTestOnLeave(applicationId: number, answers: Record<number, number>): void {
+  void apiJson(`/careers/applications/${applicationId}/test/submit`, { method: "POST", body: JSON.stringify({ answers }), keepalive: true }).catch(() => undefined);
+}
+
 // ── 채용 관리 범위와 문제 관리(적성검사 문항) ─────────────────────────────────
 // 팀장은 자기 부서가 맡은 직군만(all=false), 관리자는 모든 직군과 공통 문항(all=true)
 export interface CareerScope {

@@ -59,7 +59,7 @@ describe("MyApplicationsPage", () => {
     // 검사 중이면 검사 화면으로 이어진다
     expect(within(items[0]).getByText("검사 중")).toBeInTheDocument();
     expect(within(items[0]).getByRole("link")).toHaveAttribute("href", "/careers/applications/3/test");
-    expect(within(items[0]).getByText(/적성검사 진행 중 · 이어서 풀기/)).toBeInTheDocument();
+    expect(within(items[0]).getByText(/적성검사 진행 중 · 검사 화면으로/)).toBeInTheDocument();
     items.shift();
     expect(within(items[0]).getByText("백엔드 개발자 (Spring Boot)")).toBeInTheDocument();
     // 접수된 지원서는 결과 메일 전까지 "검토 중"

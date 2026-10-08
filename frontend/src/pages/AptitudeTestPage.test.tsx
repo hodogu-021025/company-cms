@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +37,7 @@ function renderPage() {
     <MemoryRouter initialEntries={["/careers/applications/5/test"]}>
       <Routes>
         <Route path="/careers/applications/:id/test" element={<AptitudeTestPage />} />
+        <Route path="/careers/applications" element={<div>지원현황 화면</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -70,14 +71,26 @@ describe("AptitudeTestPage", () => {
     expect(await screen.findByRole("list", { name: "적성검사 문항" })).toBeInTheDocument();
   });
 
-  it("푸는 중에 지원현황으로 나가려 하면 한 번 묻는다", async () => {
+  // 푸는 중에 떠나면 그때까지 고른 답으로 제출되어 끝난다. 떠나기 전에 그 사실을 알리고 묻는다
+  it("푸는 중에 다른 화면으로 가려 하면 이 상태로 끝난다고 묻고, 나가면 고른 답으로 제출한다", async () => {
     api.fetchTest.mockResolvedValue(inProgress);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    api.submitTest.mockResolvedValue({ ...inProgress, state: "FAILED", questions: null, expiresAt: null, failReason: "WRONG_REQUIRED" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     renderPage();
     await screen.findByRole("list", { name: "적성검사 문항" });
+    expect(screen.getByRole("note")).toHaveTextContent("검사 화면을 나가면");
+    await userEvent.click(screen.getByLabelText("42"));
+
+    // 남기로 하면 그대로 (제출하지 않는다)
     await userEvent.click(screen.getByRole("link", { name: /지원현황/ }));
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("적성검사를 푸는 중입니다"));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("지금 나가면 적성검사가 이 상태로 끝납니다"));
+    expect(api.submitTest).not.toHaveBeenCalled();
     expect(screen.getByRole("list", { name: "적성검사 문항" })).toBeInTheDocument();
+
+    // 나가기로 하면 고른 답 그대로 제출하고 지원현황으로 간다
+    await userEvent.click(screen.getByRole("link", { name: /지원현황/ }));
+    await waitFor(() => expect(api.submitTest).toHaveBeenCalledWith(5, { 12: 1 }));
+    expect(await screen.findByText("지원현황 화면")).toBeInTheDocument();
   });
 
   it("열면 바로 문항과 남은 시간이 나오고, 답을 골라 제출하면 결과를 보여준다", async () => {

@@ -90,7 +90,7 @@ export function MyApplicationsPage() {
                       </div>
                       {application.status === "TEST_IN_PROGRESS" && (
                         <div style={{ marginTop: 8, fontSize: 13, fontWeight: 600, color: "var(--color-primary)" }}>
-                          적성검사 진행 중 · 이어서 풀기 ›
+                          적성검사 진행 중 · 검사 화면으로 ›
                         </div>
                       )}
                     </Link>
