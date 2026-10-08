@@ -12,49 +12,18 @@ import { LogoLoader } from "../LogoLoader";
 import { NotificationCard } from "./NotificationCard";
 import { WorkStatusCard } from "./WorkStatusCard";
 
-// 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 "오늘 할 일" 카드. 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다.
-// 위에는 "오늘 근무"(실시간 근무 상태)와 "알림"(휴가 승인 필요·승인 결과) 카드가 붙는다 (.today-stack 이 차례로 세로로 쌓는다).
-// 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨긴다.
+// 인트라넷 모든 화면의 왼쪽 빈 공간에 고정되는 카드 묶음: "오늘 근무"(실시간 근무 상태), "알림"(휴가 승인 필요·승인 결과),
+// "오늘 할 일"(오늘 일정) 순으로 세로로 쌓인다 (.today-stack).
+// 넓은 화면(1560px 이상)에서만 보인다 — 그보다 좁으면 본문과 겹치므로 CSS 에서 숨기고, 대신 머리글의 알림 종(IntranetAlertsBell)을
+// 눌러 같은 세 카드(TodayStackCards)를 펼쳐 본다.
 // 너비는 본문 시작점까지 늘려 카드와 본문 사이에 빈 공간이 남지 않게 한다 (인트라넷 공통 본문 폭으로 계산해 화면을 옮겨도 그대로다).
 export function TodayScheduleCard() {
   const { user, loading } = useAuth();
   const { pathname } = useLocation();
-  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
-  const [error, setError] = useState(false);
-  // 눌러서 펼친 일정(세부 내용 표시)
-  const [openId, setOpenId] = useState<number | null>(null);
 
   // 1560px 미만이면 CSS 가 묶음을 숨긴다. 그때는 카드를 아예 그리지 않아 숨겨진 채로 일정·알림·근태를 읽지 않게 한다
   const shown = useLeftStackShown();
   const active = !loading && isEmployee(user) && isIntranetPath(pathname) && shown;
-  // 정각마다 다시 그려 "진행 중/지남" 표시를 옮기고, 자정이 지나면 오늘 날짜(와 읽는 일정)도 바뀐다
-  const today = new Date(useHourTick());
-  const todayKey = toDateKey(today);
-  // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다).
-  // 훅은 카드를 그리지 않을 때도 실행되므로, 그때는 빈 목록을 넘겨 공개 화면의 방문자가 인트라넷 API 를 부르지 않게 한다
-  useHolidays(active ? [today.getFullYear()] : []);
-  const todayHoliday = holidayName(todayKey);
-  const myUserId = user?.userId ?? null;
-
-  // 일정 페이지에서 일정을 추가·수정·삭제하면 바로 알림이 와서 값이 올라가고, 아래 effect 가 다시 읽는다
-  const [version, setVersion] = useState(0);
-  useEffect(() => onSchedulesChanged(() => setVersion((v) => v + 1)), []);
-
-  // 인트라넷 화면 사이를 오갈 때마다, 그리고 일정이 바뀔 때마다 다시 읽는다
-  useEffect(() => {
-    if (!active) return;
-    let cancelled = false;
-    fetchSchedules(todayKey, todayKey)
-      .then((list) => {
-        if (cancelled) return;
-        setSchedules(list);
-        setError(false);
-      })
-      .catch(() => !cancelled && setError(true));
-    return () => {
-      cancelled = true;
-    };
-  }, [active, todayKey, pathname, version]);
 
   // 카드 묶음의 너비는 인트라넷 공통 본문 폭의 시작점에(화면 너비로만 정해진다), 위 끝은 지금 페이지 본문 첫 줄(위 여백 안쪽)에 맞춘다.
   // 화면 크기가 바뀌거나, 스크롤하거나, 페이지를 옮겨 본문이 새로 그려질 때 다시 잰다.
@@ -106,14 +75,66 @@ export function TodayScheduleCard() {
 
   if (!active) return null;
 
+  return (
+    <div className="today-stack" ref={stackRef}>
+      <TodayStackCards />
+    </div>
+  );
+}
+
+// 세 카드. 넓은 화면에서는 왼쪽 고정 묶음(위)에, 좁은 화면에서는 머리글 알림 종의 패널(IntranetAlertsBell)에 들어간다.
+// 그리는 쪽이 직원·인트라넷 화면인지 확인한 뒤 붙인다 (카드들은 붙는 순간 서버를 읽는다)
+export function TodayStackCards() {
+  return (
+    <>
+      <WorkStatusCard />
+      <NotificationCard />
+      <TodayAgendaCard />
+    </>
+  );
+}
+
+// "오늘 할 일": 오늘 일정을 시간순으로 보여주고 일정 페이지로 이어진다
+export function TodayAgendaCard() {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
+  const [error, setError] = useState(false);
+  // 눌러서 펼친 일정(세부 내용 표시)
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  // 정각마다 다시 그려 "진행 중/지남" 표시를 옮기고, 자정이 지나면 오늘 날짜(와 읽는 일정)도 바뀐다
+  const today = new Date(useHourTick());
+  const todayKey = toDateKey(today);
+  // 오늘이 공휴일이면 카드 제목 옆에 이름을 띄운다 (인트라넷 어느 화면에서나 보인다)
+  useHolidays([today.getFullYear()]);
+  const todayHoliday = holidayName(todayKey);
+  const myUserId = user?.userId ?? null;
+
+  // 일정 페이지에서 일정을 추가·수정·삭제하면 바로 알림이 와서 값이 올라가고, 아래 effect 가 다시 읽는다
+  const [version, setVersion] = useState(0);
+  useEffect(() => onSchedulesChanged(() => setVersion((v) => v + 1)), []);
+
+  // 인트라넷 화면 사이를 오갈 때마다, 그리고 일정이 바뀔 때마다 다시 읽는다
+  useEffect(() => {
+    let cancelled = false;
+    fetchSchedules(todayKey, todayKey)
+      .then((list) => {
+        if (cancelled) return;
+        setSchedules(list);
+        setError(false);
+      })
+      .catch(() => !cancelled && setError(true));
+    return () => {
+      cancelled = true;
+    };
+  }, [todayKey, pathname, version]);
+
   const now = today.getHours();
   const items = schedules ?? [];
   const label = `${today.getMonth() + 1}월 ${today.getDate()}일 (${["일", "월", "화", "수", "목", "금", "토"][today.getDay()]})`;
 
   return (
-    <div className="today-stack" ref={stackRef}>
-    <WorkStatusCard />
-    <NotificationCard />
     <aside className="today-card" aria-label="오늘 할 일">
       {/* 머리: 오늘 날짜가 곧 제목 (공휴일이면 이름도), 오른쪽에 일정표 링크. 카드 이름은 aria-label 로만 남긴다 */}
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 10 }}>
@@ -181,7 +202,6 @@ export function TodayScheduleCard() {
         </ul>
       )}
     </aside>
-    </div>
   );
 }
 

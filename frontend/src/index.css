@@ -865,6 +865,22 @@ body {
     display: flex;
   }
 }
+/* 좁은 화면(1560px 미만)에서는 같은 세 카드가 머리글 알림 종(IntranetAlertsBell)의 패널 안에 들어간다: 고정 위치 대신 패널 흐름대로 */
+.today-stack.today-stack--panel {
+  display: flex;
+  position: static;
+  width: auto;
+  z-index: auto;
+}
+.intranet-alerts-panel {
+  animation: intranet-chat-in 0.2s ease both;
+  transform-origin: top right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .intranet-alerts-panel {
+    animation: none;
+  }
+}
 .today-card {
   padding: 16px 16px 14px;
   border: 1px solid var(--color-border);

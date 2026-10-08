@@ -138,13 +138,15 @@ export function AptitudeTestPage() {
     };
   }, [submitOnLeave]);
 
+  // 고른 답은 푸는 동안만 이 탭에 둔다 (끝난 검사의 결과 화면을 열 때 빈 기록을 남기지 않게)
   useEffect(() => {
+    if (!inProgress) return;
     try {
       sessionStorage.setItem(storageKey(applicationId), JSON.stringify(answers));
     } catch {
       // 저장이 막힌 환경에서는 새로고침 때 답이 사라질 뿐이다
     }
-  }, [applicationId, answers]);
+  }, [applicationId, answers, inProgress]);
 
   // 시간이 다 됐을 때는 묻지 않고 바로 낸다
   const submit = useCallback(

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import arrowIcon from "../image/arrow_icon.svg";
 import attachIcon from "../image/attach_icon.png";
+import bellIcon from "../image/bell_icon.svg";
 import chartIcon from "../image/chart_icon.svg";
 import chatIcon from "../image/chatting_icon.webp";
 import checkIcon from "../image/check_icon.svg";
@@ -17,6 +18,7 @@ import teamIcon from "../image/team_icon.svg";
 // 이모지 대신 쓰는 선 아이콘 (image 폴더의 검은 선 그림, 투명 배경)
 export const LINE_ICONS = {
   attach: attachIcon,
+  bell: bellIcon,
   pin: pinIcon,
   search: searchIcon,
   setting: settingIcon,

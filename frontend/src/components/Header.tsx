@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSPropert
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import companyLogo from "../image/company_logo.webp";
 import { AdminMenu } from "./AdminMenu";
+import { IntranetAlertsBell } from "./intranet/IntranetAlertsBell";
 import { LogoLoader } from "./LogoLoader";
 import { INTRANET_MENUS, NAV_MENUS, adminMenusFor, adminPath, isIntranetPath, type NavMenu, type NavSubLink } from "../data/navMenus";
 import companyName from "../image/company_name.webp";
@@ -498,6 +499,8 @@ export function Header() {
           가운데(auto) 열로 당겨져 들어와서 버튼이 중앙에 떠 보인다. gridColumn을 3열로
           못박아서 nav 유무와 상관없이 항상 맨 오른쪽에 고정되게 한다. */}
       <div style={{ display: "flex", alignItems: "center", gap: 16, justifySelf: "end", minWidth: 0, gridColumn: 3 }}>
+      {/* 인트라넷 알림 종: 왼쪽 카드 묶음이 숨겨지는 좁은 화면에서만 보인다 (컴포넌트가 스스로 판단한다) */}
+      <IntranetAlertsBell />
       <div className="responsive-hide-mobile" style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {user ? (
           <>

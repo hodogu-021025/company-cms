@@ -89,6 +89,12 @@ export interface AlertSummary {
   approvalPending: number;
 }
 
+// 배지에 보일 알림 수: 처리하거나 확인할 것(결정할 휴가·결재 문서·근태 정정, 검토할 지원서, 안 읽은 알림)만 센다.
+// 내 신청의 진행 현황은 세지 않는다. 알림 카드(NotificationCard)와 머리글 알림 종(IntranetAlertsBell)이 같은 기준을 쓴다
+export function alertCountOf(summary: AlertSummary): number {
+  return summary.leaveApprovals.length + (summary.approvalPending ?? 0) + summary.correctionApprovals.length + (summary.careerPending?.count ?? 0) + summary.notifications.length;
+}
+
 export function fetchAlertSummary(): Promise<AlertSummary> {
   return apiJson<AlertSummary>("/intranet/notifications/summary");
 }
