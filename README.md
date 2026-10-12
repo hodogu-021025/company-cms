@@ -20,15 +20,16 @@
 ## 목차
 
 1. [주요 기능](#주요-기능)
-2. [아키텍처](#아키텍처)
-3. [저장소 구조](#저장소-구조)
-4. [로컬에서 실행하기](#로컬에서-실행하기)
-5. [테스트](#테스트)
-6. [배포](#배포)
-7. [운영하며 다룬 보안·안정성 항목](#운영하며-다룬-보안안정성-항목)
-8. [설계 문서](#설계-문서)
-9. [AI 보조 개발에 대하여](#ai-보조-개발에-대하여)
-10. [기여 · 라이선스](#기여--라이선스)
+2. [기술 스택](#기술-스택)
+3. [아키텍처](#아키텍처)
+4. [저장소 구조](#저장소-구조)
+5. [로컬에서 실행하기](#로컬에서-실행하기)
+6. [테스트](#테스트)
+7. [배포](#배포)
+8. [운영하며 다룬 보안·안정성 항목](#운영하며-다룬-보안안정성-항목)
+9. [설계 문서](#설계-문서)
+10. [AI 보조 개발에 대하여](#ai-보조-개발에-대하여)
+11. [기여 · 라이선스](#기여--라이선스)
 
 ## 주요 기능
 
@@ -51,6 +52,21 @@
 - 계정·권한 등급 관리, 부서, 공휴일, 문의 처리, 결제·환불 관리(환불 견적), 통계(방문·페이지), 챗봇 미응답 질문
 - 채용 공고·적성검사 문항·지원서 심사(합격/불합격 메일 발송 상태 추적)
 - 모든 관리 행위는 **감사 로그**로 남음
+
+## 기술 스택
+
+| 영역 | 기술 |
+|---|---|
+| **언어 · 런타임** | Java 21 (Eclipse Temurin), TypeScript 6, Node.js 24 |
+| **백엔드** | Spring Boot 4.1 (Web MVC · Data JPA · Security · Validation · Mail · Cache · Scheduling), JJWT 0.12, Caffeine, Lombok, AWS SDK for Java v2 (S3) |
+| **데이터베이스** | MySQL 8.4, Flyway (V1~V60, 테이블 40개), HikariCP |
+| **프런트엔드** | React 19, React Router 7, Vite 8, oxlint |
+| **테스트** | JUnit 5 · Spring Boot Test (360여 개, 실제 MySQL), Vitest 5 · Testing Library · jsdom (580여 개) |
+| **실시간** | Server-Sent Events (사내 채팅·알림) |
+| **인프라** | Docker · Docker Compose (멀티스테이지, amd64/arm64), nginx 1.27, Caddy 2 (Let's Encrypt), Oracle Cloud (Always Free VM 2대, Object Storage) |
+| **CI/CD** | GitHub Actions (테스트 → 이미지 빌드 → GHCR 푸시, 가동 감시), GitHub Container Registry, 배포 스크립트(`deploy-oracle.sh`) |
+| **외부 서비스** | Resend (SMTP 메일), 카카오맵 / Google Maps, 공공데이터포털 특일 정보 API (공휴일) |
+| **개발 도구** | IntelliJ IDEA, MySQL Workbench (ERD), Git · GitHub CLI, Claude Code |
 
 ## 아키텍처
 

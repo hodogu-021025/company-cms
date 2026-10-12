@@ -27,13 +27,13 @@ import vitestIcon from "../image/vitests_logo.webp";
 
 // 카드 설명은 개조식 핵심어만 — 자세한 내용은 ▷ 설명 창(backendFeatures.ts)에 있다.
 const BACKEND_TECHS = [
-  { name: "Spring Boot", role: "REST API · DI · 프로필 분리", logo: springBootLogo },
-  { name: "Spring Data JPA", role: "엔티티 매핑 · fetch join · N+1 방지", logo: springDataJpaLogo },
-  { name: "Spring Security", role: "역할 기반 접근 제어 · 무상태 인증", logo: springSecurityLogo },
+  { name: "Spring Boot", role: "REST API · 배치 스케줄 · SSE · 프로필 분리", logo: springBootLogo },
+  { name: "Spring Data JPA", role: "40개 테이블 매핑 · fetch join · 잠금", logo: springDataJpaLogo },
+  { name: "Spring Security", role: "4단계 역할 접근 제어 · 로그인 시도 제한", logo: springSecurityLogo },
   // JWT 로고는 흰 글자라 흰 카드에서 안 보인다 → 어두운 칩 위에 올린다.
-  { name: "JSON Web Token", role: "액세스 토큰 · HttpOnly 리프레시 쿠키", logo: jsonWebTokenLogo, logoOnDark: true },
+  { name: "JSON Web Token", role: "액세스 토큰 · 리프레시 회전 · 재사용 탐지", logo: jsonWebTokenLogo, logoOnDark: true },
   { name: "Spring Cache", role: "Caffeine · 사용자 상태 캐시", logo: springCacheLogo },
-  { name: "Flyway", role: "스키마 버전 관리 · V1~V3", logo: flywayLogo },
+  { name: "Flyway", role: "스키마 버전 관리 · V1~V60", logo: flywayLogo },
   { name: "Gradle", role: "빌드 · 테스트 · Java 21 툴체인", logo: gradleLogo },
 ] as const;
 
@@ -42,13 +42,18 @@ const FRONTEND_TECHS = [
   { name: "TypeScript", role: "API 타입 명시 · 컴파일 단계 검증", logo: tsIcon },
   { name: "React Router 7", role: "라우팅 · 로그인/권한 가드", logo: reactRouterIcon },
   { name: "Vite 8", role: "HMR · 번들링 · /api 프록시", logo: viteIcon },
-  { name: "Vitest", role: "단위 테스트 · CI 자동 실행", logo: vitestIcon },
+  { name: "Vitest", role: "화면·단위 테스트 580여 개 · CI 자동 실행", logo: vitestIcon },
 ];
 
+// 60개 마이그레이션 가운데 기능이 크게 늘어난 지점만 골랐다 (전체는 cms/src/main/resources/db/migration)
 const MIGRATIONS = [
-  { version: "V1", title: "baseline_schema", desc: "회원·게시판·문의·접근 로그 전체 스키마" },
-  { version: "V2", title: "user_subscription_plan", desc: "구독 플랜(FREE/LITE/PRO/SUPER)" },
-  { version: "V3", title: "user_billing_cycle", desc: "월간/연간 결제 주기" },
+  { version: "V1", title: "baseline_schema", desc: "회원·게시판·문의·접근 로그 기본 스키마" },
+  { version: "V9", title: "messenger", desc: "사내 채팅방·메시지·읽음" },
+  { version: "V21", title: "attendance_records", desc: "출퇴근 기록 (V22 휴가, V26 초과근무로 이어짐)" },
+  { version: "V28", title: "email_verifications", desc: "가입·이메일 변경·비밀번호 재설정 인증 코드" },
+  { version: "V37", title: "aptitude_test", desc: "채용 온라인 적성검사 문항·응시" },
+  { version: "V56", title: "payments", desc: "모의 결제·환불·자동 갱신" },
+  { version: "V60", title: "career_mail_status_…", desc: "결과 메일 상태·지원 철회·낙관적 잠금" },
 ];
 
 const RAIL: RailItem[] = [
@@ -193,10 +198,11 @@ function TechLogo({ src, name, size = 56, onDark = false }: { src?: string; name
 
 function IntroSection() {
   const [ref, inView] = useInView<HTMLDivElement>(0.2);
+  // 자동 테스트 = 백엔드(JUnit) 360여 개 + 프론트엔드(Vitest) 580여 개
   const stats = [
-    { value: "4", label: "레이어" },
-    { value: "20+", label: "기술" },
-    { value: "95", label: "자동 테스트" },
+    { value: "18", label: "도메인" },
+    { value: "60", label: "DB 마이그레이션" },
+    { value: "940+", label: "자동 테스트" },
     { value: "2", label: "CPU 아키텍처" },
   ];
   return (
@@ -470,7 +476,7 @@ function BackendSection() {
               />
             </div>
             <p style={{ margin: "0 0 50px", maxWidth: 560, fontSize: 16, lineHeight: 1.7, color: "var(--color-text-muted)", wordBreak: "keep-all" }}>
-              Java 21 · Spring Boot 4 기반 REST API. 인증부터 파일 업로드, 문의 워크플로우까지 도메인별로 나눠 구성했습니다.
+              Java 21 · Spring Boot 4 기반 REST API. 인증·결제·채용부터 근태·전자결재·사내 채팅까지 18개 도메인으로 나눠 구성했습니다.
             </p>
             <p style={{ margin: "0 0 5px", maxWidth: 560, fontSize: 20, lineHeight: 1.7, color: "var(--color-text)", wordBreak: "keep-all" }}>
               글자 위에 커서를 올리고 Running 시켜보세요!

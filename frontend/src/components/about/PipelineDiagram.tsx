@@ -11,12 +11,12 @@ interface PipelineNode {
 // 이 사이트가 실제로 배포되는 경로. 순서 = 화살표 방향.
 const NODES: PipelineNode[] = [
   { id: "push", title: "git push", caption: "master", details: ["master 푸시가 파이프라인을 시작합니다.", "PR 은 테스트와 이미지 빌드까지만 하고 푸시하지 않습니다."] },
-  { id: "ci", title: "GitHub Actions", caption: "테스트", details: ["Backend: MySQL 서비스 컨테이너를 띄워 300개가 넘는 테스트 실행", "Frontend: oxlint · vitest · tsc/vite 빌드", "하나라도 실패하면 이미지는 만들어지지 않습니다."] },
+  { id: "ci", title: "GitHub Actions", caption: "테스트", details: ["Backend: MySQL 서비스 컨테이너를 띄워 360개가 넘는 테스트 실행", "Frontend: oxlint · vitest 580여 개 · tsc/vite 빌드", "하나라도 실패하면 이미지는 만들어지지 않습니다."] },
   { id: "build", title: "Docker build", caption: "멀티스테이지", details: ["Backend: Temurin 21 JDK 빌드 → JRE alpine 런타임 (약 400MB, non-root)", "Frontend: Node 24 빌드 → nginx:alpine (약 76MB)", "linux/amd64 + linux/arm64 동시 빌드, 빌드 단계는 네이티브·런타임만 에뮬레이션"] },
   { id: "ghcr", title: "GHCR", caption: "이미지 저장소", details: ["ghcr.io/…/company-cms-backend · company-cms-frontend", "태그: latest + sha-<커밋7자리>", "롤백은 sha 태그로 pull 만 하면 됩니다 (1분)"] },
-  { id: "vm", title: "Oracle Cloud", caption: "Always Free VM", details: ["docker compose pull && up -d 로 컨테이너 교체", "deploy-oracle.sh --redeploy 한 줄", "업로드 파일은 named volume 에 보존"] },
+  { id: "vm", title: "Oracle Cloud", caption: "Always Free VM", details: ["docker compose pull && up -d 로 컨테이너 교체", "deploy-oracle.sh --redeploy 한 줄", "첨부파일은 Object Storage(S3 호환)에 있어 컨테이너를 바꿔도 그대로"] },
   { id: "caddy", title: "Caddy", caption: "HTTPS", details: ["Let's Encrypt 인증서 자동 발급·갱신", "HTTP → HTTPS, www → 루트 리다이렉트", "HTTP/3 지원"] },
-  { id: "app", title: "Nginx → Spring", caption: "서빙", details: ["nginx: 정적 파일 + /api 리버스 프록시, 25MB 업로드 한도", "X-Forwarded-For/Proto 를 Spring 까지 전달해 실제 IP 기록", "Spring Boot 는 같은 사설망의 DB 전용 VM(MySQL)에 연결"] },
+  { id: "app", title: "Nginx → Spring", caption: "서빙", details: ["nginx: 정적 파일 + /api 리버스 프록시, 요청 본문 1MB · 업로드 경로만 25MB", "실제 IP 는 X-Forwarded-For 로 넘기고, 위조할 수 있는 Forwarded·X-Forwarded-Host 는 버림", "Spring Boot 는 같은 사설망의 DB 전용 VM(MySQL)에 연결"] },
 ];
 
 const mono: CSSProperties = { fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" };

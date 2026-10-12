@@ -15,7 +15,7 @@ interface ErdEdge {
   label: string;
 }
 
-// 실제 스키마(Flyway V1~V3)를 요약한 노드. 좌표는 viewBox(0 0 900 420) 기준, 노드 크기는 NODE_W × NODE_H.
+// 실제 스키마(전체 40개 테이블) 가운데 회원·게시판·문의의 뼈대 테이블만 요약한 노드. 좌표는 viewBox(0 0 900 420) 기준, 노드 크기는 NODE_W × NODE_H.
 const NODES: ErdNode[] = [
   { id: "users", x: 40, y: 190, columns: ["user_id PK", "username UNIQUE", "password_hash", "full_name", "email UNIQUE", "phone_number", "status", "plan · billing_cycle", "password_changed_at"] },
   { id: "roles", x: 40, y: 50, columns: ["role_id PK", "role_name UNIQUE", "description"], note: "user_roles 로 N:M" },
