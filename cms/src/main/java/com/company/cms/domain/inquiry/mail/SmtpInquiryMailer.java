@@ -16,14 +16,16 @@ import java.nio.charset.StandardCharsets;
 public class SmtpInquiryMailer implements InquiryMailer {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpInquiryMailer.class);
-    private static final String DETAIL_URL = "https://star.hdg3383.com/inquiries/";
 
     private final JavaMailSender mailSender;
     private final String from;
+    // 메일의 "답변 보기" 링크 앞부분. 사이트 주소는 app.public-url 설정에서 받는다
+    private final String detailUrl;
 
-    public SmtpInquiryMailer(JavaMailSender mailSender, String from) {
+    public SmtpInquiryMailer(JavaMailSender mailSender, String from, String publicUrl) {
         this.mailSender = mailSender;
         this.from = from;
+        this.detailUrl = com.company.cms.domain.career.mail.SmtpCareerMailer.withoutTrailingSlash(publicUrl) + "/inquiries/";
     }
 
     @Async
@@ -37,7 +39,7 @@ public class SmtpInquiryMailer implements InquiryMailer {
                   <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">답변 보기</a></p>
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 문의한 적이 없다면 이 메일은 무시하셔도 됩니다.</p>
                 </div>
-                """.formatted(escape(inquirerName), escape(subject), DETAIL_URL + inquiryId);
+                """.formatted(escape(inquirerName), escape(subject), detailUrl + inquiryId);
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());

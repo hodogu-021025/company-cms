@@ -18,18 +18,18 @@
     }
 }
 
-# 포트폴리오. 포트폴리오가 쓰는 주소만 여기서 내주고, 나머지는 예전에 이 도메인에서 돌던 STAR 의 주소라
-# star 서브도메인의 같은 경로로 보낸다 (README·이력서·메일에 남은 hdg3383.com/careers 같은 링크가 계속 동작하게).
+# 포트폴리오. 모든 요청을 먼저 포트폴리오에 보내고, 포트폴리오에 없는 주소(404)만 예전에 이 도메인에서 돌던
+# STAR 의 주소로 보고 star 서브도메인의 같은 경로로 보낸다 (README·이력서·메일에 남은 hdg3383.com/careers 같은 링크가 계속 동작하게).
+# 포트폴리오에 파일(이력서 PDF 등)을 새로 넣어도 여기 목록을 고칠 필요가 없다. 포트폴리오 nginx 는 없는 주소에 404 를 준다.
 # 308 은 POST 를 GET 으로 바꾸지 않는 영구 리다이렉트다.
 {$DOMAIN} {
     encode zstd gzip
     import security_headers
-    @portfolio path / /index.html /assets/* /favicon.svg /robots.txt
-    handle @portfolio {
-        reverse_proxy portfolio:80
-    }
-    handle {
-        redir https://star.{$DOMAIN}{uri} 308
+    reverse_proxy portfolio:80 {
+        @missing status 404
+        handle_response @missing {
+            redir https://star.{$DOMAIN}{uri} 308
+        }
     }
 }
 

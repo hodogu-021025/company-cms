@@ -36,8 +36,9 @@ public class MailConfig {
     // 채용 지원자 메일(접수 확인·결과 안내)도 같은 기준으로 고른다
     @Bean
     @ConditionalOnExpression("!'${spring.mail.password:}'.isBlank() and ${app.mail.send:true}")
-    public SmtpCareerMailer smtpCareerMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from) {
-        return new SmtpCareerMailer(mailSender, from);
+    public SmtpCareerMailer smtpCareerMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from,
+                                             @Value("${app.public-url}") String publicUrl) {
+        return new SmtpCareerMailer(mailSender, from, publicUrl);
     }
 
     @Bean
@@ -49,8 +50,9 @@ public class MailConfig {
     // 문의 답변 안내 메일도 같은 기준으로 고른다
     @Bean
     @ConditionalOnExpression("!'${spring.mail.password:}'.isBlank() and ${app.mail.send:true}")
-    public com.company.cms.domain.inquiry.mail.SmtpInquiryMailer smtpInquiryMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from) {
-        return new com.company.cms.domain.inquiry.mail.SmtpInquiryMailer(mailSender, from);
+    public com.company.cms.domain.inquiry.mail.SmtpInquiryMailer smtpInquiryMailer(JavaMailSender mailSender, @Value("${app.mail.from}") String from,
+                                                                                    @Value("${app.public-url}") String publicUrl) {
+        return new com.company.cms.domain.inquiry.mail.SmtpInquiryMailer(mailSender, from, publicUrl);
     }
 
     @Bean

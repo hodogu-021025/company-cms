@@ -16,7 +16,7 @@ class MailConfigTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(MailConfig.class)
             .withBean(JavaMailSender.class, () -> mock(JavaMailSender.class))
-            .withPropertyValues("app.mail.from=STAR <noreply@example.com>");
+            .withPropertyValues("app.mail.from=STAR <noreply@example.com>", "app.public-url=https://star.example.com");
 
     @Test
     void 비밀번호가_있으면_실제로_보낸다() {

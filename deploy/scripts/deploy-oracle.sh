@@ -233,6 +233,27 @@ local_env() {
 
 # ── 빠른 재배포: 위저드를 한 번 완주한 뒤에는 이것만 쓴다 ──────────────────
 # master 푸시 → CI가 GHCR 갱신 → 이 명령으로 서버가 새 이미지를 받아 교체한다.
+# ── 포트폴리오만 교체: hodogu-021025/portfolio 의 CI 가 새 이미지를 올린 뒤 실행한다 ──────────────
+# STAR 컨테이너는 건드리지 않는다 (백엔드 재기동 3분이 없다). 특정 버전으로 되돌리기: --portfolio sha-xxxxxxx
+if [[ "${1:-}" == "--portfolio" ]]; then
+  for k in SSH_KEY SSH_USER SERVER_IP DOMAIN; do
+    v=$(_existing "$k" || true)
+    [[ -n "$v" ]] || { echo "먼저 위저드를 한 번 완주해야 합니다 ($ENV_FILE 에 $k 없음)"; exit 1; }
+    printf -v "$k" '%s' "$v"
+  done
+  PORTFOLIO_TAG="${2:-latest}"
+  [[ "$PORTFOLIO_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "태그 형식이 이상합니다: $PORTFOLIO_TAG"; exit 1; }
+  echo "▸ 포트폴리오를 ${PORTFOLIO_TAG} 이미지로 교체합니다..."
+  # Caddyfile 은 포트폴리오에 있는 파일인지로 STAR 이동을 정하므로, 바뀌었을 수 있어 함께 올리고 다시 읽힌다
+  _scp "$DEPLOY_DIR/docker-compose.prod.yml" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/docker-compose.yml"
+  _scp "$DEPLOY_DIR/Caddyfile" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/Caddyfile"
+  _ssh "cd $REMOTE_DIR && { grep -vE '^PORTFOLIO_TAG=' .env > .env.tmp || true; } && echo PORTFOLIO_TAG=$PORTFOLIO_TAG >> .env.tmp && mv .env.tmp .env && chmod 600 .env && docker compose pull -q portfolio && docker compose up -d portfolio && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps portfolio"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/" || true)
+  [[ "$code" == 200 ]] || { warn "https://$DOMAIN 응답이 200 이 아닙니다 (${code:-연결 실패})"; exit 1; }
+  echo "✓ https://$DOMAIN 포트폴리오 교체 완료"
+  exit 0
+fi
+
 if [[ "${1:-}" == "--redeploy" ]]; then
   for k in SSH_KEY SSH_USER SERVER_IP DOMAIN; do
     v=$(_existing "$k" || true)
@@ -262,7 +283,8 @@ if [[ "${1:-}" == "--redeploy" ]]; then
     [[ "$status" == "healthy" ]] && break
     sleep 5
   done
-  site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/api/careers/postings" || true)
+  # STAR 는 star.<도메인> 에 있다. 루트 도메인의 /api 는 308 로 넘기므로 거기로 확인하면 정상이어도 실패로 보인다
+  site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://star.$DOMAIN/api/careers/postings" || true)
   if [[ "$status" != "healthy" || "$site" != "200" ]]; then
     warn "새 버전이 정상으로 뜨지 않았습니다 (백엔드 상태: ${status:-알 수 없음}, 사이트 API 응답: ${site:-없음})."
     note "백엔드 로그 끝부분:"
@@ -272,7 +294,8 @@ if [[ "${1:-}" == "--redeploy" ]]; then
     fi
     exit 1
   fi
-  echo "✓ https://$DOMAIN (백엔드 healthy, API 200)"
+  portfolio=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMAIN/" || true)
+  echo "✓ https://star.$DOMAIN (백엔드 healthy, API 200) · https://$DOMAIN 포트폴리오 ${portfolio:-응답 없음}"
   exit 0
 fi
 
@@ -415,24 +438,28 @@ if confirm "DuckDNS 를 쓸까요? (N 이면 보유 도메인)"; then
   write_env DOMAIN_LABEL "$DOMAIN_LABEL"
   DOMAIN="$DOMAIN_LABEL.duckdns.org"
 else
-  step "도메인 등록 업체(Cloudflare 등)의 DNS 설정에서 A 레코드 추가: 이름 @ (또는 원하는 서브도메인), 값 $SERVER_IP"
+  step "도메인 등록 업체(Cloudflare 등)의 DNS 설정에서 A 레코드 두 개 추가: 이름 @ 와 star, 값 둘 다 $SERVER_IP"
+  note "루트 도메인은 포트폴리오, star.<도메인> 은 STAR 입니다 (deploy/Caddyfile). www 도 쓰려면 www A 레코드도 같은 IP 로."
   note "Cloudflare 라면 프록시(주황 구름)는 끄세요(DNS only). 켜 두면 Caddy 의 인증서 발급이 꼬입니다."
   ask DOMAIN "사용할 전체 도메인 (예: star.example.com):"
 fi
 write_env DOMAIN "$DOMAIN"
 say "DNS 전파 확인 중 (최대 1분)..."
-resolved=""
-for _ in $(seq 1 12); do
-  resolved=$(resolve_ip "$DOMAIN")
-  [[ "$resolved" == "$SERVER_IP" ]] && break
-  sleep 5
+# 루트(포트폴리오)와 star.(STAR) 둘 다 이 VM 을 가리켜야 Caddy 가 두 인증서를 받는다. DuckDNS 는 하위 이름도 같은 IP 로 풀린다
+for host in "$DOMAIN" "star.$DOMAIN"; do
+  resolved=""
+  for _ in $(seq 1 12); do
+    resolved=$(resolve_ip "$host")
+    [[ "$resolved" == "$SERVER_IP" ]] && break
+    sleep 5
+  done
+  if [[ "$resolved" == "$SERVER_IP" ]]; then
+    printf '  %s✓%s %s → %s\n' "$GREEN" "$RESET" "$host" "$SERVER_IP"
+  else
+    warn "$host 이 아직 $SERVER_IP 로 풀리지 않습니다 (현재: ${resolved:-없음}). 전파에 몇 분 걸릴 수 있습니다."
+    confirm "그래도 계속할까요? (인증서 발급이 실패하면 나중에 이 위저드를 다시 실행하면 됩니다)" || exit 1
+  fi
 done
-if [[ "$resolved" == "$SERVER_IP" ]]; then
-  printf '  %s✓%s %s → %s\n' "$GREEN" "$RESET" "$DOMAIN" "$SERVER_IP"
-else
-  warn "$DOMAIN 이 아직 $SERVER_IP 로 풀리지 않습니다 (현재: ${resolved:-없음}). 전파에 몇 분 걸릴 수 있습니다."
-  confirm "그래도 계속할까요? (인증서 발급이 실패하면 나중에 이 위저드를 다시 실행하면 됩니다)" || exit 1
-fi
 
 # ── 7 ────────────────────────────────────────────────────────────────────
 stage "GHCR 읽기 권한 (GitHub 토큰)"
@@ -547,9 +574,10 @@ else
 fi
 
 finish
-say "사이트:        https://$DOMAIN"
+say "사이트:        https://$DOMAIN (포트폴리오) · https://star.$DOMAIN (STAR)"
 say "서버 접속:     ssh -i $SSH_KEY $SSH_USER@$SERVER_IP"
 say "다음 배포:     master 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --redeploy"
+say "포트폴리오만:  portfolio 저장소 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --portfolio"
 say "롤백:          bash deploy/scripts/deploy-oracle.sh --redeploy sha-xxxxxxx   (GitHub Packages 의 태그)"
 say "서버 값 변경:  bash deploy/scripts/deploy-oracle.sh --set-env MAIL_PASSWORD   (숨겨 입력, 백엔드만 재시작)"
 say "관리자 비밀번호는 로컬과 같습니다. 첫 로그인 후 변경하세요."

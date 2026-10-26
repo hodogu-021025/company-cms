@@ -18,14 +18,21 @@ import java.nio.charset.StandardCharsets;
 public class SmtpCareerMailer implements CareerMailer {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpCareerMailer.class);
-    private static final String STATUS_URL = "https://star.hdg3383.com/careers/applications";
 
     private final JavaMailSender mailSender;
     private final String from;
+    // 메일의 "지원현황 보기" 링크. 사이트 주소는 app.public-url 설정에서 받는다 (도메인이 바뀌어도 코드는 그대로)
+    private final String statusUrl;
 
-    public SmtpCareerMailer(JavaMailSender mailSender, String from) {
+    public SmtpCareerMailer(JavaMailSender mailSender, String from, String publicUrl) {
         this.mailSender = mailSender;
         this.from = from;
+        this.statusUrl = withoutTrailingSlash(publicUrl) + "/careers/applications";
+    }
+
+    // 문의 메일(SmtpInquiryMailer)도 같은 규칙으로 주소를 만든다
+    public static String withoutTrailingSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     @Async
@@ -39,7 +46,7 @@ public class SmtpCareerMailer implements CareerMailer {
                   <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">지원현황 보기</a></p>
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">본인이 지원한 적이 없다면 이 메일은 무시하셔도 됩니다.</p>
                 </div>
-                """.formatted(escape(applicantName), escape(postingTitle), STATUS_URL);
+                """.formatted(escape(applicantName), escape(postingTitle), statusUrl);
         send(to, "[STAR 채용] 지원서 접수 안내 - " + postingTitle, html);
     }
 
@@ -58,7 +65,7 @@ public class SmtpCareerMailer implements CareerMailer {
                   <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">지원현황 보기</a></p>
                   <p style="font-size:12px;line-height:1.6;color:#6b7785;margin:0">문의는 홈페이지의 문의하기를 이용해 주세요.</p>
                 </div>
-                """.formatted(title, body.formatted(escape(applicantName), escape(postingTitle)), STATUS_URL);
+                """.formatted(title, body.formatted(escape(applicantName), escape(postingTitle)), statusUrl);
         boolean sent = send(to, "[STAR 채용] " + (accepted ? "합격 안내" : "전형 결과 안내") + " - " + postingTitle, html);
         try {
             done.accept(sent);
@@ -82,7 +89,7 @@ public class SmtpCareerMailer implements CareerMailer {
                   %s 이번 지원은 접수되지 않았습니다. 다음 채용 기간에 다시 지원해 주세요.</p>
                   <p style="margin:0 0 24px"><a href="%s" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none">지원현황 보기</a></p>
                 </div>
-                """.formatted(escape(applicantName), escape(postingTitle), why, STATUS_URL);
+                """.formatted(escape(applicantName), escape(postingTitle), why, statusUrl);
         send(to, "[STAR 채용] 적성검사 결과 안내 - " + postingTitle, html);
     }
 
