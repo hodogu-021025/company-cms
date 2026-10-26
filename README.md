@@ -6,7 +6,8 @@
 가상의 AI 데이터 분석 구독 서비스 **STAR** 의 **대외 홈페이지 + 사내 인트라넷**을 하나의 코드베이스로 구현한 풀스택 웹 애플리케이션입니다.
 회원 가입·구독 결제·문의·채용 지원 같은 고객 기능과, 출퇴근·휴가·전자결재·사내 채팅·채용 관리 같은 직원 기능이 한 계정 체계(회원 < 직원 < 팀장 < 관리자) 위에서 동작합니다.
 
-- **데모**: https://hdg3383.com (Oracle Cloud Always Free VM 에서 운영 중)
+- **데모**: https://star.hdg3383.com (Oracle Cloud Always Free VM 에서 운영 중)
+- **포트폴리오**: https://hdg3383.com — 이 프로젝트와 다른 프로젝트를 모아 둔 사이트 ([저장소](https://github.com/hodogu-021025/portfolio))
 - **백엔드** Spring Boot 4.1 · Java 21 · MySQL 8.4 · Flyway · JWT
 - **프런트엔드** React 19 · TypeScript · Vite · React Router · Vitest
 - **인프라** Docker Compose · Caddy(HTTPS) → nginx → Spring · GitHub Actions → GHCR

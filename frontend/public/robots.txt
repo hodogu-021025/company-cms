@@ -8,4 +8,4 @@ Disallow: /mypage
 Disallow: /pricing/checkout
 Disallow: /inquiries/
 
-Sitemap: https://hdg3383.com/sitemap.xml
+Sitemap: https://star.hdg3383.com/sitemap.xml

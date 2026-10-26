@@ -18,7 +18,7 @@ import java.nio.charset.StandardCharsets;
 public class SmtpCareerMailer implements CareerMailer {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpCareerMailer.class);
-    private static final String STATUS_URL = "https://hdg3383.com/careers/applications";
+    private static final String STATUS_URL = "https://star.hdg3383.com/careers/applications";
 
     private final JavaMailSender mailSender;
     private final String from;

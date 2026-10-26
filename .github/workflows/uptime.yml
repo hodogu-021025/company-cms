@@ -20,7 +20,8 @@ jobs:
     steps:
       - name: 사이트와 API 응답 확인
         env:
-          SITE: https://hdg3383.com
+          SITE: https://star.hdg3383.com
+          PORTFOLIO: https://hdg3383.com
         run: |
           check() {
             local url="$1" expect="$2"
@@ -38,7 +39,9 @@ jobs:
             return 1
           }
           failed=0
-          # 화면: index.html 이 오는지 (nginx·Caddy)
+          # 포트폴리오: hdg3383.com 의 정적 사이트
+          check "$PORTFOLIO/" '<div id="root">' || failed=1
+          # STAR 화면: index.html 이 오는지 (nginx·Caddy)
           check "$SITE/" '<div id="root">' || failed=1
           # API: 백엔드와 DB 까지 (로그인 없이 읽는 공개 목록)
           check "$SITE/api/careers/postings" '\[' || failed=1

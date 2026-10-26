@@ -16,7 +16,7 @@ import java.nio.charset.StandardCharsets;
 public class SmtpInquiryMailer implements InquiryMailer {
 
     private static final Logger log = LoggerFactory.getLogger(SmtpInquiryMailer.class);
-    private static final String DETAIL_URL = "https://hdg3383.com/inquiries/";
+    private static final String DETAIL_URL = "https://star.hdg3383.com/inquiries/";
 
     private final JavaMailSender mailSender;
     private final String from;
