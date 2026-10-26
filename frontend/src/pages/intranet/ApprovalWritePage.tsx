@@ -277,7 +277,8 @@ export function ApprovalWritePage() {
   return (
     <div>
       <Header />
-      <form onSubmit={onSave} style={{ maxWidth: 860, margin: "0 auto", padding: "40px 24px 56px" }}>
+      {/* 결재함·다른 인트라넷 화면과 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <form onSubmit={onSave} style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px 56px" }}>
         <h1 style={{ margin: "0 0 20px" }}>{editId === null ? "기안하기" : "기안 수정"}</h1>
 
         <fieldset style={{ border: "none", padding: 0, margin: "0 0 20px" }}>

@@ -77,7 +77,7 @@ export function ApprovalDetailPage() {
     return (
       <div>
         <Header />
-        <div style={{ maxWidth: 860, margin: "0 auto", padding: "40px 24px" }}>
+        <div style={{ maxWidth: 1080, margin: "0 auto", padding: "40px 24px" }}>
           {retryable ? (
             <ErrorRetry
               message={notFound}
@@ -108,7 +108,8 @@ export function ApprovalDetailPage() {
   return (
     <div>
       <Header />
-      <div style={{ maxWidth: 860, margin: "0 auto", padding: "32px 24px 56px" }}>
+      {/* 결재함·기안하기와 같은 가로 폭(1080px + 좌우 24px 여백) */}
+      <div style={{ maxWidth: 1080, margin: "0 auto", padding: "32px 24px 56px" }}>
         <Link to="/intranet/approval" style={{ fontSize: 13, fontWeight: 600, color: "var(--color-primary)", textDecoration: "none" }}>
           결재함
         </Link>
