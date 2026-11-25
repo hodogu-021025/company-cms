@@ -8,6 +8,7 @@
 
 - **데모**: https://star.hdg3383.com (Oracle Cloud Always Free VM 에서 운영 중)
 - **포트폴리오**: https://hdg3383.com — 이 프로젝트와 다른 프로젝트를 모아 둔 사이트 ([저장소](https://github.com/hodogu-021025/portfolio))
+- **OOTD**: https://ootd.hdg3383.com — 같은 서버에서 함께 운영하는 팀 프로젝트 쇼핑몰 ([저장소](https://github.com/hodogu-021025/ootd))
 - **백엔드** Spring Boot 4.1 · Java 21 · MySQL 8.4 · Flyway · JWT
 - **프런트엔드** React 19 · TypeScript · Vite · React Router · Vitest
 - **인프라** Docker Compose · Caddy(HTTPS) → nginx → Spring · GitHub Actions → GHCR

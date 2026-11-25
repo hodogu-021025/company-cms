@@ -22,6 +22,7 @@ jobs:
         env:
           SITE: https://star.hdg3383.com
           PORTFOLIO: https://hdg3383.com
+          OOTD: https://ootd.hdg3383.com
         run: |
           check() {
             local url="$1" expect="$2"
@@ -41,6 +42,8 @@ jobs:
           failed=0
           # 포트폴리오: hdg3383.com 의 정적 사이트
           check "$PORTFOLIO/" '<div id="root">' || failed=1
+          # OOTD: ootd.hdg3383.com 의 정적 쇼핑몰. 화면 주소를 직접 열어 index.html 로 돌려주는지까지 본다
+          check "$OOTD/products" '<div id="root">' || failed=1
           # STAR 화면: index.html 이 오는지 (nginx·Caddy)
           check "$SITE/" '<div id="root">' || failed=1
           # API: 백엔드와 DB 까지 (로그인 없이 읽는 공개 목록)
