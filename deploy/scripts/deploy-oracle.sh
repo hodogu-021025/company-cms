@@ -254,6 +254,26 @@ if [[ "${1:-}" == "--portfolio" ]]; then
   exit 0
 fi
 
+# ── OOTD만 교체: hodogu-021025/ootd 의 CI 가 새 이미지를 올린 뒤 실행한다 ──────────────
+# 포트폴리오와 같은 방식이다. STAR·포트폴리오 컨테이너는 건드리지 않는다. 특정 버전으로 되돌리기: --ootd sha-xxxxxxx
+if [[ "${1:-}" == "--ootd" ]]; then
+  for k in SSH_KEY SSH_USER SERVER_IP DOMAIN; do
+    v=$(_existing "$k" || true)
+    [[ -n "$v" ]] || { echo "먼저 위저드를 한 번 완주해야 합니다 ($ENV_FILE 에 $k 없음)"; exit 1; }
+    printf -v "$k" '%s' "$v"
+  done
+  OOTD_TAG="${2:-latest}"
+  [[ "$OOTD_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "태그 형식이 이상합니다: $OOTD_TAG"; exit 1; }
+  echo "▸ OOTD 를 ${OOTD_TAG} 이미지로 교체합니다..."
+  _scp "$DEPLOY_DIR/docker-compose.prod.yml" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/docker-compose.yml"
+  _scp "$DEPLOY_DIR/Caddyfile" "$SSH_USER@$SERVER_IP:$REMOTE_DIR/Caddyfile"
+  _ssh "cd $REMOTE_DIR && { grep -vE '^OOTD_TAG=' .env > .env.tmp || true; } && echo OOTD_TAG=$OOTD_TAG >> .env.tmp && mv .env.tmp .env && chmod 600 .env && docker compose pull -q ootd && docker compose up -d ootd && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps ootd"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://ootd.$DOMAIN/products" || true)
+  [[ "$code" == 200 ]] || { warn "https://ootd.$DOMAIN 응답이 200 이 아닙니다 (${code:-연결 실패})"; exit 1; }
+  echo "✓ https://ootd.$DOMAIN OOTD 교체 완료"
+  exit 0
+fi
+
 if [[ "${1:-}" == "--redeploy" ]]; then
   for k in SSH_KEY SSH_USER SERVER_IP DOMAIN; do
     v=$(_existing "$k" || true)
@@ -271,7 +291,9 @@ if [[ "${1:-}" == "--redeploy" ]]; then
   # up -d 는 이미지/compose 변경만 반영하므로, Caddyfile(볼륨 마운트) 변경은 reload 로 따로 적용한다.
   # 새 이미지를 받으면 이전 버전은 이름 없는 이미지로 남아 배포마다 디스크가 는다. 컨테이너가 안 쓰는 그런 이미지만 지운다
   # (되돌리기 --redeploy sha-xxxxxxx 는 GHCR 에서 다시 받으므로 지워도 된다)
-  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps"
+  # STAR 이미지(와 Caddy)만 받는다: 포트폴리오·OOTD 는 각자 --portfolio / --ootd 로 따로 배포하므로, STAR 를 배포할 때
+  # 그쪽 main 의 최신 이미지가 함께 올라가거나 그쪽 이미지를 못 받아 STAR 배포가 멈추지 않게 한다
+  _ssh "cd $REMOTE_DIR && sed -i 's/^IMAGE_TAG=.*/IMAGE_TAG=$IMAGE_TAG/' .env && docker compose pull -q caddy frontend backend && docker compose up -d && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile 2>/dev/null; docker image prune -f >/dev/null; docker compose ps"
 
   # 새 백엔드가 실제로 떴는지 확인한다: 컨테이너 healthcheck 가 healthy 가 될 때까지 최대 5분 (DB 연결·Flyway 마이그레이션 포함).
   # 예전에는 여기서 바로 ✓ 를 찍어, 새 버전이 뜨다 죽어도 성공으로 보였다.
@@ -574,10 +596,11 @@ else
 fi
 
 finish
-say "사이트:        https://$DOMAIN (포트폴리오) · https://star.$DOMAIN (STAR)"
+say "사이트:        https://$DOMAIN (포트폴리오) · https://star.$DOMAIN (STAR) · https://ootd.$DOMAIN (OOTD)"
 say "서버 접속:     ssh -i $SSH_KEY $SSH_USER@$SERVER_IP"
 say "다음 배포:     master 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --redeploy"
 say "포트폴리오만:  portfolio 저장소 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --portfolio"
+say "OOTD만:        ootd 저장소 푸시 → CI 완료 후  bash deploy/scripts/deploy-oracle.sh --ootd"
 say "롤백:          bash deploy/scripts/deploy-oracle.sh --redeploy sha-xxxxxxx   (GitHub Packages 의 태그)"
 say "서버 값 변경:  bash deploy/scripts/deploy-oracle.sh --set-env MAIL_PASSWORD   (숨겨 입력, 백엔드만 재시작)"
 say "관리자 비밀번호는 로컬과 같습니다. 첫 로그인 후 변경하세요."
