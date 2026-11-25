@@ -30,6 +30,7 @@ services:
     depends_on:
       - frontend
       - portfolio
+      - ootd
     restart: unless-stopped
     logging: *logging
 
@@ -37,6 +38,12 @@ services:
   # STAR 이미지와 따로 배포되므로 태그도 따로 고정한다 (PORTFOLIO_TAG=sha-xxxxxxx).
   portfolio:
     image: ghcr.io/hodogu-021025/portfolio:${PORTFOLIO_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+
+  # OOTD(ootd.hdg3383.com). 별도 공개 저장소 hodogu-021025/ootd 의 CI 가 올리는 정적 사이트(nginx) 이미지
+  ootd:
+    image: ghcr.io/hodogu-021025/ootd:${OOTD_TAG:-latest}
     restart: unless-stopped
     logging: *logging
 

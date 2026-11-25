@@ -2,6 +2,7 @@
 # 80 포트는 Caddy가 자동으로 443으로 리다이렉트한다.
 #   {$DOMAIN}       → 포트폴리오 (github.com/hodogu-021025/portfolio 의 이미지)
 #   star.{$DOMAIN}  → STAR (frontend nginx → Spring)
+#   ootd.{$DOMAIN}  → OOTD (github.com/hodogu-021025/ootd 의 이미지. 서버 없는 정적 쇼핑몰)
 # reverse_proxy 는 X-Forwarded-For / X-Forwarded-Proto: https 를 붙여 주고, 뒤의 nginx(deploy/nginx.conf)는
 # 그 값을 그대로 Spring 까지 전달한다.
 
@@ -45,6 +46,13 @@ star.{$DOMAIN} {
         # 남겨 두면 접속 IP 를 위조해 로그인 시도 제한을 피할 수 있었다 (뒤의 nginx 도 한 번 더 지운다)
         header_up -Forwarded
     }
+}
+
+# OOTD: 팀 프로젝트 쇼핑몰(정적 사이트). 캐시와 화면 주소 처리(index.html 로 돌림)는 이미지 안의 nginx 가 맡는다
+ootd.{$DOMAIN} {
+    encode zstd gzip
+    import security_headers
+    reverse_proxy ootd:80
 }
 
 # www 는 루트 도메인(포트폴리오)으로 영구 리다이렉트한다. DNS 에 www A 레코드가 있어야 하며,
