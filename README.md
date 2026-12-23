@@ -96,7 +96,7 @@
                  ┌──────────────── Oracle Cloud (web VM) ─────────────────┐
  브라우저 ──HTTPS──▶ Caddy (TLS, 보안 헤더) ──▶ nginx (정적 파일, /api 프록시) ──▶ Spring Boot
                  └────────────────────────────────────┬───────────────────┘
-                                                      │ private subnet
+                                                      │ 같은 서브넷 (DB VM 은 공인 IP 없음)
                                               MySQL 8.4 (DB VM)   Object Storage (첨부파일, S3 호환)
 ```
 
@@ -161,7 +161,7 @@ cd frontend && npm test            # vitest
 cd frontend && npm run lint        # oxlint
 ```
 
-- 백엔드 361개 테스트(통합 테스트는 실제 MySQL 에 Flyway 적용 후 실행), 프런트엔드 581개 테스트.
+- 백엔드 365개 테스트(통합 테스트는 실제 MySQL 에 Flyway 적용 후 실행), 프런트엔드 581개 테스트.
 - 요금표(`frontend/src/data/planPrices.json`)는 프런트·백엔드 양쪽 테스트가 같은 값을 쓰는지 계약 테스트로 확인합니다.
 - `master` 푸시마다 CI 가 테스트 → Docker 이미지(amd64/arm64) 빌드 → GHCR 푸시를 수행합니다.
 
