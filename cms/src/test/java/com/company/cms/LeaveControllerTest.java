@@ -247,11 +247,12 @@ class LeaveControllerTest {
     @Test
     void 일정표_달력에는_내_휴가는_대기_중에도_보이고_남의_대기는_보이지_않는다() throws Exception {
         String emp = login(employee.getUsername());
-        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-02\",\"endDate\":\"2026-11-03\",\"reason\":\"가족 여행\"}");
+        // 신청은 지난 30일까지만 되므로(LeaveRules.MAX_DAYS_BACK) 날짜가 지나도 깨지지 않게 먼 미래(2099-11-02 월)로 둔다
+        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-11-02\",\"endDate\":\"2099-11-03\",\"reason\":\"가족 여행\"}");
 
         // 신청자 본인: 승인 전에도 달력에 보인다. 사유는 내려주지 않는다
         mockMvc.perform(get("/api/intranet/leaves/calendar")
-                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .param("from", "2099-11-01").param("to", "2099-11-30")
                         .header("Authorization", "Bearer " + emp))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -262,12 +263,12 @@ class LeaveControllerTest {
 
         // 같은 부서 사람도, 다른 부서 사람도 남의 "대기 중" 휴가는 보지 않는다
         mockMvc.perform(get("/api/intranet/leaves/calendar")
-                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .param("from", "2099-11-01").param("to", "2099-11-30")
                         .header("Authorization", "Bearer " + login(manager.getUsername())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
         mockMvc.perform(get("/api/intranet/leaves/calendar")
-                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .param("from", "2099-11-01").param("to", "2099-11-30")
                         .header("Authorization", "Bearer " + login(otherManager.getUsername())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
@@ -278,18 +279,18 @@ class LeaveControllerTest {
         // 다른 부서 팀장의 휴가를 관리자가 최종 승인한다 (팀장 신청은 관리자 승인만 거친다)
         String other = login(otherManager.getUsername());
         String adm = login(admin.getUsername());
-        long approvedId = request(other, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-02\",\"endDate\":\"2026-11-03\",\"reason\":\"출장 후 휴식\"}");
+        long approvedId = request(other, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-11-02\",\"endDate\":\"2099-11-03\",\"reason\":\"출장 후 휴식\"}");
         mockMvc.perform(post("/api/intranet/leaves/" + approvedId + "/approve").header("Authorization", "Bearer " + adm))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("APPROVED"));
 
         // 같은 기간에 같은 부서 직원이 낸 대기 중 신청
         String emp = login(employee.getUsername());
-        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2026-11-04\",\"endDate\":\"2026-11-04\",\"reason\":\"개인 사정\"}");
+        request(emp, "{\"type\":\"ANNUAL\",\"startDate\":\"2099-11-04\",\"endDate\":\"2099-11-04\",\"reason\":\"개인 사정\"}");
 
         // 관리자: 다른 부서의 승인된 휴가는 보이고, 남의 대기 중 신청은 보이지 않는다
         mockMvc.perform(get("/api/intranet/leaves/calendar")
-                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .param("from", "2099-11-01").param("to", "2099-11-30")
                         .header("Authorization", "Bearer " + adm))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -299,7 +300,7 @@ class LeaveControllerTest {
 
         // 일반 직원: 다른 부서의 승인된 휴가는 보이지 않고, 자기 신청만 보인다
         mockMvc.perform(get("/api/intranet/leaves/calendar")
-                        .param("from", "2026-11-01").param("to", "2026-11-30")
+                        .param("from", "2099-11-01").param("to", "2099-11-30")
                         .header("Authorization", "Bearer " + emp))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
